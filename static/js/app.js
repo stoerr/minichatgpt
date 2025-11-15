@@ -14,7 +14,6 @@ function escapeHtml(value) {
 }
 
 const selectors = {
-  tokenInput: document.getElementById("tokenInput"),
   conversationList: document.getElementById("conversationList"),
   newConversationBtn: document.getElementById("newConversationBtn"),
   messageForm: document.getElementById("messageForm"),
@@ -23,11 +22,11 @@ const selectors = {
   title: document.getElementById("currentConversationTitle"),
   lastUpdated: document.getElementById("lastUpdated"),
   renameBtn: document.getElementById("renameBtn"),
+  changeTokenBtn: document.getElementById("changeTokenBtn"),
 };
 
 function setToken(value) {
   state.token = value;
-  selectors.tokenInput.value = value;
   if (value) {
     localStorage.setItem("minichatgpt_token", value);
   } else {
@@ -35,7 +34,34 @@ function setToken(value) {
   }
 }
 
+function promptForToken(force = false) {
+  if (!force && state.token) {
+    return;
+  }
+  while (true) {
+    const provided = window.prompt("Enter access token", "");
+    if (provided === null) {
+      if (state.token) {
+        return;
+      }
+      alert("Access token is required to use MiniChatGPT.");
+      continue;
+    }
+    const trimmed = provided.trim();
+    if (!trimmed) {
+      alert("Token cannot be empty.");
+      continue;
+    }
+    setToken(trimmed);
+    loadConversations();
+    break;
+  }
+}
+
 async function apiRequest(path, options = {}) {
+  if (!state.token) {
+    promptForToken(true);
+  }
   if (!state.token) {
     throw new Error("Set the access token first.");
   }
@@ -50,6 +76,13 @@ async function apiRequest(path, options = {}) {
     ...options,
     headers,
   });
+
+  if (response.status === 401) {
+    setToken("");
+    alert("Access token rejected. Please enter it again.");
+    promptForToken(true);
+    throw new Error("Unauthorized");
+  }
 
   if (!response.ok) {
     let detail = "Request failed";
@@ -134,8 +167,7 @@ async function selectConversation(conversationId) {
   }
 }
 
-async function sendMessage(event) {
-  event.preventDefault();
+async function submitMessage() {
   if (state.loading) return;
   const message = selectors.messageInput.value.trim();
   if (!message) return;
@@ -190,22 +222,30 @@ function prepareNewConversation() {
 }
 
 function registerEvents() {
-  selectors.tokenInput.addEventListener("change", (event) => {
-    setToken(event.target.value.trim());
-    if (state.token) {
-      loadConversations();
+  selectors.newConversationBtn.addEventListener("click", prepareNewConversation);
+  selectors.changeTokenBtn.addEventListener("click", () => {
+    setToken("");
+    promptForToken(true);
+  });
+  selectors.messageForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitMessage();
+  });
+  selectors.messageInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      submitMessage();
     }
   });
-  selectors.newConversationBtn.addEventListener("click", prepareNewConversation);
-  selectors.messageForm.addEventListener("submit", sendMessage);
   selectors.renameBtn.addEventListener("click", renameConversation);
 }
 
 function bootstrap() {
-  setToken(state.token);
   registerEvents();
   if (state.token) {
     loadConversations();
+  } else {
+    promptForToken(true);
   }
 }
 
