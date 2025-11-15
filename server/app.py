@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+#!/usr/bin/env python3
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Callable, List
+import os
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
@@ -207,10 +209,12 @@ def main() -> None:
     import uvicorn
 
     cfg = load_config()
+    host = os.getenv("HOST", cfg.server.host)
+    port = int(os.getenv("PORT", cfg.server.port))
     uvicorn.run(
         "server.app:app",
-        host=cfg.server.host,
-        port=cfg.server.port,
+        host=host,
+        port=port,
         reload=False,
     )
 
