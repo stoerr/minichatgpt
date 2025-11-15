@@ -1,0 +1,26 @@
+[project]
+name = "minichatgpt"
+version = "0.1.0"
+description = "Lightweight ChatGPT-style interface with a FastAPI backend"
+readme = "AGENTS.md"
+requires-python = ">=3.11"
+authors = [{ name = "MiniChatGPT Contributors" }]
+dependencies = [
+    "fastapi>=0.111.0",
+    "uvicorn[standard]>=0.29.0",
+    "openai>=1.30.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.1",
+    "httpx>=0.27",
+    "coverage>=7.4",
+]
+
+[project.scripts]
+minichatgpt = "server.app:main"
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]

@@ -1,0 +1,13 @@
+[server]
+host = 127.0.0.1
+port = 8000
+static_dir = static
+database_path = data/chat.db
+
+[auth]
+password = change-me
+
+[openai]
+api_key =
+model = gpt-4o-mini
+temperature = 0.4

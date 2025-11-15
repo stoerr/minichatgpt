@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+
+def auth_headers() -> dict[str, str]:
+    return {"X-APP-TOKEN": "test-token"}
+
+
+def test_requires_token(client: TestClient) -> None:
+    response = client.get("/api/conversations")
+    assert response.status_code == 401
+
+
+def test_chat_flow_creates_conversation(client: TestClient) -> None:
+    response = client.post(
+        "/api/chat",
+        json={"message": "Hello world"},
+        headers=auth_headers(),
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["reply"] == "echo: Hello world"
+    conversation_id = payload["conversation_id"]
+
+    detail = client.get(f"/api/conversations/{conversation_id}", headers=auth_headers())
+    assert detail.status_code == 200
+    detail_payload = detail.json()
+    assert len(detail_payload["messages"]) == 2
+    assert detail_payload["messages"][0]["role"] == "user"
+    assert detail_payload["messages"][1]["role"] == "assistant"
+
+    listing = client.get("/api/conversations", headers=auth_headers())
+    assert listing.status_code == 200
+    listed = listing.json()
+    assert listed[0]["id"] == conversation_id
+
+
+def test_rename_conversation(client: TestClient) -> None:
+    initial = client.post(
+        "/api/chat",
+        json={"message": "Initial"},
+        headers=auth_headers(),
+    ).json()
+    conversation_id = initial["conversation_id"]
+
+    rename = client.post(
+        f"/api/conversations/{conversation_id}/rename",
+        json={"title": "Project Updates"},
+        headers=auth_headers(),
+    )
+    assert rename.status_code == 204
+
+    detail = client.get(f"/api/conversations/{conversation_id}", headers=auth_headers())
+    assert detail.status_code == 200
+    assert detail.json()["title"] == "Project Updates"
