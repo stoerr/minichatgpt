@@ -54,3 +54,21 @@ def test_rename_conversation(client: TestClient) -> None:
     detail = client.get(f"/api/conversations/{conversation_id}", headers=auth_headers())
     assert detail.status_code == 200
     assert detail.json()["title"] == "Project Updates"
+
+
+def test_delete_conversation(client: TestClient) -> None:
+    created = client.post(
+        "/api/chat",
+        json={"message": "Temp"},
+        headers=auth_headers(),
+    ).json()
+    conversation_id = created["conversation_id"]
+
+    delete_response = client.delete(f"/api/conversations/{conversation_id}", headers=auth_headers())
+    assert delete_response.status_code == 204
+
+    missing = client.get(f"/api/conversations/{conversation_id}", headers=auth_headers())
+    assert missing.status_code == 404
+
+    listing = client.get("/api/conversations", headers=auth_headers()).json()
+    assert all(item["id"] != conversation_id for item in listing)

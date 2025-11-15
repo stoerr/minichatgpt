@@ -23,6 +23,7 @@ const selectors = {
   lastUpdated: document.getElementById("lastUpdated"),
   renameBtn: document.getElementById("renameBtn"),
   changeTokenBtn: document.getElementById("changeTokenBtn"),
+  deleteBtn: document.getElementById("deleteBtn"),
 };
 
 function setToken(value) {
@@ -221,6 +222,26 @@ function prepareNewConversation() {
   renderMessages([]);
 }
 
+async function deleteConversation() {
+  if (!state.conversationId) {
+    alert("Select a conversation first.");
+    return;
+  }
+  const confirmDelete = confirm("Delete this conversation permanently?");
+  if (!confirmDelete) {
+    return;
+  }
+  try {
+    await apiRequest(`/conversations/${state.conversationId}`, {
+      method: "DELETE",
+    });
+    prepareNewConversation();
+    await loadConversations();
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
 function registerEvents() {
   selectors.newConversationBtn.addEventListener("click", prepareNewConversation);
   selectors.changeTokenBtn.addEventListener("click", () => {
@@ -238,6 +259,7 @@ function registerEvents() {
     }
   });
   selectors.renameBtn.addEventListener("click", renameConversation);
+  selectors.deleteBtn.addEventListener("click", deleteConversation);
 }
 
 function bootstrap() {

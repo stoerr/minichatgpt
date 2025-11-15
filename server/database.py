@@ -108,6 +108,9 @@ class Database:
             (title, now, conversation_id),
         )
 
+    def delete_conversation(self, conversation_id: str) -> None:
+        self._execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
+
     def append_message(self, conversation_id: str, role: str, content: str) -> None:
         now = self._now()
         with self._lock:

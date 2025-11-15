@@ -110,6 +110,16 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Conversation not found")
         db.update_title(conversation_id, payload.title)
 
+    @app.delete(
+        "/api/conversations/{conversation_id}",
+        status_code=status.HTTP_204_NO_CONTENT,
+        dependencies=[Depends(require_auth)],
+    )
+    def delete_conversation(conversation_id: str, db: Database = Depends(get_db)) -> None:
+        if not db.get_conversation(conversation_id):
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        db.delete_conversation(conversation_id)
+
     @app.post(
         "/api/chat",
         response_model=ChatResponse,

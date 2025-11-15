@@ -44,7 +44,10 @@
                 <h2 class="h5 mb-0" id="currentConversationTitle">Start chatting</h2>
                 <small class="text-muted" id="lastUpdated">Select or start a conversation</small>
               </div>
-              <button class="btn btn-outline-secondary btn-sm" id="renameBtn">Rename</button>
+              <div class="btn-group btn-group-sm" role="group">
+                <button class="btn btn-outline-secondary" id="renameBtn">Rename</button>
+                <button class="btn btn-outline-danger" id="deleteBtn">Delete</button>
+              </div>
             </div>
             <div class="card-body chat-log" id="messageList" data-role="message-list">
               <div class="text-muted">No messages yet.</div>
