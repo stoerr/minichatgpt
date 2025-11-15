@@ -11,6 +11,10 @@
 - `uv run python -m server.app` – start the dev server with hot reload by exporting `APP_ENV=dev`.
 - `uv run pytest` – execute unit and integration tests; pass `-k api` to focus on REST behavior.
 - `npm exec prettier --write static/js` – optional helper when touching the frontend bundle.
+- `bin/run.sh` – wraps `uv sync` (with `--extra dev`) and launches `server.app` while caching dependencies under `.uv-cache`.
+- `bin/test.sh` – mirrors `bin/run.sh` setup but runs `pytest`, passing through any CLI args.
+- `bin/start.sh` – manages background server lifecycle (`start|stop|restart|status|run`), writing logs to `logs/minichatgpt.log` and tracking the PID in `minichatgpt.pid`.
+- `bin/hpsxsynctoionos.sh` – rsync helper that syncs the repo (respecting `.gitignore`) and `minichatgpt.conf` to `hps@hpsionos:minichatgpt/` once the example config exists.
 
 ## Coding Style & Naming Conventions
 - Python uses `ruff` + `black` defaults (4-space indent, snake_case functions, `PascalCase` classes). Keep modules small and cohesive; prefer dataclasses for DTOs returned to the UI.
