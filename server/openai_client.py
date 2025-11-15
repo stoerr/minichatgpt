@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from io import BytesIO
 from typing import Protocol, Sequence
 
 try:
@@ -55,4 +56,36 @@ def build_chat_model(config: AppConfig) -> ChatModel:
     return EchoChatModel()
 
 
-__all__ = ["ChatModel", "build_chat_model", "OpenAIChatModel", "EchoChatModel"]
+def transcribe_audio(
+    config: AppConfig,
+    file_bytes: bytes,
+    filename: str,
+    mime_type: str,
+    prompt: str,
+) -> str:
+    if OpenAI is None:
+        raise RuntimeError("openai package is required but not installed")
+    if not config.openai.api_key:
+        raise RuntimeError("Set OPENAI api_key in configuration for speech to text")
+    if not file_bytes:
+        raise RuntimeError("Audio payload is empty")
+
+    client = OpenAI(api_key=config.openai.api_key)
+    buffer = BytesIO(file_bytes)
+    buffer.name = filename or "audio.webm"
+
+    transcription = client.audio.transcriptions.create(
+        model="gpt-4o-transcribe",
+        file=buffer,
+        prompt=prompt or None,
+    )
+    return transcription.text.strip()
+
+
+__all__ = [
+    "ChatModel",
+    "build_chat_model",
+    "OpenAIChatModel",
+    "EchoChatModel",
+    "transcribe_audio",
+]

@@ -49,6 +49,19 @@ def client(config_file: Path) -> TestClient:
     dummy = DummyModel()
     dependency = app.state.get_chat_model_dependency
     app.dependency_overrides[dependency] = lambda: dummy
+    captured: dict = {}
+
+    def stub_transcriber(file_bytes, filename, mime_type, prompt):
+        captured["prompt"] = prompt
+        captured["filename"] = filename
+        captured["mime_type"] = mime_type
+        captured["payload"] = file_bytes
+        return "stub transcript"
+
+    transcriber_dep = app.state.get_transcriber_dependency
+    app.dependency_overrides[transcriber_dep] = lambda: stub_transcriber
+
     test_client = TestClient(app)
+    test_client.captured_transcriptions = captured  # type: ignore[attr-defined]
     yield test_client
     test_client.close()

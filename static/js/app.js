@@ -2,6 +2,9 @@ const state = {
   token: localStorage.getItem("minichatgpt_token") || "",
   conversationId: null,
   loading: false,
+  recording: false,
+  mediaRecorder: null,
+  audioChunks: [],
 };
 
 function escapeHtml(value) {
@@ -24,6 +27,7 @@ const selectors = {
   renameBtn: document.getElementById("renameBtn"),
   changeTokenBtn: document.getElementById("changeTokenBtn"),
   deleteBtn: document.getElementById("deleteBtn"),
+  speechBtn: document.getElementById("speechBtn"),
 };
 
 function setToken(value) {
@@ -69,7 +73,9 @@ async function apiRequest(path, options = {}) {
 
   const headers = new Headers(options.headers || {});
   headers.set("X-APP-TOKEN", state.token);
-  if (!headers.has("Content-Type") && options.body) {
+  const body = options.body;
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+  if (!headers.has("Content-Type") && body && !isFormData) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -242,6 +248,86 @@ async function deleteConversation() {
   }
 }
 
+function resetSpeechButton() {
+  state.recording = false;
+  state.mediaRecorder = null;
+  state.audioChunks = [];
+  selectors.speechBtn.disabled = false;
+  selectors.speechBtn.textContent = "🎤 Speech";
+  selectors.speechBtn.classList.remove("btn-danger");
+}
+
+async function uploadTranscript(blob) {
+  if (!blob || !blob.size) {
+    alert("Recording was empty.");
+    return;
+  }
+  const formData = new FormData();
+  formData.append("file", blob, "speech.webm");
+  if (state.conversationId) {
+    formData.append("conversation_id", state.conversationId);
+  }
+  selectors.speechBtn.disabled = true;
+  selectors.speechBtn.textContent = "Transcribing...";
+  try {
+    const response = await apiRequest("/transcribe", {
+      method: "POST",
+      body: formData,
+    });
+    selectors.messageInput.value = response.transcript || "";
+    selectors.messageInput.focus();
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    resetSpeechButton();
+  }
+}
+
+function stopRecording() {
+  if (state.mediaRecorder) {
+    state.mediaRecorder.stop();
+  }
+}
+
+async function handleSpeechButton() {
+  if (state.recording) {
+    selectors.speechBtn.textContent = "Processing...";
+    selectors.speechBtn.disabled = true;
+    stopRecording();
+    return;
+  }
+  if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    alert("Speech capture is not supported in this browser.");
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    state.audioChunks = [];
+    state.mediaRecorder = new MediaRecorder(stream);
+    state.mediaRecorder.ondataavailable = (event) => {
+      if (event.data.size > 0) {
+        state.audioChunks.push(event.data);
+      }
+    };
+    state.mediaRecorder.onstop = () => {
+      stream.getTracks().forEach((track) => track.stop());
+      state.recording = false;
+      const blob = new Blob(state.audioChunks, {
+        type: state.mediaRecorder.mimeType || "audio/webm",
+      });
+      uploadTranscript(blob);
+    };
+    state.recording = true;
+    selectors.speechBtn.textContent = "Stop";
+    selectors.speechBtn.classList.add("btn-danger");
+    state.mediaRecorder.start();
+  } catch (error) {
+    console.error(error);
+    alert("Unable to access microphone.");
+    resetSpeechButton();
+  }
+}
+
 function registerEvents() {
   selectors.newConversationBtn.addEventListener("click", prepareNewConversation);
   selectors.changeTokenBtn.addEventListener("click", () => {
@@ -260,6 +346,7 @@ function registerEvents() {
   });
   selectors.renameBtn.addEventListener("click", renameConversation);
   selectors.deleteBtn.addEventListener("click", deleteConversation);
+  selectors.speechBtn.addEventListener("click", handleSpeechButton);
 }
 
 function bootstrap() {

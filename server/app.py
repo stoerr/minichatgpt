@@ -4,14 +4,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Callable, List
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .auth import enforce_token
 from .config import AppConfig, load_config
 from .database import Database
-from .openai_client import ChatModel, build_chat_model
+from .openai_client import ChatModel, build_chat_model, transcribe_audio
 from .schemas import (
     ChatRequest,
     ChatResponse,
@@ -26,6 +26,11 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
     config = load_config(config_path)
     database = Database(config.server.database_path)
     chat_model = build_chat_model(config)
+    def perform_transcription(
+        file_bytes: bytes, filename: str, content_type: str, prompt: str
+    ) -> str:
+        return transcribe_audio(config, file_bytes, filename, content_type, prompt)
+
     static_directory = config.server.static_dir
     static_directory.mkdir(parents=True, exist_ok=True)
 
@@ -48,6 +53,9 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
     def get_chat_model() -> ChatModel:
         return chat_model
 
+    def get_transcriber() -> Callable[[bytes, str, str, str], str]:
+        return perform_transcription
+
     def require_auth(
         request: Request, cfg: AppConfig = Depends(get_config)
     ) -> None:  # pragma: no cover - thin wiring
@@ -64,6 +72,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
 
     app.state.get_chat_model_dependency = get_chat_model  # type: ignore[attr-defined]
     app.state.get_db_dependency = get_db  # type: ignore[attr-defined]
+    app.state.get_transcriber_dependency = get_transcriber  # type: ignore[attr-defined]
 
     @app.get("/", response_class=FileResponse)
     def home(cfg: AppConfig = Depends(get_config)) -> FileResponse:
@@ -157,6 +166,36 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             reply=reply,
             messages=detail.messages,
         )
+
+    @app.post(
+        "/api/transcribe",
+        dependencies=[Depends(require_auth)],
+    )
+    async def transcribe_endpoint(
+        file: UploadFile = File(...),
+        conversation_id: str | None = Form(None),
+        db: Database = Depends(get_db),
+        transcriber: Callable[[bytes, str, str, str], str] = Depends(get_transcriber),
+    ) -> dict:
+        prompt_source = ""
+        if conversation_id:
+            conversation = db.get_conversation(conversation_id)
+            if conversation:
+                combined = "\n".join(f"{msg.role}: {msg.content}" for msg in conversation["messages"])
+                prompt_source = combined[-1000:]
+        payload = await file.read()
+        if not payload:
+            raise HTTPException(status_code=400, detail="Audio file is empty")
+        try:
+            transcript = transcriber(
+                payload,
+                file.filename or "audio.webm",
+                file.content_type or "audio/webm",
+                prompt_source,
+            )
+        except RuntimeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return {"transcript": transcript}
 
     return app
 

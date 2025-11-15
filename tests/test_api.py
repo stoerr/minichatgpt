@@ -72,3 +72,23 @@ def test_delete_conversation(client: TestClient) -> None:
 
     listing = client.get("/api/conversations", headers=auth_headers()).json()
     assert all(item["id"] != conversation_id for item in listing)
+
+
+def test_transcribe_endpoint_uses_prompt(client: TestClient) -> None:
+    created = client.post(
+        "/api/chat",
+        json={"message": "Prompt help"},
+        headers=auth_headers(),
+    ).json()
+    conversation_id = created["conversation_id"]
+
+    response = client.post(
+        "/api/transcribe",
+        headers=auth_headers(),
+        files={"file": ("speech.webm", b"fake-bytes", "audio/webm")},
+        data={"conversation_id": conversation_id},
+    )
+    assert response.status_code == 200
+    assert response.json()["transcript"] == "stub transcript"
+    captured = getattr(client, "captured_transcriptions", {})
+    assert "Prompt help" in captured.get("prompt", "")
