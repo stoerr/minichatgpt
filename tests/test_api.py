@@ -92,3 +92,22 @@ def test_transcribe_endpoint_uses_prompt(client: TestClient) -> None:
     assert response.json()["transcript"] == "stub transcript"
     captured = getattr(client, "captured_transcriptions", {})
     assert "Prompt help" in captured.get("prompt", "")
+
+
+def test_compact_conversation(client: TestClient) -> None:
+    created = client.post(
+        "/api/chat",
+        json={"message": "Need summary content"},
+        headers=auth_headers(),
+    ).json()
+    conversation_id = created["conversation_id"]
+
+    compact = client.post(
+        f"/api/conversations/{conversation_id}/compact",
+        headers=auth_headers(),
+    )
+    assert compact.status_code == 200
+    data = compact.json()
+    assert len(data["messages"]) == 1
+    assert data["messages"][0]["role"] == "assistant"
+    assert data["messages"][0]["content"].startswith("Let me summarize our previous conversation:")

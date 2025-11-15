@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Callable, List
 import os
+import textwrap
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
@@ -57,6 +58,29 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
 
     def get_transcriber() -> Callable[[bytes, str, str, str], str]:
         return perform_transcription
+
+    def summarize_messages(messages: list[dict], model: ChatModel) -> str:
+        if not messages:
+            return "Let me summarize our previous conversation:\nThere was no prior discussion."
+        instructions = textwrap.dedent(
+            """
+            Summarize the key decisions, questions, and action items from this conversation.
+            Be concise (<= 6 bullet points or short sentences) and keep important context.
+            """
+        ).strip()
+        summary_prompt = messages + [{"role": "user", "content": instructions}]
+        summary_body = model.generate_reply(summary_prompt).strip()
+        prefix = "Let me summarize our previous conversation:\n"
+        if not summary_body:
+            summary_body = "We didn't cover anything substantive."
+        normalized = summary_body.lower()
+        if not normalized.startswith("let me summarize our previous conversation:"):
+            summary_body = prefix + summary_body.lstrip()
+        elif not summary_body.startswith(prefix):
+            # enforce canonical capitalization/newline
+            rest = summary_body.split(":", 1)[-1].lstrip() if ":" in summary_body else summary_body
+            summary_body = prefix + rest
+        return summary_body
 
     def require_auth(
         request: Request, cfg: AppConfig = Depends(get_config)
@@ -198,6 +222,27 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         except RuntimeError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
         return {"transcript": transcript}
+
+    @app.post(
+        "/api/conversations/{conversation_id}/compact",
+        response_model=ConversationDetail,
+        dependencies=[Depends(require_auth)],
+    )
+    def compact_history(
+        conversation_id: str,
+        db: Database = Depends(get_db),
+        model: ChatModel = Depends(get_chat_model),
+    ) -> ConversationDetail:
+        conversation = db.get_conversation(conversation_id)
+        if not conversation:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        serialized = [msg.to_dict() for msg in conversation["messages"]]
+        summary_text = summarize_messages(serialized, model)
+        db.replace_with_compact_message(conversation_id, summary_text)
+        updated = db.get_conversation(conversation_id)
+        if not updated:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        return serialize_detail(updated)
 
     return app
 

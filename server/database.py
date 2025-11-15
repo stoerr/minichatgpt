@@ -111,6 +111,20 @@ class Database:
     def delete_conversation(self, conversation_id: str) -> None:
         self._execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
 
+    def replace_with_compact_message(self, conversation_id: str, content: str) -> None:
+        now = self._now()
+        with self._lock:
+            self._conn.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
+            self._conn.execute(
+                "INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)",
+                (conversation_id, "assistant", content, now),
+            )
+            self._conn.execute(
+                "UPDATE conversations SET updated_at = ? WHERE id = ?",
+                (now, conversation_id),
+            )
+            self._conn.commit()
+
     def append_message(self, conversation_id: str, role: str, content: str) -> None:
         now = self._now()
         with self._lock:

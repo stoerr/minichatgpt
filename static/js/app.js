@@ -28,6 +28,7 @@ const selectors = {
   changeTokenBtn: document.getElementById("changeTokenBtn"),
   deleteBtn: document.getElementById("deleteBtn"),
   speechBtn: document.getElementById("speechBtn"),
+  compactBtn: document.getElementById("compactBtn"),
 };
 
 function setToken(value) {
@@ -248,6 +249,29 @@ async function deleteConversation() {
   }
 }
 
+async function compactConversation() {
+  if (!state.conversationId) {
+    alert("Select a conversation first.");
+    return;
+  }
+  const confirmCompact = confirm(
+    "This will replace the entire history with a concise summary. Continue?"
+  );
+  if (!confirmCompact) {
+    return;
+  }
+  try {
+    const detail = await apiRequest(`/conversations/${state.conversationId}/compact`, {
+      method: "POST",
+    });
+    renderMessages(detail.messages);
+    selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
+    await loadConversations();
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
 function resetSpeechButton() {
   state.recording = false;
   state.mediaRecorder = null;
@@ -347,6 +371,7 @@ function registerEvents() {
   selectors.renameBtn.addEventListener("click", renameConversation);
   selectors.deleteBtn.addEventListener("click", deleteConversation);
   selectors.speechBtn.addEventListener("click", handleSpeechButton);
+  selectors.compactBtn.addEventListener("click", compactConversation);
 }
 
 function bootstrap() {
