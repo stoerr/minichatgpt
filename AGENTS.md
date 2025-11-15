@@ -6,6 +6,7 @@
 - `data/chat.db` is the SQLite file created on first run; migrations or schema tweaks belong in `server/schema.sql`.
 - `tests/` mirrors the server package layout (e.g., `tests/test_api.py`) and includes integration fixtures hitting the REST interface.
 - `/api/tts` (implemented in `server/app.py`) proxies GPT-4o mini TTS via `server/openai_client.py` and is toggled from the frontend TTS switch to read assistant replies aloud.
+- Voice controls (push-to-talk button + Voice Mode overlay) live in `static/index.html`/`static/js/app.js`, stream audio through `/api/transcribe`, auto-submit chat messages, and force TTS playback while the overlay is active for hands-free replies.
 
 ## Build, Test, and Development Commands
 - `uv sync` – create or refresh the virtualenv declared in `pyproject.toml`.

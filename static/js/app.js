@@ -8,6 +8,8 @@ const state = {
   ttsEnabled: localStorage.getItem("minichatgpt_tts_enabled") === "true",
   ttsAudio: null,
   ttsAudioUrl: null,
+  captureConfig: null,
+  overlayVisible: false,
 };
 
 function escapeHtml(value) {
@@ -33,6 +35,11 @@ const selectors = {
   speechBtn: document.getElementById("speechBtn"),
   compactBtn: document.getElementById("compactBtn"),
   ttsToggle: document.getElementById("ttsToggle"),
+  pushToTalkBtn: document.getElementById("pushToTalkBtn"),
+  voiceModeBtn: document.getElementById("voiceModeBtn"),
+  voiceOverlay: document.getElementById("voiceOverlay"),
+  voiceTalkBtn: document.getElementById("voiceTalkBtn"),
+  voiceExitBtn: document.getElementById("voiceExitBtn"),
 };
 
 function setToken(value) {
@@ -154,8 +161,8 @@ function setTtsEnabled(enabled) {
   updateTtsToggleUi();
 }
 
-async function maybeSpeakAssistantReply(text) {
-  if (!state.ttsEnabled) return;
+async function maybeSpeakAssistantReply(text, force = false) {
+  if (!force && !state.ttsEnabled) return;
   const trimmed = (text || "").trim();
   if (!trimmed) return;
   try {
@@ -190,6 +197,283 @@ async function maybeSpeakAssistantReply(text) {
     }
   } catch (error) {
     console.error("Text-to-speech failed", error);
+  }
+}
+
+async function sendChatMessage(message) {
+  if (state.loading) {
+    return false;
+  }
+  const trimmed = (message || "").trim();
+  if (!trimmed) {
+    return false;
+  }
+  state.loading = true;
+  try {
+    const payload = await apiRequest("/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        conversation_id: state.conversationId,
+        message: trimmed,
+      }),
+    });
+    state.conversationId = payload.conversation_id;
+    renderMessages(payload.messages);
+    selectors.title.textContent = payload.title;
+    selectors.lastUpdated.textContent = `Updated ${new Date(payload.updated_at).toLocaleString()}`;
+    maybeSpeakAssistantReply(payload.reply, state.overlayVisible);
+    await loadConversations();
+    return true;
+  } catch (error) {
+    alert(error.message);
+    return false;
+  } finally {
+    state.loading = false;
+  }
+}
+
+function setInlinePushState(stateName) {
+  const button = selectors.pushToTalkBtn;
+  if (!button) return;
+  switch (stateName) {
+    case "recording":
+      button.textContent = "Release to Send";
+      button.disabled = false;
+      button.classList.remove("btn-outline-info", "btn-secondary");
+      button.classList.add("btn-danger");
+      break;
+    case "processing":
+      button.textContent = "Processing...";
+      button.disabled = true;
+      button.classList.remove("btn-outline-info", "btn-danger");
+      button.classList.add("btn-secondary");
+      break;
+    case "transcribing":
+      button.textContent = "Transcribing...";
+      button.disabled = true;
+      button.classList.remove("btn-outline-info", "btn-danger");
+      button.classList.add("btn-secondary");
+      break;
+    default:
+      button.textContent = "Push To Talk";
+      button.disabled = false;
+      button.classList.remove("btn-danger", "btn-secondary");
+      button.classList.add("btn-outline-info");
+      break;
+  }
+}
+
+function setOverlayTalkState(stateName) {
+  const talkButton = selectors.voiceTalkBtn;
+  if (!talkButton) return;
+  switch (stateName) {
+    case "recording":
+      talkButton.textContent = "Release to Send";
+      talkButton.classList.add("recording");
+      talkButton.classList.remove("processing");
+      talkButton.disabled = false;
+      break;
+    case "processing":
+      talkButton.textContent = "Processing...";
+      talkButton.classList.remove("recording");
+      talkButton.classList.add("processing");
+      talkButton.disabled = true;
+      break;
+    case "transcribing":
+      talkButton.textContent = "Transcribing...";
+      talkButton.classList.remove("recording");
+      talkButton.classList.add("processing");
+      talkButton.disabled = true;
+      break;
+    default:
+      talkButton.textContent = "Hold to Talk";
+      talkButton.classList.remove("recording", "processing");
+      talkButton.disabled = false;
+      break;
+  }
+}
+
+function showVoiceOverlay() {
+  if (!selectors.voiceOverlay) return;
+  selectors.voiceOverlay.hidden = false;
+  state.overlayVisible = true;
+  setOverlayTalkState("idle");
+}
+
+function hideVoiceOverlay() {
+  if (!selectors.voiceOverlay) return;
+  selectors.voiceOverlay.hidden = true;
+  state.overlayVisible = false;
+  setOverlayTalkState("idle");
+  if (state.recording && state.captureConfig?.context === "overlay") {
+    stopRecordingSession();
+  }
+}
+
+function buildDictationConfig() {
+  return {
+    mode: "dictation",
+    context: "dictation",
+    onRecordingStart: () => {
+      selectors.speechBtn.textContent = "Stop";
+      selectors.speechBtn.classList.add("btn-danger");
+    },
+    onRecordingStop: () => {
+      selectors.speechBtn.textContent = "Processing...";
+      selectors.speechBtn.disabled = true;
+    },
+    onUploadStart: () => {
+      selectors.speechBtn.textContent = "Transcribing...";
+    },
+    onUploadEnd: () => {
+      resetSpeechButton();
+    },
+    onTranscript: async (text) => {
+      selectors.messageInput.value = text || "";
+      selectors.messageInput.focus();
+    },
+    onError: () => {
+      resetSpeechButton();
+    },
+  };
+}
+
+function buildPushToTalkConfig(context) {
+  const setState = context === "overlay" ? setOverlayTalkState : setInlinePushState;
+  return {
+    mode: "push-to-talk",
+    context,
+    onRecordingStart: () => setState("recording"),
+    onRecordingStop: () => setState("processing"),
+    onUploadStart: () => setState("transcribing"),
+    onUploadEnd: () => setState("idle"),
+    onTranscript: async (text) => {
+      const trimmed = (text || "").trim();
+      if (!trimmed) {
+        alert("Transcript was empty.");
+        return;
+      }
+      if (state.loading) {
+        alert("Please wait for the current response before sending another message.");
+        return;
+      }
+      await sendChatMessage(trimmed);
+    },
+    onError: () => setState("idle"),
+  };
+}
+
+function supportsSpeechCapture() {
+  return typeof MediaRecorder !== "undefined" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+}
+
+async function startRecordingSession(config) {
+  if (!supportsSpeechCapture()) {
+    alert("Speech capture is not supported in this browser.");
+    return false;
+  }
+  if (state.recording || state.mediaRecorder) {
+    return false;
+  }
+  const captureConfig = { ...config, requestedStop: false, stopping: false };
+  state.captureConfig = captureConfig;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    state.audioChunks = [];
+    const recorder = new MediaRecorder(stream);
+    state.mediaRecorder = recorder;
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) {
+        state.audioChunks.push(event.data);
+      }
+    };
+    recorder.onstop = () => {
+      stream.getTracks().forEach((track) => track.stop());
+      state.recording = false;
+      state.mediaRecorder = null;
+      const chunks = state.audioChunks.slice();
+      state.audioChunks = [];
+      state.captureConfig = null;
+      const blob = new Blob(chunks, {
+        type: recorder.mimeType || "audio/webm",
+      });
+      uploadTranscript(blob, captureConfig);
+    };
+    recorder.start();
+    state.recording = true;
+    captureConfig.onRecordingStart?.();
+    if (captureConfig.requestedStop) {
+      stopRecordingSession();
+    }
+    return true;
+  } catch (error) {
+    console.error(error);
+    state.captureConfig = null;
+    captureConfig.onError?.(error);
+    alert("Unable to access microphone.");
+    return false;
+  }
+}
+
+function stopRecordingSession() {
+  const recorder = state.mediaRecorder;
+  if (!recorder) {
+    return;
+  }
+  const config = state.captureConfig;
+  if (config && !config.stopping) {
+    config.stopping = true;
+    config.onRecordingStop?.();
+  }
+  try {
+    recorder.stop();
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+function requestStopForContext(context) {
+  const config = state.captureConfig;
+  if (!config || config.context !== context) {
+    return;
+  }
+  if (state.mediaRecorder && state.recording) {
+    stopRecordingSession();
+  } else {
+    config.requestedStop = true;
+    if (context === "overlay") {
+      setOverlayTalkState("idle");
+    } else if (context === "inline") {
+      setInlinePushState("idle");
+    }
+  }
+}
+
+async function uploadTranscript(blob, config) {
+  if (!blob || !blob.size) {
+    alert("Recording was empty.");
+    config?.onError?.(new Error("empty"));
+    config?.onUploadEnd?.();
+    return;
+  }
+  config?.onUploadStart?.();
+  const formData = new FormData();
+  formData.append("file", blob, "speech.webm");
+  if (state.conversationId) {
+    formData.append("conversation_id", state.conversationId);
+  }
+  try {
+    const response = await apiRequest("/transcribe", {
+      method: "POST",
+      body: formData,
+    });
+    const transcript = response.transcript || "";
+    await config?.onTranscript?.(transcript);
+  } catch (error) {
+    alert(error.message);
+    config?.onError?.(error);
+  } finally {
+    config?.onUploadEnd?.();
   }
 }
 
@@ -262,29 +546,8 @@ async function submitMessage() {
   if (state.loading) return;
   const message = selectors.messageInput.value.trim();
   if (!message) return;
-
-  state.loading = true;
   selectors.messageInput.value = "";
-
-  try {
-    const payload = await apiRequest("/chat", {
-      method: "POST",
-      body: JSON.stringify({
-        conversation_id: state.conversationId,
-        message,
-      }),
-    });
-    state.conversationId = payload.conversation_id;
-    renderMessages(payload.messages);
-    selectors.title.textContent = payload.title;
-    selectors.lastUpdated.textContent = `Updated ${new Date(payload.updated_at).toLocaleString()}`;
-    maybeSpeakAssistantReply(payload.reply);
-    await loadConversations();
-  } catch (error) {
-    alert(error.message);
-  } finally {
-    state.loading = false;
-  }
+  await sendChatMessage(message);
 }
 
 async function renameConversation() {
@@ -357,83 +620,74 @@ async function compactConversation() {
 }
 
 function resetSpeechButton() {
-  state.recording = false;
-  state.mediaRecorder = null;
-  state.audioChunks = [];
   selectors.speechBtn.disabled = false;
   selectors.speechBtn.textContent = "🎤 Speech";
   selectors.speechBtn.classList.remove("btn-danger");
 }
-
-async function uploadTranscript(blob) {
-  if (!blob || !blob.size) {
-    alert("Recording was empty.");
-    return;
-  }
-  const formData = new FormData();
-  formData.append("file", blob, "speech.webm");
-  if (state.conversationId) {
-    formData.append("conversation_id", state.conversationId);
-  }
-  selectors.speechBtn.disabled = true;
-  selectors.speechBtn.textContent = "Transcribing...";
-  try {
-    const response = await apiRequest("/transcribe", {
-      method: "POST",
-      body: formData,
-    });
-    selectors.messageInput.value = response.transcript || "";
-    selectors.messageInput.focus();
-  } catch (error) {
-    alert(error.message);
-  } finally {
-    resetSpeechButton();
-  }
-}
-
-function stopRecording() {
-  if (state.mediaRecorder) {
-    state.mediaRecorder.stop();
-  }
-}
-
 async function handleSpeechButton() {
-  if (state.recording) {
+  if (state.captureConfig?.context === "dictation" && state.recording) {
     selectors.speechBtn.textContent = "Processing...";
     selectors.speechBtn.disabled = true;
-    stopRecording();
+    stopRecordingSession();
     return;
   }
-  if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    alert("Speech capture is not supported in this browser.");
-    return;
-  }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    state.audioChunks = [];
-    state.mediaRecorder = new MediaRecorder(stream);
-    state.mediaRecorder.ondataavailable = (event) => {
-      if (event.data.size > 0) {
-        state.audioChunks.push(event.data);
-      }
-    };
-    state.mediaRecorder.onstop = () => {
-      stream.getTracks().forEach((track) => track.stop());
-      state.recording = false;
-      const blob = new Blob(state.audioChunks, {
-        type: state.mediaRecorder.mimeType || "audio/webm",
-      });
-      uploadTranscript(blob);
-    };
-    state.recording = true;
-    selectors.speechBtn.textContent = "Stop";
-    selectors.speechBtn.classList.add("btn-danger");
-    state.mediaRecorder.start();
-  } catch (error) {
-    console.error(error);
-    alert("Unable to access microphone.");
+  const started = await startRecordingSession(buildDictationConfig());
+  if (!started) {
     resetSpeechButton();
   }
+}
+
+function registerPushToTalkButton(button, context) {
+  if (!button) return;
+  let activePointerId = null;
+  const setState = context === "overlay" ? setOverlayTalkState : setInlinePushState;
+
+  const startHandler = async (event) => {
+    event.preventDefault();
+    if (state.recording && state.captureConfig?.context !== context) {
+      alert("Finish the current recording before starting another one.");
+      return;
+    }
+    if (button.setPointerCapture) {
+      activePointerId = event.pointerId;
+      try {
+        button.setPointerCapture(event.pointerId);
+      } catch (_) {
+        activePointerId = null;
+      }
+    }
+    setState("recording");
+    const started = await startRecordingSession(buildPushToTalkConfig(context));
+    if (!started) {
+      setState("idle");
+      if (activePointerId !== null && button.releasePointerCapture) {
+        try {
+          button.releasePointerCapture(activePointerId);
+        } catch (_) {
+          // ignore
+        }
+      }
+      activePointerId = null;
+    }
+  };
+
+  const endHandler = (event) => {
+    event.preventDefault();
+    if (activePointerId !== null && button.releasePointerCapture) {
+      try {
+        button.releasePointerCapture(activePointerId);
+      } catch (_) {
+        // ignore
+      }
+      activePointerId = null;
+    }
+    requestStopForContext(context);
+  };
+
+  button.addEventListener("pointerdown", startHandler);
+  ["pointerup", "pointercancel", "pointerleave"].forEach((type) => {
+    button.addEventListener(type, endHandler);
+  });
 }
 
 function registerEvents() {
@@ -461,9 +715,16 @@ function registerEvents() {
       setTtsEnabled(event.target.checked);
     });
   }
+  registerPushToTalkButton(selectors.pushToTalkBtn, "inline");
+  registerPushToTalkButton(selectors.voiceTalkBtn, "overlay");
+  selectors.voiceModeBtn?.addEventListener("click", showVoiceOverlay);
+  selectors.voiceExitBtn?.addEventListener("click", hideVoiceOverlay);
 }
 
 function bootstrap() {
+  setInlinePushState("idle");
+  setOverlayTalkState("idle");
+  hideVoiceOverlay();
   registerEvents();
   updateTtsToggleUi();
   if (state.token) {

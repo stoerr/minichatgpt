@@ -48,6 +48,7 @@
                 <button class="btn btn-outline-secondary" id="renameBtn">Rename</button>
                 <button class="btn btn-outline-warning" id="compactBtn">Compact</button>
                 <button class="btn btn-outline-danger" id="deleteBtn">Delete</button>
+                <button class="btn btn-outline-info" id="voiceModeBtn">Voice Mode</button>
               </div>
             </div>
             <div class="card-body chat-log" id="messageList" data-role="message-list">
@@ -62,6 +63,7 @@
                     <label class="form-check-label" for="ttsToggle">TTS</label>
                   </div>
                   <button type="button" class="btn btn-outline-primary" id="speechBtn">🎤 Speech</button>
+                  <button type="button" class="btn btn-outline-info" id="pushToTalkBtn">Push To Talk</button>
                   <button type="submit" class="btn btn-success">Send</button>
                 </div>
               </form>
@@ -70,6 +72,13 @@
         </div>
       </div>
     </main>
+
+    <div class="voice-overlay" id="voiceOverlay" hidden>
+      <div class="voice-overlay-content">
+        <button type="button" class="voice-overlay-talk" id="voiceTalkBtn">Hold to Talk</button>
+      </div>
+      <button type="button" class="btn btn-outline-light voice-overlay-exit" id="voiceExitBtn">Exit Voice Mode</button>
+    </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
     <script src="/static/js/app.js" type="module" defer></script>
