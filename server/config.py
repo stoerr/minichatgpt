@@ -24,6 +24,8 @@ class OpenAISection:
     api_key: str | None
     model: str
     temperature: float
+    tts_voice: str
+    tts_format: str
 
 
 @dataclass(frozen=True)
@@ -82,6 +84,8 @@ def load_config(path: str | os.PathLike[str] | None = None) -> AppConfig:
         api_key=optional("openai", "api_key", "") or None,
         model=optional("openai", "model", "gpt-4o-mini"),
         temperature=float(optional("openai", "temperature", "0.4")),
+        tts_voice=optional("openai", "tts_voice", "alloy"),
+        tts_format=optional("openai", "tts_format", "mp3"),
     )
 
     return AppConfig(server=server_section, auth=auth_section, openai=openai_section, raw_path=config_path)

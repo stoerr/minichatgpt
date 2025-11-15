@@ -11,6 +11,15 @@ except ImportError:  # pragma: no cover - handled via dependency declaration
 
 from .config import AppConfig
 
+_AUDIO_MIME_TYPES = {
+    "mp3": "audio/mpeg",
+    "aac": "audio/aac",
+    "flac": "audio/flac",
+    "opus": "audio/opus",
+    "pcm": "audio/wave",
+    "wav": "audio/wav",
+}
+
 
 class ChatModel(Protocol):
     def generate_reply(self, messages: Sequence[dict]) -> str: ...
@@ -82,10 +91,35 @@ def transcribe_audio(
     return transcription.text.strip()
 
 
+def synthesize_speech(config: AppConfig, text: str) -> tuple[bytes, str]:
+    if OpenAI is None:
+        raise RuntimeError("openai package is required but not installed")
+    if not config.openai.api_key:
+        raise RuntimeError("Set OPENAI api_key in configuration for text to speech")
+    normalized = (text or "").strip()
+    if not normalized:
+        raise RuntimeError("Text to synthesize cannot be empty")
+    client = OpenAI(api_key=config.openai.api_key)
+    response_format = (config.openai.tts_format or "mp3").lower()
+    voice = config.openai.tts_voice or "alloy"
+    speech = client.audio.speech.create(
+        model="gpt-4o-mini-tts",
+        voice=voice,
+        input=normalized,
+        response_format=response_format,
+    )
+    audio_bytes = speech.read()
+    if not audio_bytes:
+        raise RuntimeError("No audio returned from OpenAI TTS")
+    mime_type = _AUDIO_MIME_TYPES.get(response_format, "application/octet-stream")
+    return audio_bytes, mime_type
+
+
 __all__ = [
     "ChatModel",
     "build_chat_model",
     "OpenAIChatModel",
     "EchoChatModel",
     "transcribe_audio",
+    "synthesize_speech",
 ]

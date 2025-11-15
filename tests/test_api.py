@@ -111,3 +111,14 @@ def test_compact_conversation(client: TestClient) -> None:
     assert len(data["messages"]) == 1
     assert data["messages"][0]["role"] == "assistant"
     assert data["messages"][0]["content"].startswith("Let me summarize our previous conversation:")
+
+
+def test_tts_endpoint_returns_binary_audio(client: TestClient) -> None:
+    response = client.post(
+        "/api/tts",
+        headers=auth_headers(),
+        json={"text": "Read this aloud"},
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "audio/wav"
+    assert response.content == b"stub audio"

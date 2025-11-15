@@ -56,7 +56,11 @@
             <div class="card-footer">
               <form id="messageForm" class="d-flex flex-column gap-2">
                 <textarea class="form-control" rows="3" placeholder="Ask me anything..." id="messageInput"></textarea>
-                <div class="d-flex gap-2 justify-content-end flex-wrap">
+                <div class="d-flex gap-2 justify-content-end flex-wrap align-items-center">
+                  <div class="form-check form-switch mb-0 me-auto">
+                    <input class="form-check-input" type="checkbox" role="switch" id="ttsToggle" />
+                    <label class="form-check-label" for="ttsToggle">TTS</label>
+                  </div>
                   <button type="button" class="btn btn-outline-primary" id="speechBtn">🎤 Speech</button>
                   <button type="submit" class="btn btn-success">Send</button>
                 </div>

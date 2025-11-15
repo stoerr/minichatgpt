@@ -5,6 +5,9 @@ const state = {
   recording: false,
   mediaRecorder: null,
   audioChunks: [],
+  ttsEnabled: localStorage.getItem("minichatgpt_tts_enabled") === "true",
+  ttsAudio: null,
+  ttsAudioUrl: null,
 };
 
 function escapeHtml(value) {
@@ -29,6 +32,7 @@ const selectors = {
   deleteBtn: document.getElementById("deleteBtn"),
   speechBtn: document.getElementById("speechBtn"),
   compactBtn: document.getElementById("compactBtn"),
+  ttsToggle: document.getElementById("ttsToggle"),
 };
 
 function setToken(value) {
@@ -64,7 +68,7 @@ function promptForToken(force = false) {
   }
 }
 
-async function apiRequest(path, options = {}) {
+async function apiRequest(path, options = {}, responseType = "json") {
   if (!state.token) {
     promptForToken(true);
   }
@@ -107,7 +111,86 @@ async function apiRequest(path, options = {}) {
     return null;
   }
 
+  if (responseType === "binary") {
+    const buffer = await response.arrayBuffer();
+    return {
+      buffer,
+      contentType: response.headers.get("Content-Type") || "application/octet-stream",
+    };
+  }
+
   return response.json();
+}
+
+function updateTtsToggleUi() {
+  if (selectors.ttsToggle) {
+    selectors.ttsToggle.checked = !!state.ttsEnabled;
+  }
+}
+
+function stopTtsPlayback() {
+  if (state.ttsAudio) {
+    try {
+      state.ttsAudio.pause();
+    } catch (error) {
+      console.warn("Unable to pause TTS audio", error);
+    }
+  }
+  if (state.ttsAudioUrl) {
+    URL.revokeObjectURL(state.ttsAudioUrl);
+  }
+  state.ttsAudio = null;
+  state.ttsAudioUrl = null;
+}
+
+function setTtsEnabled(enabled) {
+  state.ttsEnabled = !!enabled;
+  if (state.ttsEnabled) {
+    localStorage.setItem("minichatgpt_tts_enabled", "true");
+  } else {
+    localStorage.removeItem("minichatgpt_tts_enabled");
+    stopTtsPlayback();
+  }
+  updateTtsToggleUi();
+}
+
+async function maybeSpeakAssistantReply(text) {
+  if (!state.ttsEnabled) return;
+  const trimmed = (text || "").trim();
+  if (!trimmed) return;
+  try {
+    const audio = await apiRequest(
+      "/tts",
+      {
+        method: "POST",
+        body: JSON.stringify({ text: trimmed }),
+      },
+      "binary"
+    );
+    stopTtsPlayback();
+    const blob = new Blob([audio.buffer], { type: audio.contentType });
+    const url = URL.createObjectURL(blob);
+    const playback = new Audio();
+    playback.src = url;
+    const cleanup = () => {
+      if (state.ttsAudio === playback) {
+        stopTtsPlayback();
+      }
+    };
+    playback.addEventListener("ended", cleanup, { once: true });
+    playback.addEventListener("error", cleanup, { once: true });
+    state.ttsAudio = playback;
+    state.ttsAudioUrl = url;
+    const playPromise = playback.play();
+    if (playPromise && typeof playPromise.then === "function") {
+      playPromise.catch((error) => {
+        console.error("TTS playback failed", error);
+        cleanup();
+      });
+    }
+  } catch (error) {
+    console.error("Text-to-speech failed", error);
+  }
 }
 
 function renderConversationList(conversations = []) {
@@ -195,6 +278,7 @@ async function submitMessage() {
     renderMessages(payload.messages);
     selectors.title.textContent = payload.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(payload.updated_at).toLocaleString()}`;
+    maybeSpeakAssistantReply(payload.reply);
     await loadConversations();
   } catch (error) {
     alert(error.message);
@@ -372,10 +456,16 @@ function registerEvents() {
   selectors.deleteBtn.addEventListener("click", deleteConversation);
   selectors.speechBtn.addEventListener("click", handleSpeechButton);
   selectors.compactBtn.addEventListener("click", compactConversation);
+  if (selectors.ttsToggle) {
+    selectors.ttsToggle.addEventListener("change", (event) => {
+      setTtsEnabled(event.target.checked);
+    });
+  }
 }
 
 function bootstrap() {
   registerEvents();
+  updateTtsToggleUi();
   if (state.token) {
     loadConversations();
   } else {

@@ -42,6 +42,8 @@ def config_file(tmp_path: Path) -> Path:
             api_key =
             model = gpt-4o-mini
             temperature = 0.1
+            tts_voice = alloy
+            tts_format = mp3
             """
         ).strip()
     )
@@ -65,6 +67,13 @@ def client(config_file: Path) -> TestClient:
 
     transcriber_dep = app.state.get_transcriber_dependency
     app.dependency_overrides[transcriber_dep] = lambda: stub_transcriber
+
+    def stub_tts(text: str) -> tuple[bytes, str]:
+        captured["tts_text"] = text
+        return b"stub audio", "audio/wav"
+
+    tts_dep = app.state.get_tts_dependency
+    app.dependency_overrides[tts_dep] = lambda: stub_tts
 
     with TestClient(app) as test_client:
         test_client.captured_transcriptions = captured  # type: ignore[attr-defined]

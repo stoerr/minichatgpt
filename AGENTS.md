@@ -5,6 +5,7 @@
 - `static/` contains the Bootstrap-based UI served directly by the backend (`index.html`, `styles.css`, and `js/` with vanilla JS helpers for API calls and rendering).
 - `data/chat.db` is the SQLite file created on first run; migrations or schema tweaks belong in `server/schema.sql`.
 - `tests/` mirrors the server package layout (e.g., `tests/test_api.py`) and includes integration fixtures hitting the REST interface.
+- `/api/tts` (implemented in `server/app.py`) proxies GPT-4o mini TTS via `server/openai_client.py` and is toggled from the frontend TTS switch to read assistant replies aloud.
 
 ## Build, Test, and Development Commands
 - `uv sync` – create or refresh the virtualenv declared in `pyproject.toml`.
@@ -32,3 +33,4 @@
 ## Security & Configuration Tips
 - Never commit `.env.local`; instead, document required vars: `APP_PASSWORD`, `OPENAI_API_KEY`, and optional `DATABASE_URL`.
 - Review logs before merging to ensure no conversation snippets or API keys are left in debug output.
+- `[openai]` supports `tts_voice` and `tts_format` (defaulting to `alloy`/`mp3`) for customizing GPT-4o mini TTS playback; both features require a valid API key.

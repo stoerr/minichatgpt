@@ -11,3 +11,5 @@ password = change-me
 api_key =
 model = gpt-4o-mini
 temperature = 0.4
+tts_voice = alloy
+tts_format = mp3

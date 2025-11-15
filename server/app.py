@@ -8,13 +8,13 @@ import os
 import textwrap
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .auth import enforce_token
 from .config import AppConfig, load_config
 from .database import Database
-from .openai_client import ChatModel, build_chat_model, transcribe_audio
+from .openai_client import ChatModel, build_chat_model, synthesize_speech, transcribe_audio
 from .schemas import (
     ChatRequest,
     ChatResponse,
@@ -22,6 +22,7 @@ from .schemas import (
     ConversationSummary,
     MessagePayload,
     RenameConversation,
+    TextToSpeechRequest,
 )
 
 
@@ -29,10 +30,14 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
     config = load_config(config_path)
     database = Database(config.server.database_path)
     chat_model = build_chat_model(config)
+
     def perform_transcription(
         file_bytes: bytes, filename: str, content_type: str, prompt: str
     ) -> str:
         return transcribe_audio(config, file_bytes, filename, content_type, prompt)
+
+    def perform_tts(text: str) -> tuple[bytes, str]:
+        return synthesize_speech(config, text)
 
     static_directory = config.server.static_dir
     static_directory.mkdir(parents=True, exist_ok=True)
@@ -58,6 +63,9 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
 
     def get_transcriber() -> Callable[[bytes, str, str, str], str]:
         return perform_transcription
+
+    def get_tts_generator() -> Callable[[str], tuple[bytes, str]]:
+        return perform_tts
 
     def summarize_messages(messages: list[dict], model: ChatModel) -> str:
         if not messages:
@@ -99,6 +107,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
     app.state.get_chat_model_dependency = get_chat_model  # type: ignore[attr-defined]
     app.state.get_db_dependency = get_db  # type: ignore[attr-defined]
     app.state.get_transcriber_dependency = get_transcriber  # type: ignore[attr-defined]
+    app.state.get_tts_dependency = get_tts_generator  # type: ignore[attr-defined]
 
     @app.get("/", response_class=FileResponse)
     def home(cfg: AppConfig = Depends(get_config)) -> FileResponse:
@@ -222,6 +231,20 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         except RuntimeError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
         return {"transcript": transcript}
+
+    @app.post(
+        "/api/tts",
+        dependencies=[Depends(require_auth)],
+    )
+    def tts_endpoint(
+        payload: TextToSpeechRequest,
+        tts: Callable[[str], tuple[bytes, str]] = Depends(get_tts_generator),
+    ) -> Response:
+        try:
+            audio_bytes, mime_type = tts(payload.text)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return Response(content=audio_bytes, media_type=mime_type)
 
     @app.post(
         "/api/conversations/{conversation_id}/compact",

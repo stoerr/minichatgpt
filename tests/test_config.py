@@ -26,6 +26,8 @@ def test_loads_config_sections(tmp_path: Path) -> None:
             api_key = sample
             model = gpt-4o-mini
             temperature = 0.2
+            tts_voice = verse
+            tts_format = wav
             """
         ).strip()
     )
@@ -33,6 +35,8 @@ def test_loads_config_sections(tmp_path: Path) -> None:
     assert cfg.auth.password == "abc123"
     assert cfg.server.port == 8123
     assert cfg.openai.api_key == "sample"
+    assert cfg.openai.tts_voice == "verse"
+    assert cfg.openai.tts_format == "wav"
 
 
 def test_missing_config_file(tmp_path: Path) -> None:
