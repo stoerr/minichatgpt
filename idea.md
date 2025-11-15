@@ -6,6 +6,8 @@ It should serve static files for the UI (html, css, javascript) and have
 a REST interface for storing and retrieving conversations. There is no
 user management - just a static password configurable for the application.
 (single user).
+The password should be asked for with prompt(), not in the UI.
+The enter button should submit a chat - shift+enter should add a new line.
 
 Basis: Python3, install as venv with uv. Bootstrap from CDN, otherwise
 plain Javascript.
