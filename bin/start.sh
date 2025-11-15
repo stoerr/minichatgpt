@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROJECT_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)
+PROJECT_ROOT=$(cd -- "$SCRIPT_DIR/.." >/dev/null 2>&1 && pwd)
 CACHE_DIR="$PROJECT_ROOT/.uv-cache"
 CONFIG_FILE="$PROJECT_ROOT/minichatgpt.conf"
 PID_FILE="$PROJECT_ROOT/minichatgpt.pid"

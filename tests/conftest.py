@@ -1,10 +1,15 @@
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 import textwrap
 
 import pytest
 from fastapi.testclient import TestClient
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from server.app import create_app
 
@@ -61,7 +66,6 @@ def client(config_file: Path) -> TestClient:
     transcriber_dep = app.state.get_transcriber_dependency
     app.dependency_overrides[transcriber_dep] = lambda: stub_transcriber
 
-    test_client = TestClient(app)
-    test_client.captured_transcriptions = captured  # type: ignore[attr-defined]
-    yield test_client
-    test_client.close()
+    with TestClient(app) as test_client:
+        test_client.captured_transcriptions = captured  # type: ignore[attr-defined]
+        yield test_client
