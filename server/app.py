@@ -30,6 +30,7 @@ from .schemas import (
     ConversationDetail,
     ConversationSummary,
     DocumentSummary,
+    DocumentChunk,
     DocumentDetail,
     MoveConversation,
     MessagePayload,
@@ -279,6 +280,24 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Document not found")
         return serialize_document_detail(document)
 
+    @app.get(
+        "/api/projects/{project_id}/documents/{document_id}/chunks",
+        response_model=List[DocumentChunk],
+        dependencies=[Depends(require_auth)],
+    )
+    def document_chunks(
+        project_id: str,
+        document_id: str,
+        db: Database = Depends(get_db),
+    ) -> List[DocumentChunk]:
+        if not db.get_project(project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+        document = db.get_document(project_id, document_id)
+        if not document:
+            raise HTTPException(status_code=404, detail="Document not found")
+        chunks = db.list_document_chunks(document_id)
+        return [DocumentChunk(**chunk) for chunk in chunks]
+
     @app.post(
         "/api/projects/{project_id}/documents",
         response_model=DocumentSummary,
@@ -515,18 +534,34 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                     return json.dumps({"error": "Query is required"})
                 embedding_vector = embedder.embed(query)
                 matches = db.search_document_chunks(project_id, embedding_vector, top_k)
-                formatted = [
-                    {
-                        "document_id": item["document_id"],
-                        "document_name": item["document_name"],
-                        "heading": item["heading"],
-                        "score": round(item["score"], 6),
-                        "summary": item["summary"],
-                        "snippet": item["snippet"],
-                        "updated_at": item["updated_at"],
-                    }
-                    for item in matches
-                ]
+                formatted: list[dict] = []
+                if matches:
+                    formatted = [
+                        {
+                            "document_id": item["document_id"],
+                            "document_name": item["document_name"],
+                            "heading": item["heading"],
+                            "score": round(item["score"], 6),
+                            "summary": item["summary"],
+                            "snippet": item["snippet"],
+                            "updated_at": item["updated_at"],
+                        }
+                        for item in matches
+                    ]
+                else:
+                    legacy_matches = db.search_documents(project_id, embedding_vector, top_k)
+                    formatted = [
+                        {
+                            "document_id": item["document_id"],
+                            "document_name": item["name"],
+                            "heading": "Document",
+                            "score": round(item["score"], 6),
+                            "summary": item["summary"] or "",
+                            "snippet": item["snippet"],
+                            "updated_at": item["updated_at"],
+                        }
+                        for item in legacy_matches
+                    ]
                 return json.dumps({"results": formatted})
 
             tool_executor_callable = tool_executor

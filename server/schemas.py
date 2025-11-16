@@ -81,3 +81,14 @@ class DocumentSummary(BaseModel):
 
 class DocumentDetail(DocumentSummary):
     content: str
+
+
+class DocumentChunk(BaseModel):
+    id: str
+    document_id: str
+    project_id: str
+    chunk_index: int
+    heading: str
+    summary: str
+    content: str
+    updated_at: str

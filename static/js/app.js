@@ -7,6 +7,7 @@ const state = {
   activeProjectId: null,
   documentsByProject: new Map(),
   documentUploadInFlight: false,
+  documentChunksByDocument: new Map(),
   loading: false,
   recording: false,
   mediaRecorder: null,
@@ -298,6 +299,46 @@ function updateProjectDeleteButton(project) {
   }
 }
 
+function truncateContent(value, limit = 400) {
+  if (!value) return "";
+  if (value.length <= limit) {
+    return value;
+  }
+  return `${value.slice(0, limit)}…`;
+}
+
+async function ensureDocumentChunks(doc) {
+  const cached = state.documentChunksByDocument.get(doc.id);
+  if (cached) {
+    return cached;
+  }
+  const chunks = await apiRequest(
+    `/projects/${encodeURIComponent(doc.project_id)}/documents/${encodeURIComponent(doc.id)}/chunks`
+  );
+  state.documentChunksByDocument.set(doc.id, chunks);
+  return chunks;
+}
+
+function renderChunkPreviews(container, chunks = []) {
+  container.innerHTML = "";
+  if (!chunks.length) {
+    container.innerHTML = '<div class="text-muted small">No chunks available.</div>';
+    return;
+  }
+  chunks.forEach((chunk, index) => {
+    const card = document.createElement("div");
+    card.className = "chunk-preview";
+    const heading = chunk.heading || `Chunk ${index + 1}`;
+    const snippet = truncateContent(chunk.content || "", 500);
+    card.innerHTML = `
+      <div class="fw-semibold mb-1">${escapeHtml(heading)}</div>
+      <div class="text-muted small mb-2">${escapeHtml(chunk.summary || "No summary available.")}</div>
+      <pre class="small mb-0">${escapeHtml(snippet)}</pre>
+    `;
+    container.appendChild(card);
+  });
+}
+
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes)) {
     return "0 B";
@@ -326,31 +367,78 @@ function renderDocumentList(projectId) {
   }
   documents.forEach((doc) => {
     const item = document.createElement("li");
-    item.className = "list-group-item d-flex justify-content-between align-items-start gap-3 flex-wrap";
+    item.className = "list-group-item d-flex flex-column gap-2";
     const meta = `${escapeHtml(doc.original_filename)} · ${formatBytes(doc.size)}`;
     const updated = new Date(doc.updated_at).toLocaleString();
-    item.innerHTML = `
-      <div>
-        <div class="fw-semibold">${escapeHtml(doc.name)}</div>
-        <div class="text-muted small">${meta}</div>
-        <div class="text-muted small">${escapeHtml(doc.summary || "No description yet.")}</div>
+    const header = document.createElement("div");
+    header.className = "d-flex justify-content-between align-items-center gap-2 flex-wrap";
+    header.innerHTML = `
+      <div class="fw-semibold d-flex flex-column">
+        <span>${escapeHtml(doc.name)}</span>
+        <small class="text-muted">${meta}</small>
       </div>
-      <div class="text-end ms-auto">
-        <div class="text-muted small">${updated}</div>
+      <div class="d-flex gap-2 align-items-center">
+        <small class="text-muted">${updated}</small>
+        <button class="btn btn-sm btn-outline-danger">Delete</button>
       </div>
     `;
-    const buttonGroup = document.createElement("div");
-    buttonGroup.className = "d-flex gap-2 align-items-center ms-auto";
-    const deleteBtn = document.createElement("button");
-    deleteBtn.className = "btn btn-sm btn-outline-danger";
-    deleteBtn.textContent = "Delete";
+    const deleteBtn = header.querySelector("button");
     deleteBtn.addEventListener("click", (event) => {
       event.stopPropagation();
       handleDocumentDelete(doc.project_id, doc.id);
     });
-    buttonGroup.appendChild(deleteBtn);
-    item.appendChild(buttonGroup);
-    item.addEventListener("click", () => previewDocument(doc.project_id, doc.id));
+    item.appendChild(header);
+
+    const previewButton = document.createElement("button");
+    previewButton.type = "button";
+    previewButton.className = "btn btn-sm btn-outline-secondary align-self-start";
+    previewButton.textContent = "Preview document";
+    previewButton.addEventListener("click", (event) => {
+      event.stopPropagation();
+      previewDocument(doc.project_id, doc.id);
+    });
+    item.appendChild(previewButton);
+
+    const accordionWrapper = document.createElement("div");
+    accordionWrapper.className = "accordion w-100";
+    const accordionId = `accordion-${doc.id}`;
+    accordionWrapper.innerHTML = `
+      <div class="accordion-item">
+        <h2 class="accordion-header" id="heading-${accordionId}">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-${accordionId}" aria-expanded="false" aria-controls="collapse-${accordionId}">
+            View chunks
+          </button>
+        </h2>
+        <div id="collapse-${accordionId}" class="accordion-collapse collapse" aria-labelledby="heading-${accordionId}">
+          <div class="accordion-body" data-chunk-container="${doc.id}">
+            <div class="text-muted small">Chunks are hidden by default.</div>
+          </div>
+        </div>
+      </div>
+    `;
+    const collapseBody = accordionWrapper.querySelector(`[data-chunk-container="${doc.id}"]`);
+    const collapseElement = accordionWrapper.querySelector(`#collapse-${accordionId}`);
+    collapseElement?.addEventListener("show.bs.collapse", async () => {
+      if (collapseBody.dataset.loaded === "true") {
+        return;
+      }
+      collapseBody.innerHTML = '<div class="text-muted small">Loading chunk previews...</div>';
+      try {
+        const chunks = await ensureDocumentChunks(doc);
+        renderChunkPreviews(collapseBody, chunks);
+      } catch (error) {
+        collapseBody.innerHTML = `<div class="text-danger small">${escapeHtml(error.message)}</div>`;
+      } finally {
+        collapseBody.dataset.loaded = "true";
+      }
+    });
+    item.appendChild(accordionWrapper);
+
+    const summaryDiv = document.createElement("div");
+    summaryDiv.className = "text-muted small";
+    summaryDiv.textContent = doc.summary || "No description yet.";
+    item.appendChild(summaryDiv);
+
     selectors.documentList.appendChild(item);
   });
 }
@@ -362,6 +450,11 @@ async function loadDocumentsForProject(projectId) {
   try {
     const docs = await apiRequest(`/projects/${encodeURIComponent(projectId)}/documents`);
     state.documentsByProject.set(projectId, docs);
+    docs.forEach((doc) => {
+      if (!doc.summary) {
+        doc.summary = "";
+      }
+    });
     if (state.activeProjectId === projectId) {
       renderDocumentList(projectId);
     }
@@ -421,6 +514,7 @@ async function handleDocumentDelete(projectId, documentId) {
     await apiRequest(`/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(documentId)}`, {
       method: "DELETE",
     });
+    state.documentChunksByDocument.delete(documentId);
     await loadDocumentsForProject(projectId);
   } catch (error) {
     alert(error.message);
@@ -1237,6 +1331,7 @@ async function loadConversations() {
 
 async function refreshWorkspace() {
   state.documentsByProject.clear();
+  state.documentChunksByDocument.clear();
   await loadProjects();
   if (state.selectedProjectId) {
     await loadDocumentsForProject(state.selectedProjectId);

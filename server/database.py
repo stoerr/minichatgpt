@@ -408,6 +408,12 @@ class Database:
             "SELECT 1 FROM document_chunks WHERE project_id = ? LIMIT 1",
             (project_id,),
         )
+        if cursor.fetchone():
+            return True
+        cursor = self._conn.execute(
+            "SELECT 1 FROM documents WHERE project_id = ? LIMIT 1",
+            (project_id,),
+        )
         return cursor.fetchone() is not None
 
     def add_document_chunk(
@@ -481,6 +487,50 @@ class Database:
         )
         results.sort(key=lambda item: item["score"], reverse=True)
         return results[:limit]
+
+    def search_documents(
+        self, project_id: str, query_embedding: List[float], limit: int = 5
+    ) -> List[dict]:
+        query_norm = math.sqrt(sum(value * value for value in query_embedding)) or 1e-8
+        cursor = self._conn.execute(
+            """
+            SELECT id, name, summary, content, embedding, embedding_norm, updated_at
+            FROM documents
+            WHERE project_id = ?
+            """,
+            (project_id,),
+        )
+        results: List[dict] = []
+        for row in cursor.fetchall():
+            document_embedding = json.loads(row["embedding"])
+            doc_norm = row["embedding_norm"] or 1e-8
+            numerator = sum(a * b for a, b in zip(query_embedding, document_embedding))
+            score = numerator / (query_norm * doc_norm)
+            snippet = row["content"][:800]
+            results.append(
+                {
+                    "document_id": row["id"],
+                    "name": row["name"],
+                    "summary": row["summary"],
+                    "score": score,
+                    "snippet": snippet,
+                    "updated_at": row["updated_at"],
+                }
+            )
+        results.sort(key=lambda item: item["score"], reverse=True)
+        return results[:limit]
+
+    def list_document_chunks(self, document_id: str) -> List[dict]:
+        cursor = self._conn.execute(
+            """
+            SELECT id, document_id, project_id, chunk_index, heading, content, summary, updated_at
+            FROM document_chunks
+            WHERE document_id = ?
+            ORDER BY chunk_index
+            """,
+            (document_id,),
+        )
+        return [dict(row) for row in cursor.fetchall()]
 
     def delete_project(self, project_id: str) -> None:
         with self._lock:

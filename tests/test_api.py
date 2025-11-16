@@ -239,6 +239,16 @@ def test_project_document_store_and_tool_search(client: TestClient) -> None:
     assert "Important context" in detail_payload["content"]
     assert detail_payload["summary"]
 
+    chunks_resp = client.get(
+        f"/api/projects/{project_id}/documents/{document['id']}/chunks",
+        headers=auth_headers(),
+    )
+    assert chunks_resp.status_code == 200
+    chunks_payload = chunks_resp.json()
+    assert len(chunks_payload) >= 1
+    assert chunks_payload[0]["summary"]
+    assert chunks_payload[0]["content"]
+
     response = client.post(
         "/api/chat",
         headers=auth_headers(),
