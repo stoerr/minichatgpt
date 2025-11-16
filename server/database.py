@@ -6,10 +6,11 @@ from pathlib import Path
 import sqlite3
 import threading
 import uuid
-from typing import Iterable, List
+from typing import Iterable, List, Optional
 
 
 ISO_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
+DEFAULT_PROJECT_ID = "default"
 
 
 @dataclass(frozen=True)
@@ -31,16 +32,29 @@ class Database:
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(self.path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        with self._conn:
+            self._conn.execute("PRAGMA foreign_keys = ON;")
 
     def init_schema(self) -> None:
         with self._conn:
             self._conn.executescript(
                 """
+                CREATE TABLE IF NOT EXISTS projects (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
+                    system_prompt TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
                 CREATE TABLE IF NOT EXISTS conversations (
                     id TEXT PRIMARY KEY,
                     title TEXT NOT NULL,
+                    project_id TEXT NOT NULL,
                     created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE RESTRICT
                 );
 
                 CREATE TABLE IF NOT EXISTS messages (
@@ -56,6 +70,8 @@ class Database:
                     ON messages(conversation_id, id);
                 """
             )
+        self._ensure_default_project()
+        self._ensure_project_column()
 
     def close(self) -> None:
         self._conn.close()
@@ -69,15 +85,101 @@ class Database:
             self._conn.commit()
             return cur
 
-    def list_conversations(self) -> List[dict]:
-        cursor = self._conn.execute(
-            "SELECT id, title, created_at, updated_at FROM conversations ORDER BY updated_at DESC"
+    def _ensure_default_project(self) -> None:
+        now = self._now()
+        self._execute(
+            """
+            INSERT OR IGNORE INTO projects (id, name, description, system_prompt, created_at, updated_at)
+            VALUES (?, 'Default', '', '', ?, ?)
+            """,
+            (DEFAULT_PROJECT_ID, now, now),
         )
+
+    def _ensure_project_column(self) -> None:
+        """Ensure existing installations add the project_id column."""
+        cursor = self._conn.execute("PRAGMA table_info(conversations)")
+        columns = {row["name"] for row in cursor.fetchall()}
+        if "project_id" not in columns:
+            self._conn.execute("ALTER TABLE conversations ADD COLUMN project_id TEXT")
+            self._conn.execute(
+                "UPDATE conversations SET project_id = ? WHERE project_id IS NULL OR project_id = ''",
+                (DEFAULT_PROJECT_ID,),
+            )
+            self._conn.commit()
+        else:
+            self._conn.execute(
+                "UPDATE conversations SET project_id = ? WHERE project_id IS NULL OR project_id = ''",
+                (DEFAULT_PROJECT_ID,),
+            )
+            self._conn.commit()
+
+    # Project helpers
+    def list_projects(self) -> List[dict]:
+        cursor = self._conn.execute(
+            "SELECT id, name, description, system_prompt, created_at, updated_at FROM projects ORDER BY name COLLATE NOCASE"
+        )
+        rows = []
+        for row in cursor.fetchall():
+            payload = dict(row)
+            payload["is_default"] = payload["id"] == DEFAULT_PROJECT_ID
+            rows.append(payload)
+        return rows
+
+    def get_project(self, project_id: str) -> Optional[dict]:
+        cursor = self._conn.execute(
+            "SELECT id, name, description, system_prompt, created_at, updated_at FROM projects WHERE id = ?",
+            (project_id,),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return None
+        payload = dict(row)
+        payload["is_default"] = payload["id"] == DEFAULT_PROJECT_ID
+        return payload
+
+    def create_project(self, name: str, description: str, system_prompt: str) -> str:
+        project_id = uuid.uuid4().hex
+        now = self._now()
+        self._execute(
+            """
+            INSERT INTO projects (id, name, description, system_prompt, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (project_id, name, description, system_prompt, now, now),
+        )
+        return project_id
+
+    def update_project(self, project_id: str, *, name: str, description: str, system_prompt: str) -> None:
+        now = self._now()
+        self._execute(
+            """
+            UPDATE projects
+            SET name = ?, description = ?, system_prompt = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (name, description, system_prompt, now, project_id),
+        )
+
+    def list_conversations(self, project_id: str | None = None) -> List[dict]:
+        if project_id:
+            cursor = self._conn.execute(
+                """
+                SELECT id, title, created_at, updated_at, project_id
+                FROM conversations
+                WHERE project_id = ?
+                ORDER BY updated_at DESC
+                """,
+                (project_id,),
+            )
+        else:
+            cursor = self._conn.execute(
+                "SELECT id, title, created_at, updated_at, project_id FROM conversations ORDER BY updated_at DESC"
+            )
         return [dict(row) for row in cursor.fetchall()]
 
     def get_conversation(self, conversation_id: str) -> dict | None:
         convo_cur = self._conn.execute(
-            "SELECT id, title, created_at, updated_at FROM conversations WHERE id = ?",
+            "SELECT id, title, created_at, updated_at, project_id FROM conversations WHERE id = ?",
             (conversation_id,),
         )
         row = convo_cur.fetchone()
@@ -92,12 +194,12 @@ class Database:
         payload["messages"] = messages
         return payload
 
-    def create_conversation(self, title: str) -> str:
+    def create_conversation(self, title: str, project_id: str) -> str:
         conversation_id = uuid.uuid4().hex
         now = self._now()
         self._execute(
-            "INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
-            (conversation_id, title, now, now),
+            "INSERT INTO conversations (id, title, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+            (conversation_id, title, project_id, now, now),
         )
         return conversation_id
 
@@ -110,6 +212,13 @@ class Database:
 
     def delete_conversation(self, conversation_id: str) -> None:
         self._execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
+
+    def move_conversation(self, conversation_id: str, project_id: str) -> None:
+        now = self._now()
+        self._execute(
+            "UPDATE conversations SET project_id = ?, updated_at = ? WHERE id = ?",
+            (project_id, now, conversation_id),
+        )
 
     def replace_with_compact_message(self, conversation_id: str, content: str) -> None:
         now = self._now()

@@ -7,6 +7,11 @@ body {
   overflow-y: auto;
 }
 
+.project-list {
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
 .chat-log {
   height: 70vh;
   overflow-y: auto;
@@ -122,7 +127,17 @@ body {
   max-width: 420px;
 }
 
+.talk-speaker-toggle {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 1rem;
+}
+
 .talk-indicator {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 0;
   width: 160px;
   height: 160px;
   border-radius: 50%;
@@ -132,6 +147,16 @@ body {
   justify-content: center;
   margin: 0 auto 1.5rem;
   position: relative;
+}
+
+.talk-indicator:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.talk-indicator:focus-visible {
+  outline: 2px dashed rgba(255, 255, 255, 0.7);
+  outline-offset: 4px;
 }
 
 .talk-indicator-dot {

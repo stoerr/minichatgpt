@@ -1,6 +1,10 @@
 const state = {
   token: localStorage.getItem("minichatgpt_token") || "",
   conversationId: null,
+  conversationProjectId: null,
+  projects: [],
+  selectedProjectId: null,
+  activeProjectId: null,
   loading: false,
   recording: false,
   mediaRecorder: null,
@@ -13,6 +17,9 @@ const state = {
   talkModeEnabled: false,
   talkQueue: [],
   speechRecognition: null,
+  talkSpeakerMode: false,
+  talkRecognitionPaused: false,
+  talkSpeakerTalking: false,
 };
 
 function escapeHtml(value) {
@@ -27,16 +34,21 @@ function escapeHtml(value) {
 const selectors = {
   conversationList: document.getElementById("conversationList"),
   newConversationBtn: document.getElementById("newConversationBtn"),
+  newProjectBtn: document.getElementById("newProjectBtn"),
   messageForm: document.getElementById("messageForm"),
   messageInput: document.getElementById("messageInput"),
   messageList: document.getElementById("messageList"),
   title: document.getElementById("currentConversationTitle"),
   lastUpdated: document.getElementById("lastUpdated"),
+  conversationHeader: document.getElementById("conversationHeader"),
+  projectHeader: document.getElementById("projectHeader"),
+  conversationFooter: document.getElementById("conversationFooter"),
   renameBtn: document.getElementById("renameBtn"),
   changeTokenBtn: document.getElementById("changeTokenBtn"),
   deleteBtn: document.getElementById("deleteBtn"),
   speechBtn: document.getElementById("speechBtn"),
   compactBtn: document.getElementById("compactBtn"),
+  moveConversationBtn: document.getElementById("moveConversationBtn"),
   ttsToggle: document.getElementById("ttsToggle"),
   pushToTalkBtn: document.getElementById("pushToTalkBtn"),
   voiceModeBtn: document.getElementById("voiceModeBtn"),
@@ -47,6 +59,21 @@ const selectors = {
   talkOverlay: document.getElementById("talkOverlay"),
   talkStatusText: document.getElementById("talkStatusText"),
   talkExitBtn: document.getElementById("talkExitBtn"),
+  talkIndicator: document.getElementById("talkIndicator"),
+  talkSpeakerSwitch: document.getElementById("talkSpeakerSwitch"),
+  projectList: document.getElementById("projectList"),
+  selectedProjectLabel: document.getElementById("selectedProjectLabel"),
+  conversationProjectLabel: document.getElementById("conversationProjectLabel"),
+  projectView: document.getElementById("projectView"),
+  conversationView: document.getElementById("conversationView"),
+  projectForm: document.getElementById("projectForm"),
+  projectNameInput: document.getElementById("projectNameInput"),
+  projectDescriptionInput: document.getElementById("projectDescriptionInput"),
+  projectPromptInput: document.getElementById("projectPromptInput"),
+  projectViewHint: document.getElementById("projectViewHint"),
+  projectHeaderTitle: document.getElementById("projectHeaderTitle"),
+  projectHeaderMeta: document.getElementById("projectHeaderMeta"),
+  closeProjectViewBtn: document.getElementById("closeProjectViewBtn"),
 };
 
 function setToken(value) {
@@ -77,7 +104,7 @@ function promptForToken(force = false) {
       continue;
     }
     setToken(trimmed);
-    loadConversations();
+    refreshWorkspace();
     break;
   }
 }
@@ -136,6 +163,87 @@ async function apiRequest(path, options = {}, responseType = "json") {
   return response.json();
 }
 
+function getProjectById(projectId) {
+  if (!projectId) return null;
+  return state.projects.find((proj) => proj.id === projectId) || null;
+}
+
+function updateSelectedProjectLabel() {
+  const label = selectors.selectedProjectLabel;
+  if (!label) return;
+  const project = getProjectById(state.selectedProjectId);
+  if (project) {
+    label.textContent = `Project: ${project.name}`;
+  } else {
+    label.textContent = "Select a project";
+  }
+}
+
+function updateConversationProjectLabel() {
+  const label = selectors.conversationProjectLabel;
+  if (!label) return;
+  const project =
+    getProjectById(state.conversationProjectId) ||
+    getProjectById(state.selectedProjectId);
+  if (project) {
+    label.textContent = `Project: ${project.name}`;
+  } else {
+    label.textContent = "No project";
+  }
+}
+
+function showConversationView() {
+  selectors.projectHeader?.classList.add("d-none");
+  selectors.conversationHeader?.classList.remove("d-none");
+  selectors.projectView?.classList.add("d-none");
+  selectors.conversationView?.classList.remove("d-none");
+  selectors.conversationFooter?.classList.remove("d-none");
+  state.activeProjectId = null;
+  updateConversationProjectLabel();
+}
+
+function showProjectView(projectId) {
+  const project = getProjectById(projectId);
+  if (!project) {
+    if (selectors.projectViewHint) {
+      selectors.projectViewHint.textContent = "Select a project to edit its details.";
+    }
+    return;
+  }
+  state.activeProjectId = projectId;
+  selectors.projectHeader?.classList.remove("d-none");
+  selectors.conversationHeader?.classList.add("d-none");
+  selectors.projectView?.classList.remove("d-none");
+  selectors.conversationView?.classList.add("d-none");
+  selectors.conversationFooter?.classList.add("d-none");
+  populateProjectForm(project);
+  selectors.projectHeaderTitle.textContent = project.name;
+  selectors.projectHeaderMeta.textContent = `Updated ${new Date(project.updated_at).toLocaleString()}`;
+  if (selectors.projectViewHint) {
+    selectors.projectViewHint.textContent = "Update the project details below.";
+  }
+}
+
+function populateProjectForm(project) {
+  selectors.projectNameInput.value = project?.name || "";
+  selectors.projectDescriptionInput.value = project?.description || "";
+  selectors.projectPromptInput.value = project?.system_prompt || "";
+  if (!project) {
+    if (selectors.projectViewHint) {
+      selectors.projectViewHint.textContent = "Select a project to edit its details.";
+    }
+  }
+}
+
+function clearProjectForm() {
+  selectors.projectNameInput.value = "";
+  selectors.projectDescriptionInput.value = "";
+  selectors.projectPromptInput.value = "";
+  if (selectors.projectViewHint) {
+    selectors.projectViewHint.textContent = "Select a project to edit its details.";
+  }
+}
+
 function updateTtsToggleUi() {
   if (selectors.ttsToggle) {
     selectors.ttsToggle.checked = !!state.ttsEnabled;
@@ -155,6 +263,7 @@ function stopTtsPlayback() {
   }
   state.ttsAudio = null;
   state.ttsAudioUrl = null;
+  handleAssistantSpeechEnd();
 }
 
 function setTtsEnabled(enabled) {
@@ -195,6 +304,9 @@ async function maybeSpeakAssistantReply(text, force = false) {
     playback.addEventListener("error", cleanup, { once: true });
     state.ttsAudio = playback;
     state.ttsAudioUrl = url;
+    if (state.talkModeEnabled && state.talkSpeakerMode) {
+      handleAssistantSpeechStart();
+    }
     const playPromise = playback.play();
     if (playPromise && typeof playPromise.then === "function") {
       playPromise.catch((error) => {
@@ -215,19 +327,33 @@ async function sendChatMessage(message) {
   if (!trimmed) {
     return false;
   }
+  if (!state.conversationId && !state.selectedProjectId) {
+    alert("Create or select a project before starting a conversation.");
+    return false;
+  }
   state.loading = true;
   try {
+    const body = {
+      conversation_id: state.conversationId,
+      message: trimmed,
+    };
+    if (!state.conversationId && state.selectedProjectId) {
+      body.project_id = state.selectedProjectId;
+    }
     const payload = await apiRequest("/chat", {
       method: "POST",
-      body: JSON.stringify({
-        conversation_id: state.conversationId,
-        message: trimmed,
-      }),
+      body: JSON.stringify(body),
     });
     state.conversationId = payload.conversation_id;
+    state.conversationProjectId = payload.project_id;
+    if (state.selectedProjectId !== payload.project_id) {
+      state.selectedProjectId = payload.project_id;
+      updateSelectedProjectLabel();
+    }
     renderMessages(payload.messages);
     selectors.title.textContent = payload.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(payload.updated_at).toLocaleString()}`;
+    updateConversationProjectLabel();
     maybeSpeakAssistantReply(payload.reply, state.overlayVisible || state.talkModeEnabled);
     await loadConversations();
     return true;
@@ -339,7 +465,11 @@ function supportsTalkMode() {
   return typeof window !== "undefined" && ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
 }
 
-function updateTalkOverlayState(statusText, visualState) {
+function updateTalkOverlayState(statusText, visualState, options = {}) {
+  const { force = false } = options;
+  if (!force && state.talkSpeakerTalking) {
+    return;
+  }
   if (selectors.talkStatusText && statusText) {
     selectors.talkStatusText.textContent = statusText;
   }
@@ -355,7 +485,8 @@ function updateTalkOverlayState(statusText, visualState) {
 function showTalkOverlay() {
   if (!selectors.talkOverlay) return;
   selectors.talkOverlay.hidden = false;
-  updateTalkOverlayState("Listening for you...", "active");
+  refreshTalkSpeakerUi();
+  updateTalkOverlayState("Listening for you...", "active", { force: true });
 }
 
 function hideTalkOverlay() {
@@ -378,6 +509,85 @@ function updateTalkModeButton() {
   }
 }
 
+function updateTalkSpeakerSwitch() {
+  if (selectors.talkSpeakerSwitch) {
+    selectors.talkSpeakerSwitch.checked = !!state.talkSpeakerMode;
+  }
+}
+
+function refreshTalkSpeakerUi() {
+  updateTalkSpeakerSwitch();
+  if (selectors.talkIndicator) {
+    selectors.talkIndicator.disabled = !state.talkSpeakerMode;
+  }
+}
+
+function pauseTalkRecognition() {
+  if (state.talkRecognitionPaused) {
+    return;
+  }
+  state.talkRecognitionPaused = true;
+  if (!state.speechRecognition) {
+    return;
+  }
+  try {
+    state.speechRecognition.stop();
+  } catch (error) {
+    console.warn("Failed to pause speech recognition", error);
+  }
+}
+
+function resumeTalkRecognition() {
+  if (!state.talkRecognitionPaused) {
+    return;
+  }
+  state.talkRecognitionPaused = false;
+  if (!state.talkModeEnabled) {
+    return;
+  }
+  if (!state.speechRecognition) {
+    startSpeechRecognitionLoop();
+    return;
+  }
+  try {
+    state.speechRecognition.start();
+  } catch (error) {
+    console.warn("Failed to resume speech recognition", error);
+    state.speechRecognition = null;
+    startSpeechRecognitionLoop();
+  }
+}
+
+function handleAssistantSpeechStart() {
+  if (!state.talkModeEnabled || !state.talkSpeakerMode || state.talkSpeakerTalking) {
+    return;
+  }
+  state.talkSpeakerTalking = true;
+  pauseTalkRecognition();
+  updateTalkOverlayState("Assistant replying... Tap to interrupt.", "processing", { force: true });
+}
+
+function handleAssistantSpeechEnd() {
+  if (!state.talkSpeakerTalking) {
+    return;
+  }
+  state.talkSpeakerTalking = false;
+  resumeTalkRecognition();
+  if (state.talkModeEnabled && !state.loading) {
+    updateTalkOverlayState("Listening...", "active", { force: true });
+  }
+}
+
+function setTalkSpeakerMode(enabled) {
+  state.talkSpeakerMode = !!enabled;
+  refreshTalkSpeakerUi();
+  if (!state.talkSpeakerMode) {
+    handleAssistantSpeechEnd();
+  } else if (state.ttsAudio && !state.ttsAudio.paused) {
+    handleAssistantSpeechStart();
+  }
+}
+
 function enableTalkMode() {
   if (state.talkModeEnabled) {
     return;
@@ -397,6 +607,8 @@ function disableTalkMode() {
     return;
   }
   state.talkModeEnabled = false;
+  state.talkRecognitionPaused = false;
+  state.talkSpeakerTalking = false;
   hideTalkOverlay();
   updateTalkModeButton();
   if (state.speechRecognition) {
@@ -439,6 +651,9 @@ function startSpeechRecognitionLoop() {
   recognition.onspeechend = () => updateTalkOverlayState("Processing...", "processing");
   recognition.onend = () => {
     if (!state.talkModeEnabled) {
+      return;
+    }
+    if (state.talkRecognitionPaused) {
       return;
     }
     try {
@@ -674,8 +889,38 @@ async function uploadTranscript(blob, config) {
   }
 }
 
+function renderProjectList(projects = []) {
+  selectors.projectList.innerHTML = "";
+  if (!projects.length) {
+    selectors.projectList.innerHTML = '<div class="text-muted">No projects yet.</div>';
+    clearProjectForm();
+    return;
+  }
+  projects.forEach((project) => {
+    const item = document.createElement("button");
+    item.className = "list-group-item list-group-item-action";
+    if (project.id === state.selectedProjectId) {
+      item.classList.add("active");
+    }
+    item.innerHTML = `
+      <div class="d-flex w-100 justify-content-between">
+        <strong>${escapeHtml(project.name)}</strong>
+        <small>${new Date(project.updated_at).toLocaleDateString()}</small>
+      </div>
+      <div class="text-muted small">${escapeHtml(project.description || "No description")}</div>
+    `;
+    item.onclick = () => handleProjectSelection(project.id);
+    selectors.projectList.appendChild(item);
+  });
+}
+
 function renderConversationList(conversations = []) {
   selectors.conversationList.innerHTML = "";
+  if (!state.selectedProjectId) {
+    selectors.conversationList.innerHTML =
+      '<div class="text-muted">Create or select a project to view conversations.</div>';
+    return;
+  }
   if (!conversations.length) {
     selectors.conversationList.innerHTML = '<div class="text-muted">No conversations yet.</div>';
     return;
@@ -698,7 +943,25 @@ function renderConversationList(conversations = []) {
   });
 }
 
+function handleProjectSelection(projectId) {
+  const project = getProjectById(projectId);
+  if (!project) {
+    alert("Project not found.");
+    return;
+  }
+  if (state.selectedProjectId !== projectId) {
+    state.selectedProjectId = projectId;
+    updateSelectedProjectLabel();
+    loadConversations();
+  }
+  state.conversationId = null;
+  state.conversationProjectId = projectId;
+  renderProjectList(state.projects);
+  showProjectView(projectId);
+}
+
 function renderMessages(messages = []) {
+  showConversationView();
   selectors.messageList.innerHTML = "";
   if (!messages.length) {
     selectors.messageList.innerHTML = '<div class="text-muted">No messages yet.</div>';
@@ -720,22 +983,69 @@ function renderMessages(messages = []) {
   selectors.messageList.scrollTop = selectors.messageList.scrollHeight;
 }
 
-async function loadConversations() {
+async function loadProjects() {
   try {
-    const data = await apiRequest("/conversations");
+    const data = await apiRequest("/projects");
+    state.projects = data;
+    if (!state.projects.length) {
+      state.selectedProjectId = null;
+      renderProjectList([]);
+      updateSelectedProjectLabel();
+      clearProjectForm();
+      return;
+    }
+    if (!state.selectedProjectId || !getProjectById(state.selectedProjectId)) {
+      const fallback = state.projects.find((proj) => proj.is_default) || state.projects[0];
+      state.selectedProjectId = fallback?.id || null;
+    }
+    if (state.activeProjectId && !getProjectById(state.activeProjectId)) {
+      state.activeProjectId = null;
+    }
+    renderProjectList(state.projects);
+    updateSelectedProjectLabel();
+    if (state.activeProjectId) {
+      showProjectView(state.activeProjectId);
+    } else {
+      updateConversationProjectLabel();
+    }
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+async function loadConversations() {
+  if (!state.selectedProjectId) {
+    renderConversationList([]);
+    return;
+  }
+  try {
+    const encodedProject = encodeURIComponent(state.selectedProjectId);
+    const data = await apiRequest(`/conversations?project_id=${encodedProject}`);
     renderConversationList(data);
   } catch (error) {
     console.error(error);
   }
 }
 
+async function refreshWorkspace() {
+  await loadProjects();
+  await loadConversations();
+}
+
 async function selectConversation(conversationId) {
   try {
     const convo = await apiRequest(`/conversations/${conversationId}`);
     state.conversationId = conversationId;
+    state.conversationProjectId = convo.project_id;
+    if (state.selectedProjectId !== convo.project_id) {
+      state.selectedProjectId = convo.project_id;
+      updateSelectedProjectLabel();
+    }
+    state.activeProjectId = null;
     selectors.title.textContent = convo.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(convo.updated_at).toLocaleString()}`;
     renderMessages(convo.messages);
+    updateConversationProjectLabel();
     await loadConversations();
   } catch (error) {
     alert(error.message);
@@ -769,11 +1079,77 @@ async function renameConversation() {
   }
 }
 
+async function handleProjectFormSubmit(event) {
+  event.preventDefault();
+  if (!state.activeProjectId) {
+    alert("Select a project to update.");
+    return;
+  }
+  const name = selectors.projectNameInput.value.trim();
+  if (!name) {
+    alert("Project name is required.");
+    return;
+  }
+  const payload = {
+    name,
+    description: selectors.projectDescriptionInput.value.trim(),
+    system_prompt: selectors.projectPromptInput.value.trim(),
+  };
+  try {
+    const updated = await apiRequest(`/projects/${state.activeProjectId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+    const index = state.projects.findIndex((proj) => proj.id === updated.id);
+    if (index >= 0) {
+      state.projects[index] = updated;
+    } else {
+      state.projects.push(updated);
+    }
+    renderProjectList(state.projects);
+    updateSelectedProjectLabel();
+    updateConversationProjectLabel();
+    showProjectView(updated.id);
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+async function createProject() {
+  const desired = prompt("New project name", "New Project");
+  if (desired === null) {
+    return;
+  }
+  const name = desired.trim();
+  if (!name) {
+    alert("Project name cannot be empty.");
+    return;
+  }
+  try {
+    const created = await apiRequest("/projects", {
+      method: "POST",
+      body: JSON.stringify({ name, description: "", system_prompt: "" }),
+    });
+    await loadProjects();
+    handleProjectSelection(created.id);
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
 function prepareNewConversation() {
+  if (!state.selectedProjectId) {
+    alert("Create or select a project first.");
+    return;
+  }
   state.conversationId = null;
+  state.conversationProjectId = state.selectedProjectId;
+  state.activeProjectId = null;
+  showConversationView();
   selectors.title.textContent = "Start chatting";
   selectors.lastUpdated.textContent = "New conversation";
   renderMessages([]);
+  updateConversationProjectLabel();
 }
 
 async function deleteConversation() {
@@ -814,6 +1190,67 @@ async function compactConversation() {
     renderMessages(detail.messages);
     selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
     await loadConversations();
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+async function moveConversationToProject() {
+  if (!state.conversationId) {
+    alert("Select a conversation first.");
+    return;
+  }
+  if (!state.projects.length) {
+    alert("Create a project first.");
+    return;
+  }
+  const options = state.projects
+    .map(
+      (project, index) =>
+        `${index + 1}. ${project.name}${
+          project.id === state.conversationProjectId ? " (current)" : ""
+        }`
+    )
+    .join("\n");
+  const answer = prompt(
+    `Move conversation to which project?\n${options}\n(Enter number or project name)`
+  );
+  if (answer === null) {
+    return;
+  }
+  const trimmed = answer.trim();
+  let target = null;
+  const numeric = parseInt(trimmed, 10);
+  if (!Number.isNaN(numeric) && state.projects[numeric - 1]) {
+    target = state.projects[numeric - 1];
+  }
+  if (!target && trimmed) {
+    target = state.projects.find(
+      (project) => project.name.toLowerCase() === trimmed.toLowerCase()
+    );
+  }
+  if (!target) {
+    alert("Project not found.");
+    return;
+  }
+  if (target.id === state.conversationProjectId) {
+    alert("Conversation is already assigned to that project.");
+    return;
+  }
+  try {
+    const detail = await apiRequest(`/conversations/${state.conversationId}/move`, {
+      method: "POST",
+      body: JSON.stringify({ project_id: target.id }),
+    });
+    state.conversationProjectId = detail.project_id;
+    selectors.title.textContent = detail.title;
+    selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
+    renderMessages(detail.messages);
+    updateConversationProjectLabel();
+    state.selectedProjectId = detail.project_id;
+    updateSelectedProjectLabel();
+    await loadConversations();
+    renderProjectList(state.projects);
   } catch (error) {
     alert(error.message);
   }
@@ -892,6 +1329,12 @@ function registerPushToTalkButton(button, context) {
 
 function registerEvents() {
   selectors.newConversationBtn.addEventListener("click", prepareNewConversation);
+  selectors.newProjectBtn?.addEventListener("click", createProject);
+  selectors.projectForm?.addEventListener("submit", handleProjectFormSubmit);
+  selectors.closeProjectViewBtn?.addEventListener("click", () => {
+    state.activeProjectId = null;
+    showConversationView();
+  });
   selectors.changeTokenBtn.addEventListener("click", () => {
     setToken("");
     promptForToken(true);
@@ -910,6 +1353,7 @@ function registerEvents() {
   selectors.deleteBtn.addEventListener("click", deleteConversation);
   selectors.speechBtn.addEventListener("click", handleSpeechButton);
   selectors.compactBtn.addEventListener("click", compactConversation);
+  selectors.moveConversationBtn?.addEventListener("click", moveConversationToProject);
   if (selectors.ttsToggle) {
     selectors.ttsToggle.addEventListener("change", (event) => {
       setTtsEnabled(event.target.checked);
@@ -927,6 +1371,14 @@ function registerEvents() {
     }
   });
   selectors.talkExitBtn?.addEventListener("click", disableTalkMode);
+  selectors.talkSpeakerSwitch?.addEventListener("change", (event) => {
+    setTalkSpeakerMode(event.target.checked);
+  });
+  selectors.talkIndicator?.addEventListener("click", () => {
+    if (state.talkSpeakerMode && state.talkSpeakerTalking) {
+      stopTtsPlayback();
+    }
+  });
 }
 
 function bootstrap() {
@@ -935,10 +1387,11 @@ function bootstrap() {
   hideVoiceOverlay();
   hideTalkOverlay();
   updateTalkModeButton();
+  refreshTalkSpeakerUi();
   registerEvents();
   updateTtsToggleUi();
   if (state.token) {
-    loadConversations();
+    refreshWorkspace();
   } else {
     promptForToken(true);
   }

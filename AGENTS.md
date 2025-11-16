@@ -33,6 +33,6 @@
 - PRs must describe changes, test evidence (`pytest` output), and note schema bumps. Include screenshots/GIFs when UI changes.
 
 ## Security & Configuration Tips
-- Never commit `.env.local`; instead, document required vars: `APP_PASSWORD`, `OPENAI_API_KEY`, and optional `DATABASE_URL`.
+- Never commit `minichatgpt.conf`; edit minichatgpt.conf instead to document the possible configurations.
 - Review logs before merging to ensure no conversation snippets or API keys are left in debug output.
 - `[openai]` supports `tts_voice` and `tts_format` (defaulting to `alloy`/`mp3`) for customizing GPT-4o mini TTS playback; both features require a valid API key.

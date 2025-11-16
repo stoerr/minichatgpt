@@ -26,7 +26,18 @@
           <div class="card shadow-sm">
             <div class="card-body">
               <div class="d-flex justify-content-between align-items-center mb-3 gap-2">
-                <h2 class="h5 mb-0 flex-grow-1">Conversations</h2>
+                <h2 class="h5 mb-0 flex-grow-1">Projects</h2>
+                <button class="btn btn-sm btn-outline-primary" id="newProjectBtn">New Project</button>
+              </div>
+              <div class="list-group small project-list mb-4" id="projectList" data-role="project-list">
+                <div class="text-muted">No projects yet.</div>
+              </div>
+              <hr />
+              <div class="d-flex justify-content-between align-items-center mb-3 gap-2">
+                <div>
+                  <h2 class="h5 mb-0">Conversations</h2>
+                  <small class="text-muted" id="selectedProjectLabel">Select a project</small>
+                </div>
                 <button class="btn btn-sm btn-outline-secondary" id="changeTokenBtn">Change Token</button>
                 <button class="btn btn-sm btn-primary" id="newConversationBtn">New</button>
               </div>
@@ -39,23 +50,74 @@
 
         <div class="col-lg-8">
           <div class="card shadow-sm h-100">
-            <div class="card-header d-flex justify-content-between align-items-center">
-              <div>
-                <h2 class="h5 mb-0" id="currentConversationTitle">Start chatting</h2>
-                <small class="text-muted" id="lastUpdated">Select or start a conversation</small>
+            <div class="card-header">
+              <div
+                id="conversationHeader"
+                class="d-flex justify-content-between align-items-center flex-wrap gap-2"
+              >
+                <div>
+                  <h2 class="h5 mb-0" id="currentConversationTitle">Start chatting</h2>
+                  <small class="text-muted d-block" id="lastUpdated">Select or start a conversation</small>
+                  <span class="badge bg-secondary mt-2" id="conversationProjectLabel">No project</span>
+                </div>
+                <div class="btn-group btn-group-sm flex-wrap" role="group">
+                  <button class="btn btn-outline-secondary" id="renameBtn">Rename</button>
+                  <button class="btn btn-outline-warning" id="compactBtn">Compact</button>
+                  <button class="btn btn-outline-secondary" id="moveConversationBtn">Move</button>
+                  <button class="btn btn-outline-danger" id="deleteBtn">Delete</button>
+                  <button class="btn btn-outline-info" id="voiceModeBtn">Voice Mode</button>
+                  <button class="btn btn-outline-success" id="talkModeBtn">Talk Mode</button>
+                </div>
               </div>
-              <div class="btn-group btn-group-sm flex-wrap" role="group">
-                <button class="btn btn-outline-secondary" id="renameBtn">Rename</button>
-                <button class="btn btn-outline-warning" id="compactBtn">Compact</button>
-                <button class="btn btn-outline-danger" id="deleteBtn">Delete</button>
-                <button class="btn btn-outline-info" id="voiceModeBtn">Voice Mode</button>
-                <button class="btn btn-outline-success" id="talkModeBtn">Talk Mode</button>
+              <div
+                id="projectHeader"
+                class="d-flex justify-content-between align-items-center flex-wrap gap-2 d-none"
+              >
+                <div>
+                  <h2 class="h5 mb-0" id="projectHeaderTitle">Project settings</h2>
+                  <small class="text-muted d-block" id="projectHeaderMeta">Select a project to edit</small>
+                </div>
+                <button class="btn btn-sm btn-outline-secondary" id="closeProjectViewBtn">Back to chat</button>
               </div>
             </div>
-            <div class="card-body chat-log" id="messageList" data-role="message-list">
-              <div class="text-muted">No messages yet.</div>
+            <div class="card-body">
+              <div id="conversationView">
+                <div class="chat-log" id="messageList" data-role="message-list">
+                  <div class="text-muted">No messages yet.</div>
+                </div>
+              </div>
+              <div id="projectView" class="d-none">
+                <p class="text-muted small" id="projectViewHint">Select a project to edit its details.</p>
+                <form id="projectForm" class="d-flex flex-column gap-3">
+                  <div>
+                    <label for="projectNameInput" class="form-label">Name</label>
+                    <input type="text" class="form-control" id="projectNameInput" placeholder="Project name" />
+                  </div>
+                  <div>
+                    <label for="projectDescriptionInput" class="form-label">Description</label>
+                    <textarea
+                      class="form-control"
+                      id="projectDescriptionInput"
+                      rows="3"
+                      placeholder="How do you plan to use this project?"
+                    ></textarea>
+                  </div>
+                  <div>
+                    <label for="projectPromptInput" class="form-label">System prompt</label>
+                    <textarea
+                      class="form-control"
+                      id="projectPromptInput"
+                      rows="4"
+                      placeholder="Set custom instructions for this project's conversations."
+                    ></textarea>
+                  </div>
+                  <div class="d-flex justify-content-end">
+                    <button type="submit" class="btn btn-primary" id="saveProjectBtn">Save Project</button>
+                  </div>
+                </form>
+              </div>
             </div>
-            <div class="card-footer">
+            <div class="card-footer" id="conversationFooter">
               <form id="messageForm" class="d-flex flex-column gap-2">
                 <textarea class="form-control" rows="3" placeholder="Ask me anything..." id="messageInput"></textarea>
                 <div class="d-flex gap-2 justify-content-end flex-wrap align-items-center">
@@ -83,9 +145,13 @@
 
     <div class="talk-overlay" id="talkOverlay" hidden>
       <div class="talk-overlay-inner">
-        <div class="talk-indicator" id="talkIndicator">
-          <div class="talk-indicator-dot"></div>
+        <div class="form-check form-switch talk-speaker-toggle">
+          <input class="form-check-input" type="checkbox" role="switch" id="talkSpeakerSwitch" />
+          <label class="form-check-label" for="talkSpeakerSwitch">Speaker mode</label>
         </div>
+        <button type="button" class="talk-indicator" id="talkIndicator" aria-label="Interrupt assistant">
+          <div class="talk-indicator-dot"></div>
+        </button>
         <div class="talk-overlay-text">
           <h2 class="h4 mb-2">Talk Mode</h2>
           <p class="mb-2 text-muted" id="talkStatusText">Listening for you...</p>

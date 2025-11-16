@@ -7,20 +7,23 @@ from typing import Callable, List
 import os
 import textwrap
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .auth import enforce_token
 from .config import AppConfig, load_config
-from .database import Database
+from .database import DEFAULT_PROJECT_ID, Database
 from .openai_client import ChatModel, build_chat_model, synthesize_speech, transcribe_audio
 from .schemas import (
     ChatRequest,
     ChatResponse,
     ConversationDetail,
     ConversationSummary,
+    MoveConversation,
     MessagePayload,
+    ProjectPayload,
+    ProjectUpsert,
     RenameConversation,
     TextToSpeechRequest,
 )
@@ -99,9 +102,21 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         return ConversationDetail(
             id=conversation["id"],
             title=conversation["title"],
+            project_id=conversation["project_id"],
             created_at=conversation["created_at"],
             updated_at=conversation["updated_at"],
             messages=[MessagePayload(**msg.to_dict()) for msg in conversation["messages"]],
+        )
+
+    def serialize_project(project: dict) -> ProjectPayload:
+        return ProjectPayload(
+            id=project["id"],
+            name=project["name"],
+            description=project["description"],
+            system_prompt=project["system_prompt"],
+            is_default=project["is_default"],
+            created_at=project["created_at"],
+            updated_at=project["updated_at"],
         )
 
     app.state.get_chat_model_dependency = get_chat_model  # type: ignore[attr-defined]
@@ -125,8 +140,11 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         response_model=List[ConversationSummary],
         dependencies=[Depends(require_auth)],
     )
-    def conversations(db: Database = Depends(get_db)) -> List[ConversationSummary]:
-        payload = db.list_conversations()
+    def conversations(
+        project_id: str | None = Query(None, alias="project_id"),
+        db: Database = Depends(get_db),
+    ) -> List[ConversationSummary]:
+        payload = db.list_conversations(project_id)
         return [ConversationSummary(**item) for item in payload]
 
     @app.get(
@@ -139,6 +157,67 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         if not conversation:
             raise HTTPException(status_code=404, detail="Conversation not found")
         return serialize_detail(conversation)
+
+    @app.get(
+        "/api/projects",
+        response_model=List[ProjectPayload],
+        dependencies=[Depends(require_auth)],
+    )
+    def list_projects(db: Database = Depends(get_db)) -> List[ProjectPayload]:
+        return [serialize_project(project) for project in db.list_projects()]
+
+    @app.post(
+        "/api/projects",
+        response_model=ProjectPayload,
+        status_code=status.HTTP_201_CREATED,
+        dependencies=[Depends(require_auth)],
+    )
+    def create_project(payload: ProjectUpsert, db: Database = Depends(get_db)) -> ProjectPayload:
+        name = payload.name.strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Project name cannot be empty")
+        project_id = db.create_project(name, payload.description or "", payload.system_prompt or "")
+        project = db.get_project(project_id)
+        if not project:
+            raise HTTPException(status_code=500, detail="Unable to load created project")
+        return serialize_project(project)
+
+    @app.get(
+        "/api/projects/{project_id}",
+        response_model=ProjectPayload,
+        dependencies=[Depends(require_auth)],
+    )
+    def project_detail(project_id: str, db: Database = Depends(get_db)) -> ProjectPayload:
+        project = db.get_project(project_id)
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found")
+        return serialize_project(project)
+
+    @app.put(
+        "/api/projects/{project_id}",
+        response_model=ProjectPayload,
+        dependencies=[Depends(require_auth)],
+    )
+    def update_project(
+        project_id: str,
+        payload: ProjectUpsert,
+        db: Database = Depends(get_db),
+    ) -> ProjectPayload:
+        if not db.get_project(project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+        name = payload.name.strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Project name cannot be empty")
+        db.update_project(
+            project_id,
+            name=name,
+            description=payload.description or "",
+            system_prompt=payload.system_prompt or "",
+        )
+        project = db.get_project(project_id)
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found")
+        return serialize_project(project)
 
     @app.post(
         "/api/conversations/{conversation_id}/rename",
@@ -153,6 +232,29 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         if not db.get_conversation(conversation_id):
             raise HTTPException(status_code=404, detail="Conversation not found")
         db.update_title(conversation_id, payload.title)
+
+    @app.post(
+        "/api/conversations/{conversation_id}/move",
+        response_model=ConversationDetail,
+        dependencies=[Depends(require_auth)],
+    )
+    def move_conversation_endpoint(
+        conversation_id: str,
+        payload: MoveConversation,
+        db: Database = Depends(get_db),
+    ) -> ConversationDetail:
+        conversation = db.get_conversation(conversation_id)
+        if not conversation:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        target_project_id = payload.project_id.strip()
+        project = db.get_project(target_project_id)
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found")
+        db.move_conversation(conversation_id, target_project_id)
+        updated = db.get_conversation(conversation_id)
+        if not updated:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        return serialize_detail(updated)
 
     @app.delete(
         "/api/conversations/{conversation_id}",
@@ -176,19 +278,37 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
     ) -> ChatResponse:
         conversation_id = request_payload.conversation_id
         conversation = None
+        project_id = request_payload.project_id or DEFAULT_PROJECT_ID
         if conversation_id:
             conversation = db.get_conversation(conversation_id)
             if not conversation:
                 raise HTTPException(status_code=404, detail="Conversation not found")
+            project_id = conversation["project_id"]
         else:
             title = request_payload.message.strip().split("\n", 1)[0][:80]
-            conversation_id = db.create_conversation(title or "Untitled conversation")
+            project = db.get_project(project_id)
+            if not project:
+                raise HTTPException(status_code=404, detail="Project not found")
+            conversation_id = db.create_conversation(title or "Untitled conversation", project_id)
+            conversation = db.get_conversation(conversation_id)
+
+        project = db.get_project(project_id)
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found")
 
         db.append_message(conversation_id, "user", request_payload.message)
         history = db.get_conversation(conversation_id)
         if history is None:
             raise HTTPException(status_code=404, detail="Conversation not found")
-        reply = model.generate_reply([msg.to_dict() for msg in history["messages"]])
+        serialized_messages = [msg.to_dict() for msg in history["messages"]]
+        system_prompt = (project.get("system_prompt") or "").strip()
+        prompt_messages = serialized_messages
+        if system_prompt:
+            prompt_messages = [
+                {"role": "system", "content": system_prompt, "created_at": project["updated_at"]},
+                *serialized_messages,
+            ]
+        reply = model.generate_reply(prompt_messages)
         db.append_message(conversation_id, "assistant", reply)
         updated = db.get_conversation(conversation_id)
         if updated is None:
@@ -198,6 +318,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             conversation_id=conversation_id,
             title=detail.title,
             updated_at=detail.updated_at,
+            project_id=detail.project_id,
             reply=reply,
             messages=detail.messages,
         )
@@ -218,6 +339,11 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             if conversation:
                 combined = "\n".join(f"{msg.role}: {msg.content}" for msg in conversation["messages"])
                 prompt_source = combined[-1000:]
+                project = db.get_project(conversation["project_id"])
+                if project and project.get("system_prompt"):
+                    prompt_source = (
+                        f"{project['system_prompt'].strip()}\n{prompt_source}".strip()
+                    )
         payload = await file.read()
         if not payload:
             raise HTTPException(status_code=400, detail="Audio file is empty")

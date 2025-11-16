@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
+from server.database import DEFAULT_PROJECT_ID
+
 
 def auth_headers() -> dict[str, str]:
     return {"X-APP-TOKEN": "test-token"}
@@ -21,6 +23,7 @@ def test_chat_flow_creates_conversation(client: TestClient) -> None:
     assert response.status_code == 200
     payload = response.json()
     assert payload["reply"] == "echo: Hello world"
+    assert payload["project_id"] == DEFAULT_PROJECT_ID
     conversation_id = payload["conversation_id"]
 
     detail = client.get(f"/api/conversations/{conversation_id}", headers=auth_headers())
@@ -29,11 +32,20 @@ def test_chat_flow_creates_conversation(client: TestClient) -> None:
     assert len(detail_payload["messages"]) == 2
     assert detail_payload["messages"][0]["role"] == "user"
     assert detail_payload["messages"][1]["role"] == "assistant"
+    assert detail_payload["project_id"] == DEFAULT_PROJECT_ID
 
-    listing = client.get("/api/conversations", headers=auth_headers())
+    listing = client.get(
+        f"/api/conversations?project_id={DEFAULT_PROJECT_ID}",
+        headers=auth_headers(),
+    )
     assert listing.status_code == 200
     listed = listing.json()
     assert listed[0]["id"] == conversation_id
+    assert listed[0]["project_id"] == DEFAULT_PROJECT_ID
+
+    other_listing = client.get("/api/conversations?project_id=missing", headers=auth_headers())
+    assert other_listing.status_code == 200
+    assert other_listing.json() == []
 
 
 def test_rename_conversation(client: TestClient) -> None:
@@ -124,3 +136,55 @@ def test_tts_endpoint_returns_binary_audio(client: TestClient) -> None:
     assert response.status_code == 200
     assert response.headers["content-type"] == "audio/wav"
     assert response.content == b"stub audio"
+
+
+def test_project_management_and_move(client: TestClient) -> None:
+    # list projects contains default
+    listing = client.get("/api/projects", headers=auth_headers())
+    assert listing.status_code == 200
+    projects = listing.json()
+    default = next((item for item in projects if item["is_default"]), None)
+    assert default is not None
+
+    # create new project
+    create = client.post(
+        "/api/projects",
+        headers=auth_headers(),
+        json={"name": "Research", "description": "R&D plans", "system_prompt": "Be concise."},
+    )
+    assert create.status_code == 201
+    new_project = create.json()
+    assert new_project["name"] == "Research"
+
+    # update project
+    updated = client.put(
+        f"/api/projects/{new_project['id']}",
+        headers=auth_headers(),
+        json={"name": "Research Hub", "description": "Updated", "system_prompt": "Use bullets."},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["name"] == "Research Hub"
+
+    # Create a chat and move it
+    convo = client.post(
+        "/api/chat",
+        headers=auth_headers(),
+        json={"message": "Need organization"},
+    ).json()
+    assert convo["project_id"] == default["id"]
+
+    move_resp = client.post(
+        f"/api/conversations/{convo['conversation_id']}/move",
+        headers=auth_headers(),
+        json={"project_id": new_project["id"]},
+    )
+    assert move_resp.status_code == 200
+    moved = move_resp.json()
+    assert moved["project_id"] == new_project["id"]
+
+    filtered = client.get(
+        f"/api/conversations?project_id={new_project['id']}",
+        headers=auth_headers(),
+    )
+    assert filtered.status_code == 200
+    assert any(item["id"] == convo["conversation_id"] for item in filtered.json())

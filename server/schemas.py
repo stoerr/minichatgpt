@@ -13,6 +13,7 @@ class MessagePayload(BaseModel):
 class ConversationSummary(BaseModel):
     id: str
     title: str
+    project_id: str
     created_at: str
     updated_at: str
 
@@ -23,6 +24,9 @@ class ConversationDetail(ConversationSummary):
 
 class ChatRequest(BaseModel):
     conversation_id: Optional[str] = Field(None, description="Existing conversation identifier")
+    project_id: Optional[str] = Field(
+        None, description="Project to attach the conversation to when creating a new one"
+    )
     message: str = Field(..., min_length=1)
 
 
@@ -30,6 +34,7 @@ class ChatResponse(BaseModel):
     conversation_id: str
     title: str
     updated_at: str
+    project_id: str
     reply: str
     messages: List[MessagePayload]
 
@@ -40,3 +45,23 @@ class RenameConversation(BaseModel):
 
 class TextToSpeechRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=4096)
+
+
+class ProjectPayload(BaseModel):
+    id: str
+    name: str
+    description: str
+    system_prompt: str
+    is_default: bool
+    created_at: str
+    updated_at: str
+
+
+class ProjectUpsert(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    description: str = Field("", max_length=2000)
+    system_prompt: str = Field("", max_length=4000)
+
+
+class MoveConversation(BaseModel):
+    project_id: str = Field(..., min_length=1)
