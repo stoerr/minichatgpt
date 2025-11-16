@@ -92,3 +92,72 @@ body {
   margin-top: auto;
   align-self: center;
 }
+
+.talk-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.92);
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+}
+
+.talk-overlay[hidden] {
+  display: none;
+}
+
+.talk-overlay-inner {
+  text-align: center;
+  color: #fff;
+  max-width: 420px;
+}
+
+.talk-indicator {
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 1.5rem;
+  position: relative;
+}
+
+.talk-indicator-dot {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: #0d6efd;
+  animation: talkPulse 2s infinite;
+}
+
+.talk-overlay.active .talk-indicator-dot {
+  background: #dc3545;
+  animation-duration: 1s;
+}
+
+.talk-overlay.processing .talk-indicator-dot {
+  background: #6c757d;
+}
+
+.talk-overlay-text p {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+@keyframes talkPulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+}

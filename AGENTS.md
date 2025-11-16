@@ -7,6 +7,7 @@
 - `tests/` mirrors the server package layout (e.g., `tests/test_api.py`) and includes integration fixtures hitting the REST interface.
 - `/api/tts` (implemented in `server/app.py`) proxies GPT-4o mini TTS via `server/openai_client.py` and is toggled from the frontend TTS switch to read assistant replies aloud.
 - Voice controls (push-to-talk button + Voice Mode overlay) live in `static/index.html`/`static/js/app.js`, stream audio through `/api/transcribe`, auto-submit chat messages, and force TTS playback while the overlay is active for hands-free replies.
+- Talk Mode also resides in the frontend bundle and relies on the browser Web Speech API for local speech-boundary detection; it auto-sends transcripts, queues them when a reply is in flight, and pauses TTS playback the moment you start talking.
 
 ## Build, Test, and Development Commands
 - `uv sync` – create or refresh the virtualenv declared in `pyproject.toml`.

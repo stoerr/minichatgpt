@@ -49,6 +49,7 @@
                 <button class="btn btn-outline-warning" id="compactBtn">Compact</button>
                 <button class="btn btn-outline-danger" id="deleteBtn">Delete</button>
                 <button class="btn btn-outline-info" id="voiceModeBtn">Voice Mode</button>
+                <button class="btn btn-outline-success" id="talkModeBtn">Talk Mode</button>
               </div>
             </div>
             <div class="card-body chat-log" id="messageList" data-role="message-list">
@@ -78,6 +79,20 @@
         <button type="button" class="voice-overlay-talk" id="voiceTalkBtn">Hold to Talk</button>
       </div>
       <button type="button" class="btn btn-outline-light voice-overlay-exit" id="voiceExitBtn">Exit Voice Mode</button>
+    </div>
+
+    <div class="talk-overlay" id="talkOverlay" hidden>
+      <div class="talk-overlay-inner">
+        <div class="talk-indicator" id="talkIndicator">
+          <div class="talk-indicator-dot"></div>
+        </div>
+        <div class="talk-overlay-text">
+          <h2 class="h4 mb-2">Talk Mode</h2>
+          <p class="mb-2 text-muted" id="talkStatusText">Listening for you...</p>
+          <p class="small text-muted mb-0">Speak naturally. We'll only send the recognized speech.</p>
+        </div>
+        <button type="button" class="btn btn-outline-light mt-4" id="talkExitBtn">Exit Talk Mode</button>
+      </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>

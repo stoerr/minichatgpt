@@ -10,6 +10,9 @@ const state = {
   ttsAudioUrl: null,
   captureConfig: null,
   overlayVisible: false,
+  talkModeEnabled: false,
+  talkQueue: [],
+  speechRecognition: null,
 };
 
 function escapeHtml(value) {
@@ -40,6 +43,10 @@ const selectors = {
   voiceOverlay: document.getElementById("voiceOverlay"),
   voiceTalkBtn: document.getElementById("voiceTalkBtn"),
   voiceExitBtn: document.getElementById("voiceExitBtn"),
+  talkModeBtn: document.getElementById("talkModeBtn"),
+  talkOverlay: document.getElementById("talkOverlay"),
+  talkStatusText: document.getElementById("talkStatusText"),
+  talkExitBtn: document.getElementById("talkExitBtn"),
 };
 
 function setToken(value) {
@@ -200,7 +207,7 @@ async function maybeSpeakAssistantReply(text, force = false) {
   }
 }
 
-async function sendChatMessage(message) {
+async function sendChatMessage(message, options = {}) {
   if (state.loading) {
     return false;
   }
@@ -221,7 +228,7 @@ async function sendChatMessage(message) {
     renderMessages(payload.messages);
     selectors.title.textContent = payload.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(payload.updated_at).toLocaleString()}`;
-    maybeSpeakAssistantReply(payload.reply, state.overlayVisible);
+    maybeSpeakAssistantReply(payload.reply, state.overlayVisible || state.talkModeEnabled);
     await loadConversations();
     return true;
   } catch (error) {
@@ -229,7 +236,25 @@ async function sendChatMessage(message) {
     return false;
   } finally {
     state.loading = false;
+    processTalkQueue();
   }
+}
+
+async function processTalkQueue() {
+  if (state.loading) {
+    return;
+  }
+  if (!state.talkQueue.length) {
+    if (state.talkModeEnabled) {
+      updateTalkOverlayState("Listening...", "active");
+    }
+    return;
+  }
+  const next = state.talkQueue.shift();
+  if (!next) {
+    return;
+  }
+  await sendChatMessage(next, { fromQueue: true });
 }
 
 function setInlinePushState(stateName) {
@@ -307,6 +332,178 @@ function hideVoiceOverlay() {
   setOverlayTalkState("idle");
   if (state.recording && state.captureConfig?.context === "overlay") {
     stopRecordingSession();
+  }
+}
+
+function supportsTalkMode() {
+  return typeof window !== "undefined" && ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
+}
+
+function updateTalkOverlayState(statusText, visualState) {
+  if (selectors.talkStatusText && statusText) {
+    selectors.talkStatusText.textContent = statusText;
+  }
+  if (!selectors.talkOverlay) {
+    return;
+  }
+  selectors.talkOverlay.classList.remove("active", "processing");
+  if (visualState) {
+    selectors.talkOverlay.classList.add(visualState);
+  }
+}
+
+function showTalkOverlay() {
+  if (!selectors.talkOverlay) return;
+  selectors.talkOverlay.hidden = false;
+  updateTalkOverlayState("Listening for you...", "active");
+}
+
+function hideTalkOverlay() {
+  if (!selectors.talkOverlay) return;
+  selectors.talkOverlay.hidden = true;
+  selectors.talkOverlay.classList.remove("active", "processing");
+}
+
+function updateTalkModeButton() {
+  if (!selectors.talkModeBtn) return;
+  const btn = selectors.talkModeBtn;
+  if (state.talkModeEnabled) {
+    btn.classList.remove("btn-outline-success");
+    btn.classList.add("btn-success");
+    btn.textContent = "Talk Mode (On)";
+  } else {
+    btn.classList.add("btn-outline-success");
+    btn.classList.remove("btn-success");
+    btn.textContent = "Talk Mode";
+  }
+}
+
+function enableTalkMode() {
+  if (state.talkModeEnabled) {
+    return;
+  }
+  if (!supportsTalkMode()) {
+    alert("Talk Mode is not supported in this browser.");
+    return;
+  }
+  state.talkModeEnabled = true;
+  showTalkOverlay();
+  updateTalkModeButton();
+  startSpeechRecognitionLoop();
+}
+
+function disableTalkMode() {
+  if (!state.talkModeEnabled) {
+    return;
+  }
+  state.talkModeEnabled = false;
+  hideTalkOverlay();
+  updateTalkModeButton();
+  if (state.speechRecognition) {
+    try {
+      state.speechRecognition.onresult = null;
+      state.speechRecognition.stop();
+    } catch (error) {
+      console.warn("Failed to stop speech recognition", error);
+    }
+    state.speechRecognition = null;
+  }
+  state.talkQueue = [];
+}
+
+function startSpeechRecognitionLoop() {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) {
+    alert("Speech recognition is unavailable.");
+    disableTalkMode();
+    return;
+  }
+  const recognition = new Recognition();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = navigator.language || "en-US";
+  recognition.maxAlternatives = 1;
+
+  recognition.onstart = () => updateTalkOverlayState("Listening for you...", "active");
+  recognition.onaudiostart = () => {
+    stopTtsPlayback();
+    updateTalkOverlayState("Listening...", "active");
+  };
+  recognition.onspeechstart = () => {
+    stopTtsPlayback();
+    updateTalkOverlayState("Listening...", "active");
+  };
+  recognition.onspeechend = () => updateTalkOverlayState("Processing...", "processing");
+  recognition.onend = () => {
+    if (!state.talkModeEnabled) {
+      return;
+    }
+    try {
+      recognition.start();
+    } catch (error) {
+      console.error("Unable to restart Talk Mode", error);
+      setTimeout(() => {
+        if (state.talkModeEnabled && state.speechRecognition === recognition) {
+          state.speechRecognition = null;
+          startSpeechRecognitionLoop();
+        }
+      }, 1500);
+    }
+  };
+  recognition.onerror = (event) => {
+    console.error("Speech recognition error", event);
+    if (!state.talkModeEnabled) {
+      return;
+    }
+    updateTalkOverlayState(`Speech error: ${event.error || "unknown"}`, "processing");
+  };
+  recognition.onresult = (event) => {
+    let finalText = "";
+    for (let i = event.resultIndex; i < event.results.length; i += 1) {
+      const result = event.results[i];
+      if (result.isFinal && result[0]) {
+        finalText += `${result[0].transcript.trim()} `;
+      }
+    }
+    finalText = finalText.trim();
+    if (finalText) {
+      handleTalkTranscript(finalText);
+    }
+  };
+
+  state.speechRecognition = recognition;
+  try {
+    recognition.start();
+  } catch (error) {
+    console.error("Unable to start speech recognition", error);
+    disableTalkMode();
+  }
+}
+
+async function handleTalkTranscript(text) {
+  if (!state.talkModeEnabled) {
+    return;
+  }
+  const trimmed = text.trim();
+  if (!trimmed) {
+    updateTalkOverlayState("Listening...", "active");
+    return;
+  }
+  if (state.loading) {
+    state.talkQueue.push(trimmed);
+    updateTalkOverlayState("Waiting for assistant...", "processing");
+    return;
+  }
+  updateTalkOverlayState("Sending...", "processing");
+  const sent = await sendChatMessage(trimmed);
+  if (!sent) {
+    state.talkQueue.push(trimmed);
+    updateTalkOverlayState("Waiting for assistant...", "processing");
+  } else if (!state.talkQueue.length) {
+    updateTalkOverlayState("Listening...", "active");
   }
 }
 
@@ -719,12 +916,22 @@ function registerEvents() {
   registerPushToTalkButton(selectors.voiceTalkBtn, "overlay");
   selectors.voiceModeBtn?.addEventListener("click", showVoiceOverlay);
   selectors.voiceExitBtn?.addEventListener("click", hideVoiceOverlay);
+  selectors.talkModeBtn?.addEventListener("click", () => {
+    if (state.talkModeEnabled) {
+      disableTalkMode();
+    } else {
+      enableTalkMode();
+    }
+  });
+  selectors.talkExitBtn?.addEventListener("click", disableTalkMode);
 }
 
 function bootstrap() {
   setInlinePushState("idle");
   setOverlayTalkState("idle");
   hideVoiceOverlay();
+  hideTalkOverlay();
+  updateTalkModeButton();
   registerEvents();
   updateTtsToggleUi();
   if (state.token) {
