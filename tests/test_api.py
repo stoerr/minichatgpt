@@ -188,3 +188,70 @@ def test_project_management_and_move(client: TestClient) -> None:
     )
     assert filtered.status_code == 200
     assert any(item["id"] == convo["conversation_id"] for item in filtered.json())
+
+    cannot_delete_default = client.delete(
+        f"/api/projects/{default['id']}",
+        headers=auth_headers(),
+    )
+    assert cannot_delete_default.status_code == 400
+
+    delete_project = client.delete(
+        f"/api/projects/{new_project['id']}",
+        headers=auth_headers(),
+    )
+    assert delete_project.status_code == 204
+
+    missing_conversation = client.get(
+        f"/api/conversations/{convo['conversation_id']}",
+        headers=auth_headers(),
+    )
+    assert missing_conversation.status_code == 404
+
+
+def test_project_document_store_and_tool_search(client: TestClient) -> None:
+    projects = client.get("/api/projects", headers=auth_headers()).json()
+    project_id = projects[0]["id"]
+
+    upload = client.post(
+        f"/api/projects/{project_id}/documents",
+        headers=auth_headers(),
+        files={"file": ("notes.md", b"# Notes\nImportant context", "text/markdown")},
+    )
+    assert upload.status_code == 201
+    document = upload.json()
+    assert document["project_id"] == project_id
+
+    listing = client.get(
+        f"/api/projects/{project_id}/documents",
+        headers=auth_headers(),
+    )
+    assert listing.status_code == 200
+    assert len(listing.json()) == 1
+
+    detail_resp = client.get(
+        f"/api/projects/{project_id}/documents/{document['id']}",
+        headers=auth_headers(),
+    )
+    assert detail_resp.status_code == 200
+    assert "Important context" in detail_resp.json()["content"]
+
+    response = client.post(
+        "/api/chat",
+        headers=auth_headers(),
+        json={"message": "document context"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["reply"].startswith("tool-response")
+
+    delete_resp = client.delete(
+        f"/api/projects/{project_id}/documents/{document['id']}",
+        headers=auth_headers(),
+    )
+    assert delete_resp.status_code == 204
+
+    missing_doc = client.get(
+        f"/api/projects/{project_id}/documents/{document['id']}",
+        headers=auth_headers(),
+    )
+    assert missing_doc.status_code == 404

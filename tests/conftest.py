@@ -15,10 +15,27 @@ from server.app import create_app
 
 
 class DummyModel:
-    def generate_reply(self, messages):
+    def __init__(self):
+        self.tool_payloads: list[str] = []
+
+    def generate_reply(self, messages, *, tools=None, tool_executor=None):
         if not messages:
             return ""
+        if tools and tool_executor:
+            payload = tool_executor(tools[0]["function"]["name"], {"query": messages[-1]["content"], "top_k": 2})
+            self.tool_payloads.append(payload)
+            return f"tool-response: {payload}"
         return f"echo: {messages[-1]['content']}"
+
+
+class DummyEmbedder:
+    def __init__(self):
+        self.calls: list[str] = []
+
+    def embed(self, text: str) -> list[float]:
+        self.calls.append(text)
+        base = max(1, len(text))
+        return [float((base % 5) + 1), float((base % 7) + 1), float((base % 11) + 1)]
 
 
 @pytest.fixture
@@ -75,6 +92,12 @@ def client(config_file: Path) -> TestClient:
     tts_dep = app.state.get_tts_dependency
     app.dependency_overrides[tts_dep] = lambda: stub_tts
 
+    embedder = DummyEmbedder()
+    embedder_dep = app.state.get_embedding_dependency
+    app.dependency_overrides[embedder_dep] = lambda: embedder
+
     with TestClient(app) as test_client:
         test_client.captured_transcriptions = captured  # type: ignore[attr-defined]
+        test_client.dummy_model = dummy  # type: ignore[attr-defined]
+        test_client.captured_embeddings = embedder.calls  # type: ignore[attr-defined]
         yield test_client

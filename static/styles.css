@@ -12,6 +12,15 @@ body {
   overflow-y: auto;
 }
 
+.document-list {
+  max-height: 35vh;
+  overflow-y: auto;
+}
+
+.document-list .list-group-item {
+  cursor: pointer;
+}
+
 .chat-log {
   height: 70vh;
   overflow-y: auto;

@@ -77,13 +77,20 @@
                   <h2 class="h5 mb-0" id="projectHeaderTitle">Project settings</h2>
                   <small class="text-muted d-block" id="projectHeaderMeta">Select a project to edit</small>
                 </div>
-                <button class="btn btn-sm btn-outline-secondary" id="closeProjectViewBtn">Back to chat</button>
+                <div class="d-flex gap-2">
+                  <button class="btn btn-sm btn-outline-danger" id="deleteProjectBtn">Delete Project</button>
+                  <button class="btn btn-sm btn-outline-secondary" id="closeProjectViewBtn">Back to chat</button>
+                </div>
               </div>
             </div>
             <div class="card-body">
               <div id="conversationView">
                 <div class="chat-log" id="messageList" data-role="message-list">
                   <div class="text-muted">No messages yet.</div>
+                </div>
+                <div id="chatSpinner" class="text-center py-3 d-none">
+                  <div class="spinner-border text-secondary" role="status" aria-hidden="true"></div>
+                  <p class="text-muted small mb-0 mt-2">Generating reply...</p>
                 </div>
               </div>
               <div id="projectView" class="d-none">
@@ -115,6 +122,31 @@
                     <button type="submit" class="btn btn-primary" id="saveProjectBtn">Save Project</button>
                   </div>
                 </form>
+                <hr class="my-4" />
+                <div>
+                  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                      <h3 class="h6 mb-1">Document Store</h3>
+                      <small class="text-muted" id="documentStoreHint"
+                        >Upload text or Markdown files to ground this project's chats.</small
+                      >
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                      <input
+                        type="file"
+                        class="form-control form-control-sm"
+                        id="documentFileInput"
+                        accept=".txt,.md,text/plain,text/markdown"
+                      />
+                      <button type="button" class="btn btn-sm btn-outline-primary" id="uploadDocumentBtn">
+                        Upload
+                      </button>
+                    </div>
+                  </div>
+                  <ul class="list-group document-list" id="documentList">
+                    <li class="list-group-item text-muted">No documents yet.</li>
+                  </ul>
+                </div>
               </div>
             </div>
             <div class="card-footer" id="conversationFooter">
@@ -158,6 +190,20 @@
           <p class="small text-muted mb-0">Speak naturally. We'll only send the recognized speech.</p>
         </div>
         <button type="button" class="btn btn-outline-light mt-4" id="talkExitBtn">Exit Talk Mode</button>
+      </div>
+    </div>
+
+    <div class="modal fade" id="documentPreviewModal" tabindex="-1" aria-labelledby="documentPreviewTitle" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="documentPreviewTitle">Document</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <pre class="mb-0 small text-body" id="documentPreviewContent"></pre>
+          </div>
+        </div>
       </div>
     </div>
 

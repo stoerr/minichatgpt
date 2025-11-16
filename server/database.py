@@ -6,6 +6,8 @@ from pathlib import Path
 import sqlite3
 import threading
 import uuid
+import json
+import math
 from typing import Iterable, List, Optional
 
 
@@ -68,6 +70,24 @@ class Database:
 
                 CREATE INDEX IF NOT EXISTS idx_messages_conversation
                     ON messages(conversation_id, id);
+
+                CREATE TABLE IF NOT EXISTS documents (
+                    id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    original_filename TEXT NOT NULL,
+                    mime_type TEXT NOT NULL,
+                    size INTEGER NOT NULL,
+                    content TEXT NOT NULL,
+                    embedding TEXT NOT NULL,
+                    embedding_norm REAL NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_documents_project
+                    ON documents(project_id);
                 """
             )
         self._ensure_default_project()
@@ -251,4 +271,120 @@ class Database:
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",
                 (now, conversation_id),
             )
+            self._conn.commit()
+
+    # Document helpers
+    def add_document(
+        self,
+        project_id: str,
+        name: str,
+        original_filename: str,
+        mime_type: str,
+        size: int,
+        content: str,
+        embedding: List[float],
+    ) -> str:
+        document_id = uuid.uuid4().hex
+        now = self._now()
+        embedding_norm = math.sqrt(sum(value * value for value in embedding)) or 1e-8
+        embedding_json = json.dumps(embedding)
+        self._execute(
+            """
+            INSERT INTO documents (
+                id, project_id, name, original_filename, mime_type, size, content, embedding, embedding_norm, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                document_id,
+                project_id,
+                name,
+                original_filename,
+                mime_type,
+                size,
+                content,
+                embedding_json,
+                embedding_norm,
+                now,
+                now,
+            ),
+        )
+        return document_id
+
+    def list_documents(self, project_id: str) -> List[dict]:
+        cursor = self._conn.execute(
+            """
+            SELECT id, project_id, name, original_filename, mime_type, size, created_at, updated_at
+            FROM documents
+            WHERE project_id = ?
+            ORDER BY updated_at DESC
+            """,
+            (project_id,),
+        )
+        return [dict(row) for row in cursor.fetchall()]
+
+    def delete_document(self, project_id: str, document_id: str) -> None:
+        self._execute(
+            "DELETE FROM documents WHERE id = ? AND project_id = ?",
+            (document_id, project_id),
+        )
+
+    def get_document(self, project_id: str, document_id: str) -> Optional[dict]:
+        cursor = self._conn.execute(
+            """
+            SELECT id, project_id, name, original_filename, mime_type, size, content, embedding, embedding_norm, created_at, updated_at
+            FROM documents
+            WHERE id = ? AND project_id = ?
+            """,
+            (document_id, project_id),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return None
+        data = dict(row)
+        data["embedding"] = json.loads(data["embedding"])
+        return data
+
+    def project_has_documents(self, project_id: str) -> bool:
+        cursor = self._conn.execute(
+            "SELECT 1 FROM documents WHERE project_id = ? LIMIT 1",
+            (project_id,),
+        )
+        return cursor.fetchone() is not None
+
+    def search_documents(
+        self, project_id: str, query_embedding: List[float], limit: int = 5
+    ) -> List[dict]:
+        query_norm = math.sqrt(sum(value * value for value in query_embedding)) or 1e-8
+        cursor = self._conn.execute(
+            """
+            SELECT id, name, content, embedding, embedding_norm, updated_at
+            FROM documents
+            WHERE project_id = ?
+            """,
+            (project_id,),
+        )
+        results: List[dict] = []
+        for row in cursor.fetchall():
+            document_embedding = json.loads(row["embedding"])
+            doc_norm = row["embedding_norm"] or 1e-8
+            numerator = sum(a * b for a, b in zip(query_embedding, document_embedding))
+            score = numerator / (query_norm * doc_norm)
+            snippet = row["content"][:800]
+            results.append(
+                {
+                    "id": row["id"],
+                    "name": row["name"],
+                    "score": score,
+                    "snippet": snippet,
+                    "updated_at": row["updated_at"],
+                }
+        )
+        results.sort(key=lambda item: item["score"], reverse=True)
+        return results[:limit]
+
+    def delete_project(self, project_id: str) -> None:
+        with self._lock:
+            self._conn.execute("DELETE FROM documents WHERE project_id = ?", (project_id,))
+            self._conn.execute("DELETE FROM conversations WHERE project_id = ?", (project_id,))
+            self._conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
             self._conn.commit()

@@ -9,6 +9,15 @@ user management - just a static password configurable for the application.
 The password should be asked for with prompt(), not in the UI.
 The enter button should submit a chat - shift+enter should add a new line.
 
+For each project add a document store for RAG where one can upload text or markdown files. Those can be used via RAG
+from the chats in the project. The files are managed in the project edit window, where the name, description and
+sysprompt can be edited. For calculating the embeddings used for RAG use text-embedding-3-large from OpenAI. For now
+make an embedding vector for the full document only, calculated on upload, but think of using segmentation later. In the
+chat the files should be used as a tool ("search_documentstore") that takes a search description as input, for which the
+embedding is calculated and the best matches are given in the tool response. The number of matches should also be a
+parameter in the tool call, defaulting to 5. The tool should only be available to the chat when there are actually
+documents stored in the project.
+
 Basis: Python3, install as venv with uv. Bootstrap from CDN, otherwise
 plain Javascript.
 

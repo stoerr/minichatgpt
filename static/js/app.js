@@ -5,6 +5,8 @@ const state = {
   projects: [],
   selectedProjectId: null,
   activeProjectId: null,
+  documentsByProject: new Map(),
+  documentUploadInFlight: false,
   loading: false,
   recording: false,
   mediaRecorder: null,
@@ -74,6 +76,19 @@ const selectors = {
   projectHeaderTitle: document.getElementById("projectHeaderTitle"),
   projectHeaderMeta: document.getElementById("projectHeaderMeta"),
   closeProjectViewBtn: document.getElementById("closeProjectViewBtn"),
+  documentList: document.getElementById("documentList"),
+  documentFileInput: document.getElementById("documentFileInput"),
+  uploadDocumentBtn: document.getElementById("uploadDocumentBtn"),
+  documentStoreHint: document.getElementById("documentStoreHint"),
+  deleteProjectBtn: document.getElementById("deleteProjectBtn"),
+  chatSpinner: document.getElementById("chatSpinner"),
+  documentPreviewModal: document.getElementById("documentPreviewModal"),
+  documentPreviewTitle: document.getElementById("documentPreviewTitle"),
+  documentPreviewContent: document.getElementById("documentPreviewContent"),
+};
+
+const modalRefs = {
+  documentPreview: null,
 };
 
 function setToken(value) {
@@ -199,6 +214,7 @@ function showConversationView() {
   selectors.conversationView?.classList.remove("d-none");
   selectors.conversationFooter?.classList.remove("d-none");
   state.activeProjectId = null;
+  updateProjectDeleteButton(null);
   updateConversationProjectLabel();
 }
 
@@ -208,6 +224,7 @@ function showProjectView(projectId) {
     if (selectors.projectViewHint) {
       selectors.projectViewHint.textContent = "Select a project to edit its details.";
     }
+    updateProjectDeleteButton(null);
     return;
   }
   state.activeProjectId = projectId;
@@ -222,6 +239,9 @@ function showProjectView(projectId) {
   if (selectors.projectViewHint) {
     selectors.projectViewHint.textContent = "Update the project details below.";
   }
+  updateProjectDeleteButton(project);
+  renderDocumentList(projectId);
+  loadDocumentsForProject(projectId);
 }
 
 function populateProjectForm(project) {
@@ -241,6 +261,190 @@ function clearProjectForm() {
   selectors.projectPromptInput.value = "";
   if (selectors.projectViewHint) {
     selectors.projectViewHint.textContent = "Select a project to edit its details.";
+  }
+  renderDocumentList(null);
+  updateProjectDeleteButton(null);
+}
+
+function getDocumentPreviewModal() {
+  if (!selectors.documentPreviewModal || !window.bootstrap?.Modal) {
+    return null;
+  }
+  if (!modalRefs.documentPreview) {
+    modalRefs.documentPreview = new window.bootstrap.Modal(selectors.documentPreviewModal);
+  }
+  return modalRefs.documentPreview;
+}
+
+function setChatThinking(isThinking) {
+  const spinner = selectors.chatSpinner;
+  if (!spinner) return;
+  if (isThinking) {
+    spinner.classList.remove("d-none");
+  } else {
+    spinner.classList.add("d-none");
+  }
+}
+
+function updateProjectDeleteButton(project) {
+  const button = selectors.deleteProjectBtn;
+  if (!button) return;
+  if (!project || project.is_default) {
+    button.disabled = true;
+    button.title = project && project.is_default ? "Default project cannot be deleted." : "Select a project to delete.";
+  } else {
+    button.disabled = false;
+    button.title = "";
+  }
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes)) {
+    return "0 B";
+  }
+  const units = ["B", "KB", "MB", "GB"];
+  let value = bytes;
+  let unitIndex = 0;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+  return `${value.toFixed(value < 10 && unitIndex ? 1 : 0)} ${units[unitIndex]}`;
+}
+
+function renderDocumentList(projectId) {
+  if (!selectors.documentList) return;
+  selectors.documentList.innerHTML = "";
+  if (!projectId) {
+    selectors.documentList.innerHTML = '<li class="list-group-item text-muted">Select a project.</li>';
+    return;
+  }
+  const documents = state.documentsByProject.get(projectId) || [];
+  if (!documents.length) {
+    selectors.documentList.innerHTML = '<li class="list-group-item text-muted">No documents yet.</li>';
+    return;
+  }
+  documents.forEach((doc) => {
+    const item = document.createElement("li");
+    item.className = "list-group-item d-flex justify-content-between align-items-start gap-3 flex-wrap";
+    const meta = `${escapeHtml(doc.original_filename)} · ${formatBytes(doc.size)}`;
+    const updated = new Date(doc.updated_at).toLocaleString();
+    item.innerHTML = `
+      <div>
+        <div class="fw-semibold">${escapeHtml(doc.name)}</div>
+        <div class="text-muted small">${meta}</div>
+      </div>
+      <div class="text-end ms-auto">
+        <div class="text-muted small">${updated}</div>
+      </div>
+    `;
+    const buttonGroup = document.createElement("div");
+    buttonGroup.className = "d-flex gap-2 align-items-center ms-auto";
+    const deleteBtn = document.createElement("button");
+    deleteBtn.className = "btn btn-sm btn-outline-danger";
+    deleteBtn.textContent = "Delete";
+    deleteBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      handleDocumentDelete(doc.project_id, doc.id);
+    });
+    buttonGroup.appendChild(deleteBtn);
+    item.appendChild(buttonGroup);
+    item.addEventListener("click", () => previewDocument(doc.project_id, doc.id));
+    selectors.documentList.appendChild(item);
+  });
+}
+
+async function loadDocumentsForProject(projectId) {
+  if (!projectId) {
+    return;
+  }
+  try {
+    const docs = await apiRequest(`/projects/${encodeURIComponent(projectId)}/documents`);
+    state.documentsByProject.set(projectId, docs);
+    if (state.activeProjectId === projectId) {
+      renderDocumentList(projectId);
+    }
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+async function handleDocumentUpload() {
+  if (!state.activeProjectId) {
+    alert("Select a project to upload documents.");
+    return;
+  }
+  if (state.documentUploadInFlight) {
+    return;
+  }
+  const fileInput = selectors.documentFileInput;
+  if (!fileInput || !fileInput.files?.length) {
+    alert("Choose a text or Markdown file first.");
+    return;
+  }
+  const documentFile = fileInput.files[0];
+  const formData = new FormData();
+  formData.append("file", documentFile);
+  state.documentUploadInFlight = true;
+  if (selectors.uploadDocumentBtn) {
+    selectors.uploadDocumentBtn.classList.add("disabled");
+    selectors.uploadDocumentBtn.textContent = "Uploading...";
+  }
+  try {
+    await apiRequest(`/projects/${encodeURIComponent(state.activeProjectId)}/documents`, {
+      method: "POST",
+      body: formData,
+    });
+    fileInput.value = "";
+    await loadDocumentsForProject(state.activeProjectId);
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    state.documentUploadInFlight = false;
+    if (selectors.uploadDocumentBtn) {
+      selectors.uploadDocumentBtn.classList.remove("disabled");
+      selectors.uploadDocumentBtn.textContent = "Upload";
+    }
+  }
+}
+
+async function handleDocumentDelete(projectId, documentId) {
+  if (!projectId || !documentId) {
+    return;
+  }
+  const confirmed = confirm("Delete this document from the project store?");
+  if (!confirmed) {
+    return;
+  }
+  try {
+    await apiRequest(`/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(documentId)}`, {
+      method: "DELETE",
+    });
+    await loadDocumentsForProject(projectId);
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+async function previewDocument(projectId, documentId) {
+  try {
+    const detail = await apiRequest(
+      `/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(documentId)}`
+    );
+    if (selectors.documentPreviewTitle) {
+      selectors.documentPreviewTitle.textContent = detail.name || "Document";
+    }
+    if (selectors.documentPreviewContent) {
+      selectors.documentPreviewContent.textContent = detail.content || "[Empty document]";
+    }
+    const modal = getDocumentPreviewModal();
+    if (modal) {
+      modal.show();
+    } else {
+      alert(detail.content || "[Empty document]");
+    }
+  } catch (error) {
+    alert(error.message);
   }
 }
 
@@ -332,6 +536,7 @@ async function sendChatMessage(message) {
     return false;
   }
   state.loading = true;
+  setChatThinking(true);
   try {
     const body = {
       conversation_id: state.conversationId,
@@ -362,6 +567,7 @@ async function sendChatMessage(message) {
     return false;
   } finally {
     state.loading = false;
+    setChatThinking(false);
     processTalkQueue();
   }
 }
@@ -1007,6 +1213,7 @@ async function loadProjects() {
       showProjectView(state.activeProjectId);
     } else {
       updateConversationProjectLabel();
+      updateProjectDeleteButton(null);
     }
   } catch (error) {
     console.error(error);
@@ -1028,7 +1235,11 @@ async function loadConversations() {
 }
 
 async function refreshWorkspace() {
+  state.documentsByProject.clear();
   await loadProjects();
+  if (state.selectedProjectId) {
+    await loadDocumentsForProject(state.selectedProjectId);
+  }
   await loadConversations();
 }
 
@@ -1132,6 +1343,45 @@ async function createProject() {
     });
     await loadProjects();
     handleProjectSelection(created.id);
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+async function deleteActiveProject() {
+  if (!state.activeProjectId) {
+    alert("Select a project first.");
+    return;
+  }
+  const project = getProjectById(state.activeProjectId);
+  if (!project) {
+    alert("Project not found.");
+    return;
+  }
+  if (project.is_default) {
+    alert("The default project cannot be deleted.");
+    return;
+  }
+  const confirmed = confirm(
+    `Delete project "${project.name}"? This will remove its conversations and documents.`
+  );
+  if (!confirmed) {
+    return;
+  }
+  try {
+    await apiRequest(`/projects/${encodeURIComponent(project.id)}`, { method: "DELETE" });
+    state.documentsByProject.delete(project.id);
+    if (state.selectedProjectId === project.id) {
+      state.selectedProjectId = null;
+    }
+    if (state.conversationProjectId === project.id) {
+      state.conversationId = null;
+      state.conversationProjectId = null;
+      renderMessages([]);
+    }
+    state.activeProjectId = null;
+    await refreshWorkspace();
+    showConversationView();
   } catch (error) {
     alert(error.message);
   }
@@ -1331,6 +1581,8 @@ function registerEvents() {
   selectors.newConversationBtn.addEventListener("click", prepareNewConversation);
   selectors.newProjectBtn?.addEventListener("click", createProject);
   selectors.projectForm?.addEventListener("submit", handleProjectFormSubmit);
+  selectors.uploadDocumentBtn?.addEventListener("click", handleDocumentUpload);
+  selectors.deleteProjectBtn?.addEventListener("click", deleteActiveProject);
   selectors.closeProjectViewBtn?.addEventListener("click", () => {
     state.activeProjectId = null;
     showConversationView();

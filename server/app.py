@@ -2,6 +2,7 @@ from __future__ import annotations
 
 #!/usr/bin/env python3
 from contextlib import asynccontextmanager
+import json
 from pathlib import Path
 from typing import Callable, List
 import os
@@ -14,12 +15,21 @@ from fastapi.staticfiles import StaticFiles
 from .auth import enforce_token
 from .config import AppConfig, load_config
 from .database import DEFAULT_PROJECT_ID, Database
-from .openai_client import ChatModel, build_chat_model, synthesize_speech, transcribe_audio
+from .openai_client import (
+    ChatModel,
+    EmbeddingClient,
+    build_chat_model,
+    build_embedding_client,
+    synthesize_speech,
+    transcribe_audio,
+)
 from .schemas import (
     ChatRequest,
     ChatResponse,
     ConversationDetail,
     ConversationSummary,
+    DocumentSummary,
+    DocumentDetail,
     MoveConversation,
     MessagePayload,
     ProjectPayload,
@@ -33,6 +43,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
     config = load_config(config_path)
     database = Database(config.server.database_path)
     chat_model = build_chat_model(config)
+    embedding_client = build_embedding_client(config)
 
     def perform_transcription(
         file_bytes: bytes, filename: str, content_type: str, prompt: str
@@ -63,6 +74,9 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
 
     def get_chat_model() -> ChatModel:
         return chat_model
+
+    def get_embedder() -> EmbeddingClient | None:
+        return embedding_client
 
     def get_transcriber() -> Callable[[bytes, str, str, str], str]:
         return perform_transcription
@@ -98,6 +112,16 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
     ) -> None:  # pragma: no cover - thin wiring
         enforce_token(request, cfg.auth.password)
 
+    def require_embedding_client(
+        embedder: EmbeddingClient | None = Depends(get_embedder),
+    ) -> EmbeddingClient:
+        if embedder is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Document store requires a configured OpenAI API key for embeddings.",
+            )
+        return embedder
+
     def serialize_detail(conversation: dict) -> ConversationDetail:
         return ConversationDetail(
             id=conversation["id"],
@@ -119,10 +143,29 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             updated_at=project["updated_at"],
         )
 
+    def serialize_document(document: dict) -> DocumentSummary:
+        return DocumentSummary(
+            id=document["id"],
+            project_id=document["project_id"],
+            name=document["name"],
+            original_filename=document["original_filename"],
+            mime_type=document["mime_type"],
+            size=document["size"],
+            created_at=document["created_at"],
+            updated_at=document["updated_at"],
+        )
+
+    def serialize_document_detail(document: dict) -> DocumentDetail:
+        summary = serialize_document(document)
+        payload = summary.model_dump()
+        payload["content"] = document.get("content", "")
+        return DocumentDetail(**payload)
+
     app.state.get_chat_model_dependency = get_chat_model  # type: ignore[attr-defined]
     app.state.get_db_dependency = get_db  # type: ignore[attr-defined]
     app.state.get_transcriber_dependency = get_transcriber  # type: ignore[attr-defined]
     app.state.get_tts_dependency = get_tts_generator  # type: ignore[attr-defined]
+    app.state.get_embedding_dependency = get_embedder  # type: ignore[attr-defined]
 
     @app.get("/", response_class=FileResponse)
     def home(cfg: AppConfig = Depends(get_config)) -> FileResponse:
@@ -192,6 +235,105 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         if not project:
             raise HTTPException(status_code=404, detail="Project not found")
         return serialize_project(project)
+
+    @app.delete(
+        "/api/projects/{project_id}",
+        status_code=status.HTTP_204_NO_CONTENT,
+        dependencies=[Depends(require_auth)],
+    )
+    def delete_project(project_id: str, db: Database = Depends(get_db)) -> None:
+        project = db.get_project(project_id)
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found")
+        if project["is_default"]:
+            raise HTTPException(status_code=400, detail="Default project cannot be deleted")
+        db.delete_project(project_id)
+
+    @app.get(
+        "/api/projects/{project_id}/documents",
+        response_model=List[DocumentSummary],
+        dependencies=[Depends(require_auth)],
+    )
+    def list_project_documents(project_id: str, db: Database = Depends(get_db)) -> List[DocumentSummary]:
+        if not db.get_project(project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+        documents = db.list_documents(project_id)
+        return [serialize_document(doc) for doc in documents]
+
+    @app.get(
+        "/api/projects/{project_id}/documents/{document_id}",
+        response_model=DocumentDetail,
+        dependencies=[Depends(require_auth)],
+    )
+    def document_detail(
+        project_id: str,
+        document_id: str,
+        db: Database = Depends(get_db),
+    ) -> DocumentDetail:
+        if not db.get_project(project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+        document = db.get_document(project_id, document_id)
+        if not document:
+            raise HTTPException(status_code=404, detail="Document not found")
+        return serialize_document_detail(document)
+
+    @app.post(
+        "/api/projects/{project_id}/documents",
+        response_model=DocumentSummary,
+        status_code=status.HTTP_201_CREATED,
+        dependencies=[Depends(require_auth)],
+    )
+    async def upload_document(
+        project_id: str,
+        file: UploadFile = File(...),
+        db: Database = Depends(get_db),
+        embedder: EmbeddingClient = Depends(require_embedding_client),
+    ) -> DocumentSummary:
+        project = db.get_project(project_id)
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found")
+        payload = await file.read()
+        if not payload:
+            raise HTTPException(status_code=400, detail="Document is empty")
+        try:
+            text_content = payload.decode("utf-8")
+        except UnicodeDecodeError:
+            text_content = payload.decode("utf-8", errors="ignore")
+        normalized = text_content.strip()
+        if not normalized:
+            raise HTTPException(status_code=400, detail="Document must contain readable text")
+        embedding = embedder.embed(normalized)
+        safe_name = (file.filename or "Document").strip() or "Document"
+        document_id = db.add_document(
+            project_id,
+            safe_name[:120],
+            file.filename or safe_name,
+            file.content_type or "text/plain",
+            len(payload),
+            text_content,
+            embedding,
+        )
+        document = db.get_document(project_id, document_id)
+        if not document:
+            raise HTTPException(status_code=500, detail="Unable to load saved document")
+        return serialize_document(document)
+
+    @app.delete(
+        "/api/projects/{project_id}/documents/{document_id}",
+        status_code=status.HTTP_204_NO_CONTENT,
+        dependencies=[Depends(require_auth)],
+    )
+    def delete_document(
+        project_id: str,
+        document_id: str,
+        db: Database = Depends(get_db),
+    ) -> None:
+        if not db.get_project(project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+        document = db.get_document(project_id, document_id)
+        if not document:
+            raise HTTPException(status_code=404, detail="Document not found")
+        db.delete_document(project_id, document_id)
 
     @app.put(
         "/api/projects/{project_id}",
@@ -275,6 +417,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         request_payload: ChatRequest,
         db: Database = Depends(get_db),
         model: ChatModel = Depends(get_chat_model),
+        embedder: EmbeddingClient | None = Depends(get_embedder),
     ) -> ChatResponse:
         conversation_id = request_payload.conversation_id
         conversation = None
@@ -308,7 +451,65 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                 {"role": "system", "content": system_prompt, "created_at": project["updated_at"]},
                 *serialized_messages,
             ]
-        reply = model.generate_reply(prompt_messages)
+        tool_definitions: list[dict] | None = None
+        tool_executor_callable = None
+        if embedder and db.project_has_documents(project_id):
+            tool_definitions = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "search_documentstore",
+                        "description": "Search the project document store for background knowledge and include the results in your reply.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "query": {
+                                    "type": "string",
+                                    "description": "Natural language description of what information to retrieve from the project documents.",
+                                },
+                                "top_k": {
+                                    "type": "integer",
+                                    "description": "Number of matches to retrieve (default 5). Use a lower number if you only need a few references.",
+                                    "minimum": 1,
+                                    "maximum": 10,
+                                },
+                            },
+                            "required": ["query"],
+                            "additionalProperties": False,
+                        },
+                    },
+                }
+            ]
+
+            def tool_executor(name: str, arguments: dict) -> str:
+                if name != "search_documentstore":
+                    return json.dumps({"error": f"Unknown tool {name}"})
+                query = (arguments.get("query") or "").strip()
+                top_k = int(arguments.get("top_k", 5) or 5)
+                top_k = max(1, min(10, top_k))
+                if not query:
+                    return json.dumps({"error": "Query is required"})
+                embedding_vector = embedder.embed(query)
+                matches = db.search_documents(project_id, embedding_vector, top_k)
+                formatted = [
+                    {
+                        "document_id": item["id"],
+                        "name": item["name"],
+                        "score": round(item["score"], 6),
+                        "snippet": item["snippet"],
+                        "updated_at": item["updated_at"],
+                    }
+                    for item in matches
+                ]
+                return json.dumps({"results": formatted})
+
+            tool_executor_callable = tool_executor
+
+        reply = model.generate_reply(
+            prompt_messages,
+            tools=tool_definitions,
+            tool_executor=tool_executor_callable,
+        )
         db.append_message(conversation_id, "assistant", reply)
         updated = db.get_conversation(conversation_id)
         if updated is None:

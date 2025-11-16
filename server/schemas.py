@@ -65,3 +65,18 @@ class ProjectUpsert(BaseModel):
 
 class MoveConversation(BaseModel):
     project_id: str = Field(..., min_length=1)
+
+
+class DocumentSummary(BaseModel):
+    id: str
+    project_id: str
+    name: str
+    original_filename: str
+    mime_type: str
+    size: int
+    created_at: str
+    updated_at: str
+
+
+class DocumentDetail(DocumentSummary):
+    content: str
