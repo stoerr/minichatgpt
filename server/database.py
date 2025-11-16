@@ -79,6 +79,7 @@ class Database:
                     mime_type TEXT NOT NULL,
                     size INTEGER NOT NULL,
                     content TEXT NOT NULL,
+                    summary TEXT NOT NULL DEFAULT '',
                     embedding TEXT NOT NULL,
                     embedding_norm REAL NOT NULL,
                     created_at TEXT NOT NULL,
@@ -88,10 +89,31 @@ class Database:
 
                 CREATE INDEX IF NOT EXISTS idx_documents_project
                     ON documents(project_id);
+
+                CREATE TABLE IF NOT EXISTS document_chunks (
+                    id TEXT PRIMARY KEY,
+                    document_id TEXT NOT NULL,
+                    project_id TEXT NOT NULL,
+                    chunk_index INTEGER NOT NULL,
+                    heading TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    summary TEXT NOT NULL,
+                    embedding TEXT NOT NULL,
+                    embedding_norm REAL NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE CASCADE,
+                    FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_document_chunks_project
+                    ON document_chunks(project_id, chunk_index);
                 """
             )
         self._ensure_default_project()
         self._ensure_project_column()
+        self._ensure_document_summary_column()
+        self._ensure_chunk_table()
 
     def close(self) -> None:
         self._conn.close()
@@ -132,6 +154,41 @@ class Database:
                 (DEFAULT_PROJECT_ID,),
             )
             self._conn.commit()
+
+    def _ensure_document_summary_column(self) -> None:
+        cursor = self._conn.execute("PRAGMA table_info(documents)")
+        columns = {row["name"] for row in cursor.fetchall()}
+        if "summary" not in columns:
+            self._conn.execute("ALTER TABLE documents ADD COLUMN summary TEXT NOT NULL DEFAULT ''")
+            self._conn.commit()
+
+    def _ensure_chunk_table(self) -> None:
+        with self._conn:
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS document_chunks (
+                    id TEXT PRIMARY KEY,
+                    document_id TEXT NOT NULL,
+                    project_id TEXT NOT NULL,
+                    chunk_index INTEGER NOT NULL,
+                    heading TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    summary TEXT NOT NULL,
+                    embedding TEXT NOT NULL,
+                    embedding_norm REAL NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE CASCADE,
+                    FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+                );
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_document_chunks_project
+                    ON document_chunks(project_id, chunk_index);
+                """
+            )
 
     # Project helpers
     def list_projects(self) -> List[dict]:
@@ -282,6 +339,7 @@ class Database:
         mime_type: str,
         size: int,
         content: str,
+        summary: str,
         embedding: List[float],
     ) -> str:
         document_id = uuid.uuid4().hex
@@ -291,8 +349,8 @@ class Database:
         self._execute(
             """
             INSERT INTO documents (
-                id, project_id, name, original_filename, mime_type, size, content, embedding, embedding_norm, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                id, project_id, name, original_filename, mime_type, size, content, summary, embedding, embedding_norm, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 document_id,
@@ -302,6 +360,7 @@ class Database:
                 mime_type,
                 size,
                 content,
+                summary,
                 embedding_json,
                 embedding_norm,
                 now,
@@ -313,7 +372,7 @@ class Database:
     def list_documents(self, project_id: str) -> List[dict]:
         cursor = self._conn.execute(
             """
-            SELECT id, project_id, name, original_filename, mime_type, size, created_at, updated_at
+            SELECT id, project_id, name, original_filename, mime_type, size, summary, created_at, updated_at
             FROM documents
             WHERE project_id = ?
             ORDER BY updated_at DESC
@@ -331,7 +390,7 @@ class Database:
     def get_document(self, project_id: str, document_id: str) -> Optional[dict]:
         cursor = self._conn.execute(
             """
-            SELECT id, project_id, name, original_filename, mime_type, size, content, embedding, embedding_norm, created_at, updated_at
+            SELECT id, project_id, name, original_filename, mime_type, size, content, summary, embedding, embedding_norm, created_at, updated_at
             FROM documents
             WHERE id = ? AND project_id = ?
             """,
@@ -346,20 +405,58 @@ class Database:
 
     def project_has_documents(self, project_id: str) -> bool:
         cursor = self._conn.execute(
-            "SELECT 1 FROM documents WHERE project_id = ? LIMIT 1",
+            "SELECT 1 FROM document_chunks WHERE project_id = ? LIMIT 1",
             (project_id,),
         )
         return cursor.fetchone() is not None
 
-    def search_documents(
+    def add_document_chunk(
+        self,
+        *,
+        document_id: str,
+        project_id: str,
+        chunk_index: int,
+        heading: str,
+        content: str,
+        summary: str,
+        embedding: List[float],
+    ) -> str:
+        chunk_id = uuid.uuid4().hex
+        now = self._now()
+        embedding_norm = math.sqrt(sum(value * value for value in embedding)) or 1e-8
+        self._execute(
+            """
+            INSERT INTO document_chunks (
+                id, document_id, project_id, chunk_index, heading, content, summary, embedding, embedding_norm, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                chunk_id,
+                document_id,
+                project_id,
+                chunk_index,
+                heading,
+                content,
+                summary,
+                json.dumps(embedding),
+                embedding_norm,
+                now,
+                now,
+            ),
+        )
+        return chunk_id
+
+    def search_document_chunks(
         self, project_id: str, query_embedding: List[float], limit: int = 5
     ) -> List[dict]:
         query_norm = math.sqrt(sum(value * value for value in query_embedding)) or 1e-8
         cursor = self._conn.execute(
             """
-            SELECT id, name, content, embedding, embedding_norm, updated_at
-            FROM documents
-            WHERE project_id = ?
+            SELECT c.id, c.document_id, c.heading, c.content, c.summary, c.embedding, c.embedding_norm, c.updated_at,
+                   d.name AS document_name
+            FROM document_chunks c
+            JOIN documents d ON d.id = c.document_id
+            WHERE c.project_id = ?
             """,
             (project_id,),
         )
@@ -372,10 +469,13 @@ class Database:
             snippet = row["content"][:800]
             results.append(
                 {
-                    "id": row["id"],
-                    "name": row["name"],
+                    "chunk_id": row["id"],
+                    "document_id": row["document_id"],
+                    "document_name": row["document_name"],
+                    "heading": row["heading"],
                     "score": score,
                     "snippet": snippet,
+                    "summary": row["summary"],
                     "updated_at": row["updated_at"],
                 }
         )
@@ -384,6 +484,7 @@ class Database:
 
     def delete_project(self, project_id: str) -> None:
         with self._lock:
+            self._conn.execute("DELETE FROM document_chunks WHERE project_id = ?", (project_id,))
             self._conn.execute("DELETE FROM documents WHERE project_id = ?", (project_id,))
             self._conn.execute("DELETE FROM conversations WHERE project_id = ?", (project_id,))
             self._conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))

@@ -23,6 +23,7 @@ from .openai_client import (
     synthesize_speech,
     transcribe_audio,
 )
+from .document_processing import chunk_document
 from .schemas import (
     ChatRequest,
     ChatResponse,
@@ -151,6 +152,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             original_filename=document["original_filename"],
             mime_type=document["mime_type"],
             size=document["size"],
+            summary=document.get("summary", ""),
             created_at=document["created_at"],
             updated_at=document["updated_at"],
         )
@@ -302,6 +304,16 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         normalized = text_content.strip()
         if not normalized:
             raise HTTPException(status_code=400, detail="Document must contain readable text")
+        chunks = chunk_document(text_content)
+        if not chunks:
+            chunks = [
+                {
+                    "heading": "Document",
+                    "content": normalized,
+                    "summary": normalized[:200],
+                }
+            ]
+        document_summary = chunks[0]["summary"] or normalized[:200]
         embedding = embedder.embed(normalized)
         safe_name = (file.filename or "Document").strip() or "Document"
         document_id = db.add_document(
@@ -311,8 +323,20 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             file.content_type or "text/plain",
             len(payload),
             text_content,
+            document_summary,
             embedding,
         )
+        for index, chunk in enumerate(chunks):
+            chunk_embedding = embedder.embed(chunk["content"])
+            db.add_document_chunk(
+                document_id=document_id,
+                project_id=project_id,
+                chunk_index=index,
+                heading=chunk["heading"],
+                content=chunk["content"],
+                summary=chunk["summary"],
+                embedding=chunk_embedding,
+            )
         document = db.get_document(project_id, document_id)
         if not document:
             raise HTTPException(status_code=500, detail="Unable to load saved document")
@@ -490,12 +514,14 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                 if not query:
                     return json.dumps({"error": "Query is required"})
                 embedding_vector = embedder.embed(query)
-                matches = db.search_documents(project_id, embedding_vector, top_k)
+                matches = db.search_document_chunks(project_id, embedding_vector, top_k)
                 formatted = [
                     {
-                        "document_id": item["id"],
-                        "name": item["name"],
+                        "document_id": item["document_id"],
+                        "document_name": item["document_name"],
+                        "heading": item["heading"],
                         "score": round(item["score"], 6),
+                        "summary": item["summary"],
                         "snippet": item["snippet"],
                         "updated_at": item["updated_at"],
                     }

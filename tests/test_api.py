@@ -226,14 +226,18 @@ def test_project_document_store_and_tool_search(client: TestClient) -> None:
         headers=auth_headers(),
     )
     assert listing.status_code == 200
-    assert len(listing.json()) == 1
+    docs = listing.json()
+    assert len(docs) == 1
+    assert docs[0]["summary"]
 
     detail_resp = client.get(
         f"/api/projects/{project_id}/documents/{document['id']}",
         headers=auth_headers(),
     )
     assert detail_resp.status_code == 200
-    assert "Important context" in detail_resp.json()["content"]
+    detail_payload = detail_resp.json()
+    assert "Important context" in detail_payload["content"]
+    assert detail_payload["summary"]
 
     response = client.post(
         "/api/chat",

@@ -333,6 +333,7 @@ function renderDocumentList(projectId) {
       <div>
         <div class="fw-semibold">${escapeHtml(doc.name)}</div>
         <div class="text-muted small">${meta}</div>
+        <div class="text-muted small">${escapeHtml(doc.summary || "No description yet.")}</div>
       </div>
       <div class="text-end ms-auto">
         <div class="text-muted small">${updated}</div>

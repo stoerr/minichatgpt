@@ -74,6 +74,7 @@ class DocumentSummary(BaseModel):
     original_filename: str
     mime_type: str
     size: int
+    summary: str
     created_at: str
     updated_at: str
 
