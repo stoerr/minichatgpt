@@ -194,14 +194,28 @@
     </div>
 
     <div class="modal fade" id="documentPreviewModal" tabindex="-1" aria-labelledby="documentPreviewTitle" aria-hidden="true">
-      <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header">
             <h5 class="modal-title" id="documentPreviewTitle">Document</h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
-            <pre class="mb-0 small text-body overflow-auto" id="documentPreviewContent" style="max-height: 60vh;"></pre>
+            <pre class="mb-0 small text-body overflow-auto" id="documentPreviewContent" style="max-height: 75vh;"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal fade" id="documentChunksModal" tabindex="-1" aria-labelledby="documentChunksTitle" aria-hidden="true">
+      <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="documentChunksTitle">Document Chunks</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body" id="documentChunksBody">
+            <div class="text-muted small">No chunks loaded.</div>
           </div>
         </div>
       </div>

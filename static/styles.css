@@ -29,8 +29,12 @@ body {
 }
 
 .chunk-preview pre {
-  max-height: 200px;
+  max-height: 280px;
   overflow-y: auto;
+}
+
+.modal .chunk-preview pre {
+  max-height: none;
 }
 
 .chat-log {

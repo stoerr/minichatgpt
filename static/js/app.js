@@ -86,10 +86,14 @@ const selectors = {
   documentPreviewModal: document.getElementById("documentPreviewModal"),
   documentPreviewTitle: document.getElementById("documentPreviewTitle"),
   documentPreviewContent: document.getElementById("documentPreviewContent"),
+  documentChunksModal: document.getElementById("documentChunksModal"),
+  documentChunksTitle: document.getElementById("documentChunksTitle"),
+  documentChunksBody: document.getElementById("documentChunksBody"),
 };
 
 const modalRefs = {
   documentPreview: null,
+  documentChunks: null,
 };
 
 function setToken(value) {
@@ -277,6 +281,16 @@ function getDocumentPreviewModal() {
   return modalRefs.documentPreview;
 }
 
+function getDocumentChunksModal() {
+  if (!selectors.documentChunksModal || !window.bootstrap?.Modal) {
+    return null;
+  }
+  if (!modalRefs.documentChunks) {
+    modalRefs.documentChunks = new window.bootstrap.Modal(selectors.documentChunksModal);
+  }
+  return modalRefs.documentChunks;
+}
+
 function setChatThinking(isThinking) {
   const spinner = selectors.chatSpinner;
   if (!spinner) return;
@@ -329,7 +343,7 @@ function renderChunkPreviews(container, chunks = []) {
     const card = document.createElement("div");
     card.className = "chunk-preview";
     const heading = chunk.heading || `Chunk ${index + 1}`;
-    const snippet = truncateContent(chunk.content || "", 500);
+    const snippet = truncateContent(chunk.content || "", 1200);
     card.innerHTML = `
       <div class="fw-semibold mb-1">${escapeHtml(heading)}</div>
       <div class="text-muted small mb-2">${escapeHtml(chunk.summary || "No summary available.")}</div>
@@ -337,6 +351,19 @@ function renderChunkPreviews(container, chunks = []) {
     `;
     container.appendChild(card);
   });
+}
+
+function showChunkModal(doc, chunks) {
+  if (selectors.documentChunksTitle) {
+    selectors.documentChunksTitle.textContent = `${doc.name} · chunks`;
+  }
+  if (selectors.documentChunksBody) {
+    renderChunkPreviews(selectors.documentChunksBody, chunks);
+  }
+  const modal = getDocumentChunksModal();
+  if (modal) {
+    modal.show();
+  }
 }
 
 function formatBytes(bytes) {
@@ -379,14 +406,7 @@ function renderDocumentList(projectId) {
       </div>
       <div class="d-flex gap-2 flex-wrap align-items-center">
         <button class="btn btn-sm btn-outline-secondary" data-role="preview">Preview</button>
-        <div class="dropdown">
-          <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-            Chunks
-          </button>
-          <div class="dropdown-menu p-3" style="min-width: min(360px, 90vw);" data-chunk-container="${doc.id}">
-            <div class="text-muted small">Select to load chunks.</div>
-          </div>
-        </div>
+        <button class="btn btn-sm btn-outline-secondary" data-role="chunks">Chunks</button>
         <button class="btn btn-sm btn-outline-danger" data-role="delete">Delete</button>
         <small class="text-muted">${updated}</small>
       </div>
@@ -401,19 +421,19 @@ function renderDocumentList(projectId) {
       event.stopPropagation();
       handleDocumentDelete(doc.project_id, doc.id);
     });
-    const chunkDropdown = header.querySelector(`[data-chunk-container="${doc.id}"]`);
-    header.querySelector(".dropdown-toggle")?.addEventListener("click", async () => {
-      if (chunkDropdown.dataset.loaded === "true") {
-        return;
-      }
-      chunkDropdown.innerHTML = '<div class="text-muted small">Loading chunk previews...</div>';
+    const chunkBtn = header.querySelector('[data-role="chunks"]');
+    chunkBtn.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      chunkBtn.disabled = true;
+      chunkBtn.textContent = "Loading...";
       try {
         const chunks = await ensureDocumentChunks(doc);
-        renderChunkPreviews(chunkDropdown, chunks);
+        showChunkModal(doc, chunks);
       } catch (error) {
-        chunkDropdown.innerHTML = `<div class="text-danger small">${escapeHtml(error.message)}</div>`;
+        alert(error.message);
       } finally {
-        chunkDropdown.dataset.loaded = "true";
+        chunkBtn.disabled = false;
+        chunkBtn.textContent = "Chunks";
       }
     });
     item.appendChild(header);
