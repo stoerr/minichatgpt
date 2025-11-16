@@ -3,10 +3,12 @@ from __future__ import annotations
 #!/usr/bin/env python3
 from contextlib import asynccontextmanager
 import json
+import logging
 from pathlib import Path
 from typing import Callable, List
 import os
 import textwrap
+import threading
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, Response
@@ -18,8 +20,10 @@ from .database import DEFAULT_PROJECT_ID, Database
 from .openai_client import (
     ChatModel,
     EmbeddingClient,
+    DocumentSummarizer,
     build_chat_model,
     build_embedding_client,
+    build_document_summarizer,
     synthesize_speech,
     transcribe_audio,
 )
@@ -41,11 +45,16 @@ from .schemas import (
 )
 
 
+logger = logging.getLogger(__name__)
+
+
 def create_app(config_path: str | Path | None = None) -> FastAPI:
     config = load_config(config_path)
     database = Database(config.server.database_path)
     chat_model = build_chat_model(config)
     embedding_client = build_embedding_client(config)
+    document_summarizer = build_document_summarizer(config)
+    logger = logging.getLogger(__name__)
 
     def perform_transcription(
         file_bytes: bytes, filename: str, content_type: str, prompt: str
@@ -79,6 +88,9 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
 
     def get_embedder() -> EmbeddingClient | None:
         return embedding_client
+
+    def get_summarizer() -> DocumentSummarizer | None:
+        return document_summarizer
 
     def get_transcriber() -> Callable[[bytes, str, str, str], str]:
         return perform_transcription
@@ -169,6 +181,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
     app.state.get_transcriber_dependency = get_transcriber  # type: ignore[attr-defined]
     app.state.get_tts_dependency = get_tts_generator  # type: ignore[attr-defined]
     app.state.get_embedding_dependency = get_embedder  # type: ignore[attr-defined]
+    app.state.get_document_summarizer_dependency = get_summarizer  # type: ignore[attr-defined]
 
     @app.get("/", response_class=FileResponse)
     def home(cfg: AppConfig = Depends(get_config)) -> FileResponse:
@@ -309,6 +322,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         file: UploadFile = File(...),
         db: Database = Depends(get_db),
         embedder: EmbeddingClient = Depends(require_embedding_client),
+        summarizer: DocumentSummarizer | None = Depends(get_summarizer),
     ) -> DocumentSummary:
         project = db.get_project(project_id)
         if not project:
@@ -345,9 +359,10 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             document_summary,
             embedding,
         )
+        chunk_records: list[dict] = []
         for index, chunk in enumerate(chunks):
             chunk_embedding = embedder.embed(chunk["content"])
-            db.add_document_chunk(
+            chunk_id = db.add_document_chunk(
                 document_id=document_id,
                 project_id=project_id,
                 chunk_index=index,
@@ -356,9 +371,26 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                 summary=chunk["summary"],
                 embedding=chunk_embedding,
             )
+            chunk_records.append({"chunk_id": chunk_id, "content": chunk["content"]})
         document = db.get_document(project_id, document_id)
         if not document:
             raise HTTPException(status_code=500, detail="Unable to load saved document")
+
+        if summarizer:
+            def background_task() -> None:
+                try:
+                    doc_summary = summarizer.summarize(text_content)
+                    if doc_summary:
+                        db.update_document_summary(document_id, doc_summary)
+                    for record in chunk_records:
+                        chunk_summary = summarizer.summarize(record["content"])
+                        if chunk_summary:
+                            db.update_chunk_summary(record["chunk_id"], chunk_summary)
+                except Exception:
+                    logger.exception("Summarization failed for document %s", document_id)
+
+            threading.Thread(target=background_task, daemon=True).start()
+
         return serialize_document(document)
 
     @app.delete(

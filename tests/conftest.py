@@ -38,6 +38,17 @@ class DummyEmbedder:
         return [float((base % 5) + 1), float((base % 7) + 1), float((base % 11) + 1)]
 
 
+class DummySummarizer:
+    def __init__(self):
+        self.calls: list[str] = []
+
+    def summarize(self, text: str) -> str:
+        normalized = (text or "").strip()
+        self.calls.append(normalized)
+        snippet = normalized.replace("\n", " ")[:20]
+        return f"LLM:{snippet}" if snippet else "LLM:"
+
+
 @pytest.fixture
 def config_file(tmp_path: Path) -> Path:
     config_path = tmp_path / "minichatgpt.conf"
@@ -58,7 +69,6 @@ def config_file(tmp_path: Path) -> Path:
             [openai]
             api_key =
             model = gpt-4o-mini
-            temperature = 0.1
             tts_voice = alloy
             tts_format = mp3
             """
@@ -96,8 +106,14 @@ def client(config_file: Path) -> TestClient:
     embedder_dep = app.state.get_embedding_dependency
     app.dependency_overrides[embedder_dep] = lambda: embedder
 
+    summarizer = DummySummarizer()
+    summarizer_dep = getattr(app.state, "get_document_summarizer_dependency", None)
+    if summarizer_dep:
+        app.dependency_overrides[summarizer_dep] = lambda: summarizer
+
     with TestClient(app) as test_client:
         test_client.captured_transcriptions = captured  # type: ignore[attr-defined]
         test_client.dummy_model = dummy  # type: ignore[attr-defined]
         test_client.captured_embeddings = embedder.calls  # type: ignore[attr-defined]
+        test_client.dummy_summarizer = summarizer  # type: ignore[attr-defined]
         yield test_client

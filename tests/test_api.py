@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 from fastapi.testclient import TestClient
 
 from server.database import DEFAULT_PROJECT_ID
@@ -7,6 +9,17 @@ from server.database import DEFAULT_PROJECT_ID
 
 def auth_headers() -> dict[str, str]:
     return {"X-APP-TOKEN": "test-token"}
+
+
+def wait_for(predicate, timeout: float = 1.0, interval: float = 0.05):
+    deadline = time.time() + timeout
+    result = None
+    while time.time() < deadline:
+        result = predicate()
+        if result:
+            return result
+        time.sleep(interval)
+    return predicate()
 
 
 def test_requires_token(client: TestClient) -> None:
@@ -221,14 +234,19 @@ def test_project_document_store_and_tool_search(client: TestClient) -> None:
     document = upload.json()
     assert document["project_id"] == project_id
 
-    listing = client.get(
-        f"/api/projects/{project_id}/documents",
-        headers=auth_headers(),
-    )
-    assert listing.status_code == 200
-    docs = listing.json()
-    assert len(docs) == 1
-    assert docs[0]["summary"]
+    def fetch_listing():
+        response = client.get(
+            f"/api/projects/{project_id}/documents",
+            headers=auth_headers(),
+        )
+        assert response.status_code == 200
+        data = response.json()
+        if data and data[0]["summary"].startswith("LLM:"):
+            return data
+        return None
+
+    docs = wait_for(fetch_listing)
+    assert docs and docs[0]["summary"].startswith("LLM:")
 
     detail_resp = client.get(
         f"/api/projects/{project_id}/documents/{document['id']}",
@@ -239,14 +257,19 @@ def test_project_document_store_and_tool_search(client: TestClient) -> None:
     assert "Important context" in detail_payload["content"]
     assert detail_payload["summary"]
 
-    chunks_resp = client.get(
-        f"/api/projects/{project_id}/documents/{document['id']}/chunks",
-        headers=auth_headers(),
-    )
-    assert chunks_resp.status_code == 200
-    chunks_payload = chunks_resp.json()
-    assert len(chunks_payload) >= 1
-    assert chunks_payload[0]["summary"]
+    def fetch_chunks():
+        response = client.get(
+            f"/api/projects/{project_id}/documents/{document['id']}/chunks",
+            headers=auth_headers(),
+        )
+        assert response.status_code == 200
+        data = response.json()
+        if data and data[0]["summary"].startswith("LLM:"):
+            return data
+        return None
+
+    chunks_payload = wait_for(fetch_chunks)
+    assert chunks_payload
     assert chunks_payload[0]["content"]
 
     response = client.post(

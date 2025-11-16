@@ -43,7 +43,6 @@ class ChatModel(Protocol):
 class OpenAIChatModel:
     api_key: str
     model: str
-    temperature: float
 
     def __post_init__(self) -> None:
         if OpenAI is None:
@@ -71,7 +70,6 @@ class OpenAIChatModel:
                 payload_messages.append(entry)
             payload = {
                 "model": self.model,
-                "temperature": self.temperature,
                 "messages": payload_messages,
             }
             if tools:
@@ -142,7 +140,6 @@ def build_chat_model(config: AppConfig) -> ChatModel:
         return OpenAIChatModel(
             api_key=config.openai.api_key,
             model=config.openai.model,
-            temperature=config.openai.temperature,
         )
     return EchoChatModel()
 
@@ -223,15 +220,72 @@ def build_embedding_client(config: AppConfig) -> EmbeddingClient | None:
     return None
 
 
+class OpenAIDocumentSummarizer:
+    def __init__(self, api_key: str, model: str, tier: str) -> None:
+        if OpenAI is None:
+            raise RuntimeError("openai package is required but not installed")
+        if not api_key:
+            raise RuntimeError("OpenAI API key is required for summaries")
+        self._client = OpenAI(api_key=api_key)
+        self._model = model
+        self._tier = tier
+
+    def summarize(self, text: str) -> str:
+        normalized = (text or "").strip()
+        if not normalized:
+            return ""
+        system_prompt = (
+            "You write concise two-sentence summaries that capture the essential ideas. "
+            "Do not add commentary or headings."
+        )
+        response = self._client.chat.completions.create(
+            model=self._model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": normalized[:8000]},
+            ],
+            service_tier=self._tier if self._tier else None,
+        )
+        return (response.choices[0].message.content or "").strip()
+
+
+class SimpleDocumentSummarizer:
+    def summarize(self, text: str) -> str:
+        normalized = (text or "").strip()
+        if not normalized:
+            return ""
+        sentences = normalized.replace("\n", " ").split(".")
+        summary = ".".join(sentences[:2]).strip()
+        if summary:
+            if not summary.endswith("."):
+                summary += "."
+            return summary
+        return normalized[:200]
+
+
+def build_document_summarizer(config: AppConfig) -> DocumentSummarizer | None:
+    if config.openai.api_key:
+        return OpenAIDocumentSummarizer(
+            api_key=config.openai.api_key,
+            model=config.openai.summarizer_model,
+            tier=config.openai.summarizer_tier,
+        )
+    return None
+
+
 __all__ = [
     "ChatModel",
     "ToolExecutor",
     "build_chat_model",
     "build_embedding_client",
+    "build_document_summarizer",
     "OpenAIChatModel",
     "EchoChatModel",
     "EmbeddingClient",
     "OpenAIEmbeddingClient",
+    "DocumentSummarizer",
     "transcribe_audio",
     "synthesize_speech",
 ]
+class DocumentSummarizer(Protocol):
+    def summarize(self, text: str) -> str: ...

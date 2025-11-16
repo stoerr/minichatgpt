@@ -23,9 +23,10 @@ class AuthSection:
 class OpenAISection:
     api_key: str | None
     model: str
-    temperature: float
     tts_voice: str
     tts_format: str
+    summarizer_model: str
+    summarizer_tier: str
 
 
 @dataclass(frozen=True)
@@ -83,9 +84,10 @@ def load_config(path: str | os.PathLike[str] | None = None) -> AppConfig:
     openai_section = OpenAISection(
         api_key=optional("openai", "api_key", "") or None,
         model=optional("openai", "model", "gpt-4o-mini"),
-        temperature=float(optional("openai", "temperature", "0.4")),
         tts_voice=optional("openai", "tts_voice", "alloy"),
         tts_format=optional("openai", "tts_format", "mp3"),
+        summarizer_model=optional("openai", "summarizer_model", "gpt-5-nano"),
+        summarizer_tier=optional("openai", "summarizer_tier", "flex"),
     )
 
     return AppConfig(server=server_section, auth=auth_section, openai=openai_section, raw_path=config_path)

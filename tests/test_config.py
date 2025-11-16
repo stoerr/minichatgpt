@@ -25,7 +25,6 @@ def test_loads_config_sections(tmp_path: Path) -> None:
             [openai]
             api_key = sample
             model = gpt-4o-mini
-            temperature = 0.2
             tts_voice = verse
             tts_format = wav
             """

@@ -415,6 +415,13 @@ class Database:
             (project_id,),
         )
         return cursor.fetchone() is not None
+    
+    def update_document_summary(self, document_id: str, summary: str) -> None:
+        now = self._now()
+        self._execute(
+            "UPDATE documents SET summary = ?, updated_at = ? WHERE id = ?",
+            (summary, now, document_id),
+        )
 
     def add_document_chunk(
         self,
@@ -452,6 +459,13 @@ class Database:
         )
         return chunk_id
 
+    def update_chunk_summary(self, chunk_id: str, summary: str) -> None:
+        now = self._now()
+        self._execute(
+            "UPDATE document_chunks SET summary = ?, updated_at = ? WHERE id = ?",
+            (summary, now, chunk_id),
+        )
+
     def search_document_chunks(
         self, project_id: str, query_embedding: List[float], limit: int = 5
     ) -> List[dict]:
@@ -472,7 +486,7 @@ class Database:
             doc_norm = row["embedding_norm"] or 1e-8
             numerator = sum(a * b for a, b in zip(query_embedding, document_embedding))
             score = numerator / (query_norm * doc_norm)
-            snippet = row["content"][:800]
+            snippet = row["content"]
             results.append(
                 {
                     "chunk_id": row["id"],
@@ -506,7 +520,7 @@ class Database:
             doc_norm = row["embedding_norm"] or 1e-8
             numerator = sum(a * b for a, b in zip(query_embedding, document_embedding))
             score = numerator / (query_norm * doc_norm)
-            snippet = row["content"][:800]
+            snippet = row["content"]
             results.append(
                 {
                     "document_id": row["id"],
