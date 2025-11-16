@@ -113,12 +113,18 @@ class Database:
 
     def replace_with_compact_message(self, conversation_id: str, content: str) -> None:
         now = self._now()
+        compact_prompt = "What did we talk about?"
+        messages = [
+            ("user", compact_prompt, now),
+            ("assistant", content, self._now()),
+        ]
         with self._lock:
             self._conn.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
-            self._conn.execute(
-                "INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)",
-                (conversation_id, "assistant", content, now),
-            )
+            for role, message_content, created_at in messages:
+                self._conn.execute(
+                    "INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)",
+                    (conversation_id, role, message_content, created_at),
+                )
             self._conn.execute(
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",
                 (now, conversation_id),

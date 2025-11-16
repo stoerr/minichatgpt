@@ -108,9 +108,11 @@ def test_compact_conversation(client: TestClient) -> None:
     )
     assert compact.status_code == 200
     data = compact.json()
-    assert len(data["messages"]) == 1
-    assert data["messages"][0]["role"] == "assistant"
-    assert data["messages"][0]["content"].startswith("Let me summarize our previous conversation:")
+    assert len(data["messages"]) == 2
+    assert data["messages"][0]["role"] == "user"
+    assert data["messages"][0]["content"] == "What did we talk about?"
+    assert data["messages"][1]["role"] == "assistant"
+    assert data["messages"][1]["content"].startswith("Let me summarize our previous conversation:")
 
 
 def test_tts_endpoint_returns_binary_audio(client: TestClient) -> None:
