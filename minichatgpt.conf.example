@@ -10,7 +10,9 @@ password = change-me
 [openai]
 api_key =
 model = gpt-4o-mini
+
 tts_voice = alloy
 tts_format = mp3
+
 summarizer_model = gpt-5-nano
 summarizer_tier = flex
