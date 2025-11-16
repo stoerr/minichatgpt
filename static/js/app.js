@@ -371,68 +371,52 @@ function renderDocumentList(projectId) {
     const meta = `${escapeHtml(doc.original_filename)} · ${formatBytes(doc.size)}`;
     const updated = new Date(doc.updated_at).toLocaleString();
     const header = document.createElement("div");
-    header.className = "d-flex justify-content-between align-items-center gap-2 flex-wrap";
+    header.className = "d-flex justify-content-between align-items-start gap-2 flex-wrap";
     header.innerHTML = `
       <div class="fw-semibold d-flex flex-column">
         <span>${escapeHtml(doc.name)}</span>
         <small class="text-muted">${meta}</small>
       </div>
-      <div class="d-flex gap-2 align-items-center">
+      <div class="d-flex gap-2 flex-wrap align-items-center">
+        <button class="btn btn-sm btn-outline-secondary" data-role="preview">Preview</button>
+        <div class="dropdown">
+          <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+            Chunks
+          </button>
+          <div class="dropdown-menu p-3" style="min-width: min(360px, 90vw);" data-chunk-container="${doc.id}">
+            <div class="text-muted small">Select to load chunks.</div>
+          </div>
+        </div>
+        <button class="btn btn-sm btn-outline-danger" data-role="delete">Delete</button>
         <small class="text-muted">${updated}</small>
-        <button class="btn btn-sm btn-outline-danger">Delete</button>
       </div>
     `;
-    const deleteBtn = header.querySelector("button");
+    const previewBtn = header.querySelector('[data-role="preview"]');
+    previewBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      previewDocument(doc.project_id, doc.id);
+    });
+    const deleteBtn = header.querySelector('[data-role="delete"]');
     deleteBtn.addEventListener("click", (event) => {
       event.stopPropagation();
       handleDocumentDelete(doc.project_id, doc.id);
     });
-    item.appendChild(header);
-
-    const previewButton = document.createElement("button");
-    previewButton.type = "button";
-    previewButton.className = "btn btn-sm btn-outline-secondary align-self-start";
-    previewButton.textContent = "Preview document";
-    previewButton.addEventListener("click", (event) => {
-      event.stopPropagation();
-      previewDocument(doc.project_id, doc.id);
-    });
-    item.appendChild(previewButton);
-
-    const accordionWrapper = document.createElement("div");
-    accordionWrapper.className = "accordion w-100";
-    const accordionId = `accordion-${doc.id}`;
-    accordionWrapper.innerHTML = `
-      <div class="accordion-item">
-        <h2 class="accordion-header" id="heading-${accordionId}">
-          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-${accordionId}" aria-expanded="false" aria-controls="collapse-${accordionId}">
-            View chunks
-          </button>
-        </h2>
-        <div id="collapse-${accordionId}" class="accordion-collapse collapse" aria-labelledby="heading-${accordionId}">
-          <div class="accordion-body" data-chunk-container="${doc.id}">
-            <div class="text-muted small">Chunks are hidden by default.</div>
-          </div>
-        </div>
-      </div>
-    `;
-    const collapseBody = accordionWrapper.querySelector(`[data-chunk-container="${doc.id}"]`);
-    const collapseElement = accordionWrapper.querySelector(`#collapse-${accordionId}`);
-    collapseElement?.addEventListener("show.bs.collapse", async () => {
-      if (collapseBody.dataset.loaded === "true") {
+    const chunkDropdown = header.querySelector(`[data-chunk-container="${doc.id}"]`);
+    header.querySelector(".dropdown-toggle")?.addEventListener("click", async () => {
+      if (chunkDropdown.dataset.loaded === "true") {
         return;
       }
-      collapseBody.innerHTML = '<div class="text-muted small">Loading chunk previews...</div>';
+      chunkDropdown.innerHTML = '<div class="text-muted small">Loading chunk previews...</div>';
       try {
         const chunks = await ensureDocumentChunks(doc);
-        renderChunkPreviews(collapseBody, chunks);
+        renderChunkPreviews(chunkDropdown, chunks);
       } catch (error) {
-        collapseBody.innerHTML = `<div class="text-danger small">${escapeHtml(error.message)}</div>`;
+        chunkDropdown.innerHTML = `<div class="text-danger small">${escapeHtml(error.message)}</div>`;
       } finally {
-        collapseBody.dataset.loaded = "true";
+        chunkDropdown.dataset.loaded = "true";
       }
     });
-    item.appendChild(accordionWrapper);
+    item.appendChild(header);
 
     const summaryDiv = document.createElement("div");
     summaryDiv.className = "text-muted small";

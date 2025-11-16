@@ -28,6 +28,11 @@ body {
   margin-bottom: 0.75rem;
 }
 
+.chunk-preview pre {
+  max-height: 200px;
+  overflow-y: auto;
+}
+
 .chat-log {
   height: 70vh;
   overflow-y: auto;
