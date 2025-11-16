@@ -207,7 +207,7 @@ async function maybeSpeakAssistantReply(text, force = false) {
   }
 }
 
-async function sendChatMessage(message, options = {}) {
+async function sendChatMessage(message) {
   if (state.loading) {
     return false;
   }
@@ -707,10 +707,13 @@ function renderMessages(messages = []) {
   messages.forEach((msg) => {
     const wrapper = document.createElement("div");
     wrapper.className = `chat-message ${msg.role}`;
+    const timestamp = escapeHtml(new Date(msg.created_at).toLocaleString());
     wrapper.innerHTML = `
-      <div class="fw-semibold text-capitalize">${msg.role}</div>
+      <div class="chat-message-header">
+        <div class="fw-semibold text-capitalize">${msg.role}</div>
+        <time>${timestamp}</time>
+      </div>
       <div class="mt-1">${escapeHtml(msg.content).replace(/\n/g, "<br>")}</div>
-      <time>${new Date(msg.created_at).toLocaleString()}</time>
     `;
     selectors.messageList.appendChild(wrapper);
   });
