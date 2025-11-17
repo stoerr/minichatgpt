@@ -23,6 +23,9 @@ const state = {
   talkSpeakerMode: false,
   talkRecognitionPaused: false,
   talkSpeakerTalking: false,
+  speechEndTimer: null,
+  accumulatedTranscript: "",
+  userHasInteracted: false,
 };
 
 function escapeHtml(value) {
@@ -598,6 +601,11 @@ async function maybeSpeakAssistantReply(text, force = false) {
     const url = URL.createObjectURL(blob);
     const playback = new Audio();
     playback.src = url;
+    
+    // Preload audio for better mobile performance
+    playback.preload = "auto";
+    playback.load();
+    
     const cleanup = () => {
       if (state.ttsAudio === playback) {
         stopTtsPlayback();
@@ -614,7 +622,19 @@ async function maybeSpeakAssistantReply(text, force = false) {
     if (playPromise && typeof playPromise.then === "function") {
       playPromise.catch((error) => {
         console.error("TTS playback failed", error);
-        cleanup();
+        // Retry once after a short delay for mobile browsers
+        if (!state.userHasInteracted) {
+          console.warn("TTS may require user interaction on this device");
+        } else {
+          setTimeout(() => {
+            if (state.ttsAudio === playback) {
+              playback.play().catch((retryError) => {
+                console.error("TTS retry failed", retryError);
+                cleanup();
+              });
+            }
+          }, 300);
+        }
       });
     }
   } catch (error) {
@@ -915,6 +935,11 @@ function disableTalkMode() {
   state.talkModeEnabled = false;
   state.talkRecognitionPaused = false;
   state.talkSpeakerTalking = false;
+  state.accumulatedTranscript = "";
+  if (state.speechEndTimer) {
+    clearTimeout(state.speechEndTimer);
+    state.speechEndTimer = null;
+  }
   hideTalkOverlay();
   updateTalkModeButton();
   if (state.speechRecognition) {
@@ -945,7 +970,10 @@ function startSpeechRecognitionLoop() {
   recognition.lang = navigator.language || "en-US";
   recognition.maxAlternatives = 1;
 
-  recognition.onstart = () => updateTalkOverlayState("Listening for you...", "active");
+  recognition.onstart = () => {
+    state.accumulatedTranscript = "";
+    updateTalkOverlayState("Listening for you...", "active");
+  };
   recognition.onaudiostart = () => {
     stopTtsPlayback();
     updateTalkOverlayState("Listening...", "active");
@@ -953,8 +981,27 @@ function startSpeechRecognitionLoop() {
   recognition.onspeechstart = () => {
     stopTtsPlayback();
     updateTalkOverlayState("Listening...", "active");
+    // Clear any pending speech end timer
+    if (state.speechEndTimer) {
+      clearTimeout(state.speechEndTimer);
+      state.speechEndTimer = null;
+    }
   };
-  recognition.onspeechend = () => updateTalkOverlayState("Processing...", "processing");
+  recognition.onspeechend = () => {
+    // Don't process immediately - wait for more speech
+    // This handles natural pauses in speech on mobile devices
+    if (state.speechEndTimer) {
+      clearTimeout(state.speechEndTimer);
+    }
+    // Wait 1.5 seconds after speech ends before processing
+    // This allows for natural pauses between phrases
+    state.speechEndTimer = setTimeout(() => {
+      state.speechEndTimer = null;
+      if (state.accumulatedTranscript.trim()) {
+        updateTalkOverlayState("Processing...", "processing");
+      }
+    }, 1500);
+  };
   recognition.onend = () => {
     if (!state.talkModeEnabled) {
       return;
@@ -982,16 +1029,42 @@ function startSpeechRecognitionLoop() {
     updateTalkOverlayState(`Speech error: ${event.error || "unknown"}`, "processing");
   };
   recognition.onresult = (event) => {
+    let interimText = "";
     let finalText = "";
     for (let i = event.resultIndex; i < event.results.length; i += 1) {
       const result = event.results[i];
       if (result.isFinal && result[0]) {
         finalText += `${result[0].transcript.trim()} `;
+      } else if (result[0]) {
+        interimText += `${result[0].transcript} `;
       }
     }
-    finalText = finalText.trim();
-    if (finalText) {
-      handleTalkTranscript(finalText);
+    
+    // Accumulate final results
+    if (finalText.trim()) {
+      state.accumulatedTranscript += finalText;
+    }
+    
+    // Show interim results in UI
+    if (interimText.trim() || state.accumulatedTranscript.trim()) {
+      const displayText = (state.accumulatedTranscript + interimText).trim();
+      if (displayText) {
+        updateTalkOverlayState(`"${displayText.slice(-50)}..."`, "active");
+      }
+    }
+    
+    // Process accumulated transcript when we have final results
+    // and there's been a pause (handled by speechEndTimer)
+    if (finalText.trim() && !state.speechEndTimer) {
+      // Start a timer to process after a pause
+      state.speechEndTimer = setTimeout(() => {
+        state.speechEndTimer = null;
+        if (state.accumulatedTranscript.trim()) {
+          const textToSend = state.accumulatedTranscript.trim();
+          state.accumulatedTranscript = "";
+          handleTalkTranscript(textToSend);
+        }
+      }, 1500);
     }
   };
 
@@ -1744,6 +1817,20 @@ function bootstrap() {
   hideTalkOverlay();
   updateTalkModeButton();
   refreshTalkSpeakerUi();
+  
+  // Track user interaction for mobile audio playback
+  const markUserInteraction = () => {
+    if (!state.userHasInteracted) {
+      state.userHasInteracted = true;
+      console.log("User interaction detected - audio playback enabled");
+    }
+  };
+  
+  // Listen for any user interaction to unlock audio on mobile
+  ["click", "touchstart", "keydown"].forEach((eventType) => {
+    document.addEventListener(eventType, markUserInteraction, { once: true, passive: true });
+  });
+  
   registerEvents();
   updateTtsToggleUi();
   if (state.token) {
