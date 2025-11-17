@@ -761,6 +761,7 @@ function hideVoiceOverlay() {
   selectors.voiceOverlay.hidden = true;
   state.overlayVisible = false;
   setOverlayTalkState("idle");
+  stopTtsPlayback();
   if (state.recording && state.captureConfig?.context === "overlay") {
     stopRecordingSession();
   }
@@ -1060,7 +1061,10 @@ function buildPushToTalkConfig(context) {
   return {
     mode: "push-to-talk",
     context,
-    onRecordingStart: () => setState("recording"),
+    onRecordingStart: () => {
+      stopTtsPlayback();
+      setState("recording");
+    },
     onRecordingStop: () => setState("processing"),
     onUploadStart: () => setState("transcribing"),
     onUploadEnd: () => setState("idle"),
