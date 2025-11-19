@@ -1,3 +1,57 @@
+const APP_SETTINGS_KEY = "net.stoerr.ml.minichatgpt";
+let appSettingsCache = null;
+
+function getAppSettings() {
+  if (appSettingsCache) {
+    return appSettingsCache;
+  }
+  try {
+    const raw = localStorage.getItem(APP_SETTINGS_KEY);
+    if (!raw) {
+      appSettingsCache = {};
+      return appSettingsCache;
+    }
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") {
+      appSettingsCache = parsed;
+    } else {
+      appSettingsCache = {};
+    }
+  } catch (_) {
+    appSettingsCache = {};
+  }
+  return appSettingsCache;
+}
+
+function persistAppSettings() {
+  if (!appSettingsCache) {
+    return;
+  }
+  try {
+    localStorage.setItem(APP_SETTINGS_KEY, JSON.stringify(appSettingsCache));
+  } catch (_) {
+    // ignore quota/blocking errors
+  }
+}
+
+function getAppSetting(key, defaultValue) {
+  const settings = getAppSettings();
+  if (Object.prototype.hasOwnProperty.call(settings, key)) {
+    return settings[key];
+  }
+  return defaultValue;
+}
+
+function setAppSetting(key, value) {
+  const settings = getAppSettings();
+  if (value === undefined) {
+    delete settings[key];
+  } else {
+    settings[key] = value;
+  }
+  persistAppSettings();
+}
+
 const state = {
   token: localStorage.getItem("minichatgpt_token") || "",
   conversationId: null,
@@ -21,7 +75,7 @@ const state = {
   talkQueue: [],
   speechRecognition: null,
   speechRecognitionActive: false,
-  talkSpeakerMode: false,
+  talkSpeakerMode: !!getAppSetting("talkSpeakerMode", false),
   talkRecognitionPaused: false,
   talkSpeakerTalking: false,
   activityLogEntries: [],
@@ -1011,6 +1065,7 @@ function handleAssistantSpeechEnd() {
 
 function setTalkSpeakerMode(enabled) {
   state.talkSpeakerMode = !!enabled;
+  setAppSetting("talkSpeakerMode", state.talkSpeakerMode);
   refreshTalkSpeakerUi();
   if (!state.talkSpeakerMode) {
     handleAssistantSpeechEnd();
