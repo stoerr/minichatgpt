@@ -20,9 +20,11 @@ const state = {
   talkModeEnabled: false,
   talkQueue: [],
   speechRecognition: null,
+  speechRecognitionActive: false,
   talkSpeakerMode: false,
   talkRecognitionPaused: false,
   talkSpeakerTalking: false,
+  activityLogEntries: [],
 };
 
 function escapeHtml(value) {
@@ -89,12 +91,135 @@ const selectors = {
   documentChunksModal: document.getElementById("documentChunksModal"),
   documentChunksTitle: document.getElementById("documentChunksTitle"),
   documentChunksBody: document.getElementById("documentChunksBody"),
+  activityLog: document.getElementById("activityLog"),
+  activityLogCount: document.getElementById("activityLogCount"),
+  clearActivityLogBtn: document.getElementById("clearActivityLogBtn"),
+  activityLogPanel: document.getElementById("activityLogPanel"),
 };
 
 const modalRefs = {
   documentPreview: null,
   documentChunks: null,
 };
+
+const LOG_LIMIT = 250;
+
+function formatLogEntry(entry) {
+  const timestamp = entry.timestamp.toLocaleTimeString();
+  return `[${timestamp}] [${entry.level}] ${entry.message}`;
+}
+
+function updateActivityLogUi() {
+  if (selectors.activityLog) {
+    selectors.activityLog.value = state.activityLogEntries.map(formatLogEntry).join("\n");
+    selectors.activityLog.scrollTop = selectors.activityLog.scrollHeight;
+  }
+  if (selectors.activityLogCount) {
+    selectors.activityLogCount.textContent = state.activityLogEntries.length.toString();
+  }
+}
+
+function describeError(error) {
+  if (!error) {
+    return "";
+  }
+  if (typeof error === "string") {
+    return error;
+  }
+  if (error?.message) {
+    return error.message;
+  }
+  if (error?.statusText) {
+    return error.statusText;
+  }
+  try {
+    return JSON.stringify(error);
+  } catch (_) {
+    return String(error);
+  }
+}
+
+function logEvent(message, level = "info") {
+  const entry = {
+    message,
+    level: level.toUpperCase(),
+    timestamp: new Date(),
+  };
+  state.activityLogEntries.push(entry);
+  if (state.activityLogEntries.length > LOG_LIMIT) {
+    state.activityLogEntries.shift();
+  }
+  updateActivityLogUi();
+  if (entry.level === "ERROR" && selectors.activityLogPanel && !selectors.activityLogPanel.open) {
+    selectors.activityLogPanel.open = true;
+  }
+}
+
+function logError(message, error) {
+  const detail = describeError(error);
+  logEvent(detail ? `${message}: ${detail}` : message, "error");
+}
+
+function alertAndLogError(error, context = "Unexpected error") {
+  logError(context, error);
+  alert(error?.message || context);
+}
+
+function clearActivityLog() {
+  state.activityLogEntries = [];
+  updateActivityLogUi();
+}
+
+function bindGlobalErrorLogging() {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.addEventListener("error", (event) => {
+    logError("Runtime error", event.error || event.message || event);
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    logError("Unhandled promise rejection", event.reason || event);
+  });
+}
+
+function getLogSnippet(text, limit = 80) {
+  if (!text) {
+    return "";
+  }
+  const condensed = text.replace(/\s+/g, " ").trim();
+  if (!condensed) {
+    return "";
+  }
+  if (condensed.length <= limit) {
+    return condensed;
+  }
+  return `${condensed.slice(0, limit - 1)}…`;
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return "0 B";
+  }
+  const units = ["B", "KB", "MB", "GB"];
+  let index = 0;
+  let value = bytes;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  return `${value.toFixed(value < 10 && index > 0 ? 1 : 0)} ${units[index]}`;
+}
+
+function describeCaptureConfig(config) {
+  if (!config) {
+    return "speech";
+  }
+  const mode = (config.mode || "speech").replace(/-/g, " ");
+  if (config.context && config.context !== config.mode) {
+    return `${mode} (${config.context})`;
+  }
+  return mode;
+}
 
 function setToken(value) {
   state.token = value;
@@ -366,20 +491,6 @@ function showChunkModal(doc, chunks) {
   }
 }
 
-function formatBytes(bytes) {
-  if (!Number.isFinite(bytes)) {
-    return "0 B";
-  }
-  const units = ["B", "KB", "MB", "GB"];
-  let value = bytes;
-  let unitIndex = 0;
-  while (value >= 1024 && unitIndex < units.length - 1) {
-    value /= 1024;
-    unitIndex += 1;
-  }
-  return `${value.toFixed(value < 10 && unitIndex ? 1 : 0)} ${units[unitIndex]}`;
-}
-
 function renderDocumentList(projectId) {
   if (!selectors.documentList) return;
   selectors.documentList.innerHTML = "";
@@ -430,7 +541,7 @@ function renderDocumentList(projectId) {
         const chunks = await ensureDocumentChunks(doc);
         showChunkModal(doc, chunks);
       } catch (error) {
-        alert(error.message);
+        alertAndLogError(error, "Unable to load document chunks");
       } finally {
         chunkBtn.disabled = false;
         chunkBtn.textContent = "Chunks";
@@ -464,6 +575,7 @@ async function loadDocumentsForProject(projectId) {
     }
   } catch (error) {
     console.error(error);
+    logError("Failed to load documents", error);
   }
 }
 
@@ -481,6 +593,8 @@ async function handleDocumentUpload() {
     return;
   }
   const documentFile = fileInput.files[0];
+  const fileLabel = `${documentFile.name} (${formatBytes(documentFile.size)})`;
+  logEvent(`Uploading document ${fileLabel}`);
   const formData = new FormData();
   formData.append("file", documentFile);
   state.documentUploadInFlight = true;
@@ -495,8 +609,9 @@ async function handleDocumentUpload() {
     });
     fileInput.value = "";
     await loadDocumentsForProject(state.activeProjectId);
+    logEvent(`Document uploaded successfully: ${documentFile.name}`, "success");
   } catch (error) {
-    alert(error.message);
+    alertAndLogError(error, `Document upload failed for ${documentFile.name}`);
   } finally {
     state.documentUploadInFlight = false;
     if (selectors.uploadDocumentBtn) {
@@ -521,7 +636,7 @@ async function handleDocumentDelete(projectId, documentId) {
     state.documentChunksByDocument.delete(documentId);
     await loadDocumentsForProject(projectId);
   } catch (error) {
-    alert(error.message);
+    alertAndLogError(error, "Failed to delete document");
   }
 }
 
@@ -543,7 +658,7 @@ async function previewDocument(projectId, documentId) {
       alert(detail.content || "[Empty document]");
     }
   } catch (error) {
-    alert(error.message);
+    alertAndLogError(error, "Failed to load document preview");
   }
 }
 
@@ -614,11 +729,13 @@ async function maybeSpeakAssistantReply(text, force = false) {
     if (playPromise && typeof playPromise.then === "function") {
       playPromise.catch((error) => {
         console.error("TTS playback failed", error);
+        logError("TTS playback failed", error);
         cleanup();
       });
     }
   } catch (error) {
     console.error("Text-to-speech failed", error);
+    logError("Text-to-speech failed", error);
   }
 }
 
@@ -634,6 +751,8 @@ async function sendChatMessage(message) {
     alert("Create or select a project before starting a conversation.");
     return false;
   }
+  const preview = getLogSnippet(trimmed);
+  logEvent(`Submitting message${preview ? `: "${preview}"` : ""}`);
   state.loading = true;
   setChatThinking(true);
   try {
@@ -660,9 +779,10 @@ async function sendChatMessage(message) {
     updateConversationProjectLabel();
     maybeSpeakAssistantReply(payload.reply, state.overlayVisible || state.talkModeEnabled);
     await loadConversations();
+    logEvent(`Assistant response received${payload.title ? ` for "${payload.title}"` : ""}`, "success");
     return true;
   } catch (error) {
-    alert(error.message);
+    alertAndLogError(error, "Chat request failed");
     return false;
   } finally {
     state.loading = false;
@@ -832,6 +952,7 @@ function pauseTalkRecognition() {
   if (state.talkRecognitionPaused) {
     return;
   }
+  logEvent("Speech recognition paused");
   state.talkRecognitionPaused = true;
   if (!state.speechRecognition) {
     return;
@@ -847,8 +968,12 @@ function resumeTalkRecognition() {
   if (!state.talkRecognitionPaused) {
     return;
   }
+  logEvent("Speech recognition resumed");
   state.talkRecognitionPaused = false;
   if (!state.talkModeEnabled) {
+    return;
+  }
+  if (state.speechRecognition && state.speechRecognitionActive) {
     return;
   }
   if (!state.speechRecognition) {
@@ -900,12 +1025,14 @@ function enableTalkMode() {
   }
   if (!supportsTalkMode()) {
     alert("Talk Mode is not supported in this browser.");
+    logError("Talk Mode not supported", new Error("unsupported"));
     return;
   }
   state.talkModeEnabled = true;
   showTalkOverlay();
   updateTalkModeButton();
   startSpeechRecognitionLoop();
+  logEvent("Talk Mode enabled");
 }
 
 function disableTalkMode() {
@@ -917,6 +1044,7 @@ function disableTalkMode() {
   state.talkSpeakerTalking = false;
   hideTalkOverlay();
   updateTalkModeButton();
+  const hadRecognition = !!state.speechRecognition;
   if (state.speechRecognition) {
     try {
       state.speechRecognition.onresult = null;
@@ -926,7 +1054,12 @@ function disableTalkMode() {
     }
     state.speechRecognition = null;
   }
+  state.speechRecognitionActive = false;
   state.talkQueue = [];
+  if (hadRecognition) {
+    logEvent("Speech recognition stopped");
+  }
+  logEvent("Talk Mode disabled");
 }
 
 function startSpeechRecognitionLoop() {
@@ -936,6 +1069,7 @@ function startSpeechRecognitionLoop() {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition) {
     alert("Speech recognition is unavailable.");
+    logError("Speech recognition unavailable", new Error("unsupported"));
     disableTalkMode();
     return;
   }
@@ -944,8 +1078,12 @@ function startSpeechRecognitionLoop() {
   recognition.interimResults = true;
   recognition.lang = navigator.language || "en-US";
   recognition.maxAlternatives = 1;
+  state.speechRecognitionActive = false;
 
-  recognition.onstart = () => updateTalkOverlayState("Listening for you...", "active");
+  recognition.onstart = () => {
+    state.speechRecognitionActive = true;
+    updateTalkOverlayState("Listening for you...", "active");
+  };
   recognition.onaudiostart = () => {
     stopTtsPlayback();
     updateTalkOverlayState("Listening...", "active");
@@ -956,6 +1094,7 @@ function startSpeechRecognitionLoop() {
   };
   recognition.onspeechend = () => updateTalkOverlayState("Processing...", "processing");
   recognition.onend = () => {
+    state.speechRecognitionActive = false;
     if (!state.talkModeEnabled) {
       return;
     }
@@ -966,6 +1105,7 @@ function startSpeechRecognitionLoop() {
       recognition.start();
     } catch (error) {
       console.error("Unable to restart Talk Mode", error);
+      logError("Unable to restart Talk Mode", error);
       setTimeout(() => {
         if (state.talkModeEnabled && state.speechRecognition === recognition) {
           state.speechRecognition = null;
@@ -976,6 +1116,7 @@ function startSpeechRecognitionLoop() {
   };
   recognition.onerror = (event) => {
     console.error("Speech recognition error", event);
+    logError("Speech recognition error", event.error || event);
     if (!state.talkModeEnabled) {
       return;
     }
@@ -998,8 +1139,10 @@ function startSpeechRecognitionLoop() {
   state.speechRecognition = recognition;
   try {
     recognition.start();
+    logEvent("Speech recognition started");
   } catch (error) {
     console.error("Unable to start speech recognition", error);
+    logError("Unable to start speech recognition", error);
     disableTalkMode();
   }
 }
@@ -1013,6 +1156,8 @@ async function handleTalkTranscript(text) {
     updateTalkOverlayState("Listening...", "active");
     return;
   }
+  const snippet = getLogSnippet(trimmed);
+  logEvent(`Speech recognized: "${snippet}"`);
   if (state.loading) {
     state.talkQueue.push(trimmed);
     updateTalkOverlayState("Waiting for assistant...", "processing");
@@ -1091,6 +1236,7 @@ function supportsSpeechCapture() {
 async function startRecordingSession(config) {
   if (!supportsSpeechCapture()) {
     alert("Speech capture is not supported in this browser.");
+    logError("Speech capture not supported", new Error("unsupported"));
     return false;
   }
   if (state.recording || state.mediaRecorder) {
@@ -1109,6 +1255,7 @@ async function startRecordingSession(config) {
       }
     };
     recorder.onstop = () => {
+      logEvent(`Stopped ${describeCaptureConfig(captureConfig)} recording`);
       stream.getTracks().forEach((track) => track.stop());
       state.recording = false;
       state.mediaRecorder = null;
@@ -1123,6 +1270,7 @@ async function startRecordingSession(config) {
     recorder.start();
     state.recording = true;
     captureConfig.onRecordingStart?.();
+    logEvent(`Started ${describeCaptureConfig(captureConfig)} recording`);
     if (captureConfig.requestedStop) {
       stopRecordingSession();
     }
@@ -1132,6 +1280,7 @@ async function startRecordingSession(config) {
     state.captureConfig = null;
     captureConfig.onError?.(error);
     alert("Unable to access microphone.");
+    logError("Unable to access microphone", error);
     return false;
   }
 }
@@ -1150,6 +1299,7 @@ function stopRecordingSession() {
     recorder.stop();
   } catch (error) {
     console.error(error);
+    logError("Failed to stop recording session", error);
   }
 }
 
@@ -1173,11 +1323,14 @@ function requestStopForContext(context) {
 async function uploadTranscript(blob, config) {
   if (!blob || !blob.size) {
     alert("Recording was empty.");
+    logError("Recording was empty", new Error("empty"));
     config?.onError?.(new Error("empty"));
     config?.onUploadEnd?.();
     return;
   }
   config?.onUploadStart?.();
+  const contextLabel = describeCaptureConfig(config);
+  logEvent(`Uploading ${contextLabel} audio for transcription`);
   const formData = new FormData();
   formData.append("file", blob, "speech.webm");
   if (state.conversationId) {
@@ -1190,8 +1343,15 @@ async function uploadTranscript(blob, config) {
     });
     const transcript = response.transcript || "";
     await config?.onTranscript?.(transcript);
+    const snippet = getLogSnippet(transcript);
+    logEvent(
+      snippet
+        ? `Transcript received (${contextLabel}): "${snippet}"`
+        : `Transcript received (${contextLabel})`,
+      "success"
+    );
   } catch (error) {
-    alert(error.message);
+    alertAndLogError(error, "Transcription failed");
     config?.onError?.(error);
   } finally {
     config?.onUploadEnd?.();
@@ -1320,6 +1480,7 @@ async function loadProjects() {
     }
   } catch (error) {
     console.error(error);
+    logError("Failed to load projects", error);
   }
 }
 
@@ -1334,6 +1495,7 @@ async function loadConversations() {
     renderConversationList(data);
   } catch (error) {
     console.error(error);
+    logError("Failed to load conversations", error);
   }
 }
 
@@ -1363,7 +1525,7 @@ async function selectConversation(conversationId) {
     updateConversationProjectLabel();
     await loadConversations();
   } catch (error) {
-    alert(error.message);
+    alertAndLogError(error, "Failed to load conversation");
   }
 }
 
@@ -1390,7 +1552,7 @@ async function renameConversation() {
     selectors.title.textContent = desired;
     await loadConversations();
   } catch (error) {
-    alert(error.message);
+    alertAndLogError(error, "Failed to rename conversation");
   }
 }
 
@@ -1426,7 +1588,7 @@ async function handleProjectFormSubmit(event) {
     updateConversationProjectLabel();
     showProjectView(updated.id);
   } catch (error) {
-    alert(error.message);
+    alertAndLogError(error, "Failed to update project");
   }
 }
 
@@ -1448,7 +1610,7 @@ async function createProject() {
     await loadProjects();
     handleProjectSelection(created.id);
   } catch (error) {
-    alert(error.message);
+    alertAndLogError(error, "Failed to create project");
   }
 }
 
@@ -1487,7 +1649,7 @@ async function deleteActiveProject() {
     await refreshWorkspace();
     showConversationView();
   } catch (error) {
-    alert(error.message);
+    alertAndLogError(error, "Failed to delete project");
   }
 }
 
@@ -1522,7 +1684,7 @@ async function deleteConversation() {
     prepareNewConversation();
     await loadConversations();
   } catch (error) {
-    alert(error.message);
+    alertAndLogError(error, "Failed to delete conversation");
   }
 }
 
@@ -1545,7 +1707,7 @@ async function compactConversation() {
     selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
     await loadConversations();
   } catch (error) {
-    alert(error.message);
+    alertAndLogError(error, "Failed to compact conversation");
   }
 }
 
@@ -1606,7 +1768,7 @@ async function moveConversationToProject() {
     await loadConversations();
     renderProjectList(state.projects);
   } catch (error) {
-    alert(error.message);
+    alertAndLogError(error, "Failed to move conversation");
   }
 }
 
@@ -1735,6 +1897,7 @@ function registerEvents() {
       stopTtsPlayback();
     }
   });
+  selectors.clearActivityLogBtn?.addEventListener("click", clearActivityLog);
 }
 
 function bootstrap() {
@@ -1744,6 +1907,8 @@ function bootstrap() {
   hideTalkOverlay();
   updateTalkModeButton();
   refreshTalkSpeakerUi();
+  bindGlobalErrorLogging();
+  updateActivityLogUi();
   registerEvents();
   updateTtsToggleUi();
   if (state.token) {

@@ -190,6 +190,13 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="index.html is missing from static directory")
         return FileResponse(index_path)
 
+    @app.get("/favicon.ico", response_class=FileResponse)
+    def favicon(cfg: AppConfig = Depends(get_config)) -> FileResponse:
+        icon_path = cfg.server.static_dir / "favicon.ico"
+        if not icon_path.exists():
+            raise HTTPException(status_code=404, detail="favicon.ico not found")
+        return FileResponse(icon_path)
+
     @app.get("/api/health")
     def health() -> dict:
         return {"status": "ok"}
