@@ -146,6 +146,7 @@ const selectors = {
   uploadDocumentBtn: document.getElementById("uploadDocumentBtn"),
   documentStoreHint: document.getElementById("documentStoreHint"),
   deleteProjectBtn: document.getElementById("deleteProjectBtn"),
+  copyProjectIdBtn: document.getElementById("copyProjectIdBtn"),
   chatSpinner: document.getElementById("chatSpinner"),
   documentPreviewModal: document.getElementById("documentPreviewModal"),
   documentPreviewTitle: document.getElementById("documentPreviewTitle"),
@@ -504,6 +505,7 @@ function setChatThinking(isThinking) {
 
 function updateProjectDeleteButton(project) {
   const button = selectors.deleteProjectBtn;
+  const copyButton = selectors.copyProjectIdBtn;
   if (!button) return;
   if (!project || project.is_default) {
     button.disabled = true;
@@ -511,6 +513,39 @@ function updateProjectDeleteButton(project) {
   } else {
     button.disabled = false;
     button.title = "";
+  }
+  if (copyButton) {
+    copyButton.disabled = !project;
+    copyButton.title = project ? `Copy project ID (${project.id})` : "Select a project first.";
+  }
+}
+
+async function copyProjectId() {
+  const project =
+    getProjectById(state.activeProjectId) ||
+    getProjectById(state.selectedProjectId) ||
+    getProjectById(state.conversationProjectId);
+  if (!project) {
+    alert("Select a project first.");
+    return;
+  }
+  try {
+    const text = project.id;
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const temp = document.createElement("textarea");
+      temp.value = text;
+      temp.style.position = "fixed";
+      temp.style.opacity = "0";
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand("copy");
+      document.body.removeChild(temp);
+    }
+    alert(`Project ID copied:\n${text}`);
+  } catch (error) {
+    alertAndLogError(error, "Failed to copy project ID");
   }
 }
 
@@ -2102,6 +2137,7 @@ function registerEvents() {
   selectors.projectForm?.addEventListener("submit", handleProjectFormSubmit);
   selectors.uploadDocumentBtn?.addEventListener("click", handleDocumentUpload);
   selectors.deleteProjectBtn?.addEventListener("click", deleteActiveProject);
+  selectors.copyProjectIdBtn?.addEventListener("click", copyProjectId);
   selectors.closeProjectViewBtn?.addEventListener("click", () => {
     state.activeProjectId = null;
     showConversationView();
