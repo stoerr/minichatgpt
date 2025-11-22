@@ -392,6 +392,34 @@ class Database:
             )
             self._conn.commit()
 
+    def trim_messages_from_index(self, conversation_id: str, message_index: int) -> None:
+        if message_index < 0:
+            raise ValueError("Message index must be non-negative")
+        with self._lock:
+            cursor = self._conn.execute(
+                """
+                SELECT id FROM messages
+                WHERE conversation_id = ?
+                ORDER BY id
+                LIMIT 1 OFFSET ?
+                """,
+                (conversation_id, message_index),
+            )
+            row = cursor.fetchone()
+            if not row:
+                raise ValueError("Message index is out of range")
+            cutoff_id = row["id"]
+            now = self._now()
+            self._conn.execute(
+                "DELETE FROM messages WHERE conversation_id = ? AND id >= ?",
+                (conversation_id, cutoff_id),
+            )
+            self._conn.execute(
+                "UPDATE conversations SET updated_at = ? WHERE id = ?",
+                (now, conversation_id),
+            )
+            self._conn.commit()
+
     def set_search_agent_enabled(self, conversation_id: str, enabled: bool) -> None:
         now = self._now()
         self._execute(

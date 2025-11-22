@@ -554,6 +554,9 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         conversation_id = request_payload.conversation_id
         conversation = None
         project_id = request_payload.project_id or DEFAULT_PROJECT_ID
+        edit_from_index = request_payload.edit_from_index
+        if edit_from_index is not None and conversation_id is None:
+            raise HTTPException(status_code=400, detail="Cannot edit a message in a new conversation")
         if conversation_id:
             conversation = db.get_conversation(conversation_id)
             if not conversation:
@@ -566,6 +569,22 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                 raise HTTPException(status_code=404, detail="Project not found")
             conversation_id = db.create_conversation(title or "Untitled conversation", project_id)
             conversation = db.get_conversation(conversation_id)
+
+        if edit_from_index is not None:
+            if conversation is None:
+                raise HTTPException(status_code=400, detail="Conversation not found")
+            if edit_from_index >= len(conversation["messages"]):
+                raise HTTPException(status_code=400, detail="Edit target is out of range")
+            target_message = conversation["messages"][edit_from_index]
+            if target_message.role != "user":
+                raise HTTPException(status_code=400, detail="Only user messages can be edited")
+            try:
+                db.trim_messages_from_index(conversation_id, edit_from_index)
+                conversation = db.get_conversation(conversation_id)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc))
+            if conversation is None:
+                raise HTTPException(status_code=400, detail="Conversation not found")
 
         project = db.get_project(project_id)
         if not project:

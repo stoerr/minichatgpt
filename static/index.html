@@ -152,6 +152,14 @@
             </div>
             <div class="card-footer" id="conversationFooter">
               <form id="messageForm" class="d-flex flex-column gap-2">
+                <div class="alert alert-warning py-2 px-3 d-none" id="editNotice">
+                  <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="small mb-0" id="editNoticeText">Editing previous message.</div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="cancelEditBtn">
+                      Cancel
+                    </button>
+                  </div>
+                </div>
                 <textarea class="form-control" rows="3" placeholder="Ask me anything..." id="messageInput"></textarea>
                 <div class="d-flex gap-2 justify-content-end flex-wrap align-items-center">
                   <div class="form-check form-switch mb-0">

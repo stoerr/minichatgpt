@@ -67,6 +67,47 @@ def test_chat_flow_creates_conversation(client: TestClient) -> None:
     assert other_listing.json() == []
 
 
+def test_edit_user_message_trims_on_submit(client: TestClient) -> None:
+    first = client.post(
+        "/api/chat",
+        json={"message": "First draft"},
+        headers=auth_headers(),
+    ).json()
+    conversation_id = first["conversation_id"]
+    second = client.post(
+        "/api/chat",
+        json={"conversation_id": conversation_id, "message": "Second thought"},
+        headers=auth_headers(),
+    )
+    assert second.status_code == 200
+
+    before = client.get(f"/api/conversations/{conversation_id}", headers=auth_headers()).json()
+    assert len(before["messages"]) == 4
+
+    edited = client.post(
+        "/api/chat",
+        json={
+            "conversation_id": conversation_id,
+            "message": "First draft updated",
+            "edit_from_index": 0,
+        },
+        headers=auth_headers(),
+    )
+    assert edited.status_code == 200
+    payload = edited.json()
+    assert len(payload["messages"]) == 2
+    assert payload["messages"][0]["content"] == "First draft updated"
+    assert payload["messages"][1]["content"] == "echo: First draft updated"
+    assert [
+        (msg["role"], msg["content"]) for msg in client.dummy_model.last_messages
+    ] == [("user", "First draft updated")]
+
+    after = client.get(f"/api/conversations/{conversation_id}", headers=auth_headers()).json()
+    assert len(after["messages"]) == 2
+    assert after["messages"][0]["content"] == "First draft updated"
+    assert after["messages"][1]["content"] == "echo: First draft updated"
+
+
 def test_rename_conversation(client: TestClient) -> None:
     initial = client.post(
         "/api/chat",

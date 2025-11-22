@@ -30,6 +30,11 @@ class ChatRequest(BaseModel):
         None, description="Project to attach the conversation to when creating a new one"
     )
     message: str = Field(..., min_length=1)
+    edit_from_index: Optional[int] = Field(
+        None,
+        ge=0,
+        description="If set, trim the conversation from this message index (inclusive) before sending the new message",
+    )
     search_agent_enabled: Optional[bool] = Field(
         None,
         description="Optional flag to enable or disable the search agent for this conversation",

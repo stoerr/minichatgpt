@@ -81,6 +81,8 @@ const state = {
   talkRecognitionPaused: false,
   talkSpeakerTalking: false,
   activityLogEntries: [],
+  editingContext: null,
+  currentMessages: [],
 };
 
 function escapeHtml(value) {
@@ -98,6 +100,9 @@ const selectors = {
   newProjectBtn: document.getElementById("newProjectBtn"),
   messageForm: document.getElementById("messageForm"),
   messageInput: document.getElementById("messageInput"),
+  editNotice: document.getElementById("editNotice"),
+  editNoticeText: document.getElementById("editNoticeText"),
+  cancelEditBtn: document.getElementById("cancelEditBtn"),
   messageList: document.getElementById("messageList"),
   title: document.getElementById("currentConversationTitle"),
   lastUpdated: document.getElementById("lastUpdated"),
@@ -891,6 +896,12 @@ async function sendChatMessage(message) {
       message: trimmed,
       search_agent_enabled: state.searchAgentEnabled,
     };
+    if (
+      state.editingContext &&
+      state.editingContext.conversationId === state.conversationId
+    ) {
+      body.edit_from_index = state.editingContext.messageIndex;
+    }
     if (!state.conversationId && state.selectedProjectId) {
       body.project_id = state.selectedProjectId;
     }
@@ -903,6 +914,7 @@ async function sendChatMessage(message) {
     state.searchAgentEnabled = !!payload.search_agent_enabled;
     state.pendingSearchAgentEnabled = null;
     updateSearchAgentToggleUi();
+    clearEditingContext();
     if (state.selectedProjectId !== payload.project_id) {
       state.selectedProjectId = payload.project_id;
       updateSelectedProjectLabel();
@@ -1566,24 +1578,98 @@ function handleProjectSelection(projectId) {
   showProjectView(projectId);
 }
 
+function clearEditingContext() {
+  state.editingContext = null;
+  if (selectors.editNotice) {
+    selectors.editNotice.classList.add("d-none");
+  }
+}
+
+function updateEditNotice() {
+  if (!selectors.editNotice || !selectors.editNoticeText) {
+    return;
+  }
+  const context = state.editingContext;
+  if (!context || context.conversationId !== state.conversationId) {
+    selectors.editNotice.classList.add("d-none");
+    return;
+  }
+  const target = state.currentMessages[context.messageIndex];
+  if (!target || target.role !== "user") {
+    clearEditingContext();
+    return;
+  }
+  const timestamp = target.created_at
+    ? new Date(target.created_at).toLocaleString()
+    : "previous message";
+  selectors.editNoticeText.textContent = `Editing message from ${timestamp}. Submit to replace it.`;
+  selectors.editNotice.classList.remove("d-none");
+}
+
+function beginEditingMessage(messageIndex) {
+  if (!state.conversationId) return;
+  const target = state.currentMessages[messageIndex];
+  if (!target || target.role !== "user") return;
+  state.editingContext = {
+    conversationId: state.conversationId,
+    messageIndex,
+    createdAt: target.created_at,
+  };
+  selectors.messageInput.value = target.content;
+  selectors.messageInput.focus();
+  try {
+    const end = target.content.length;
+    selectors.messageInput.setSelectionRange(end, end);
+  } catch (_) {
+    // selection can fail on some mobile keyboards; ignore
+  }
+  updateEditNotice();
+}
+
 function renderMessages(messages = []) {
   showConversationView();
   selectors.messageList.innerHTML = "";
+  state.currentMessages = Array.isArray(messages) ? messages.slice() : [];
+  if (state.editingContext && state.editingContext.conversationId !== state.conversationId) {
+    clearEditingContext();
+  }
   if (!messages.length) {
     selectors.messageList.innerHTML = '<div class="text-muted">No messages yet.</div>';
+    clearEditingContext();
     return;
   }
-  messages.forEach((msg) => {
+  messages.forEach((msg, index) => {
     const wrapper = document.createElement("div");
     wrapper.className = `chat-message ${msg.role}`;
     const timestamp = escapeHtml(new Date(msg.created_at).toLocaleString());
-    wrapper.innerHTML = `
-      <div class="chat-message-header">
-        <div class="fw-semibold text-capitalize">${msg.role}</div>
-        <time>${timestamp}</time>
-      </div>
-      <div class="mt-1">${escapeHtml(msg.content).replace(/\n/g, "<br>")}</div>
-    `;
+    const header = document.createElement("div");
+    header.className = "chat-message-header";
+    const roleLabel = document.createElement("div");
+    roleLabel.className = "fw-semibold text-capitalize";
+    roleLabel.textContent = msg.role;
+    const meta = document.createElement("div");
+    meta.className = "chat-message-meta";
+    const timeEl = document.createElement("time");
+    timeEl.textContent = timestamp;
+    meta.appendChild(timeEl);
+    if (msg.role === "user") {
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn-link btn-sm p-0 ms-2 edit-message-btn";
+      editBtn.innerHTML = "&#9998;";
+      editBtn.title = "Edit this message";
+      editBtn.addEventListener("click", () => beginEditingMessage(index));
+      meta.appendChild(editBtn);
+    }
+    header.appendChild(roleLabel);
+    header.appendChild(meta);
+
+    const body = document.createElement("div");
+    body.className = "mt-1";
+    body.innerHTML = escapeHtml(msg.content).replace(/\n/g, "<br>");
+
+    wrapper.appendChild(header);
+    wrapper.appendChild(body);
     if (msg.role === "assistant") {
       const metadata = msg.metadata || {};
       const searchRuns = Array.isArray(metadata.search_tool_runs) ? metadata.search_tool_runs : [];
@@ -1605,6 +1691,7 @@ function renderMessages(messages = []) {
     }
     selectors.messageList.appendChild(wrapper);
   });
+  updateEditNotice();
   selectors.messageList.scrollTop = selectors.messageList.scrollHeight;
 }
 
@@ -1668,6 +1755,9 @@ async function refreshWorkspace() {
 async function selectConversation(conversationId) {
   try {
     const convo = await apiRequest(`/conversations/${conversationId}`);
+    if (state.editingContext && state.editingContext.conversationId !== conversationId) {
+      clearEditingContext();
+    }
     state.conversationId = conversationId;
     state.conversationProjectId = convo.project_id;
     state.searchAgentEnabled = !!convo.search_agent_enabled;
@@ -1690,10 +1780,11 @@ async function selectConversation(conversationId) {
 
 async function submitMessage() {
   if (state.loading) return;
-  const message = selectors.messageInput.value.trim();
-  if (!message) return;
-  selectors.messageInput.value = "";
-  await sendChatMessage(message);
+  const message = selectors.messageInput.value;
+  const success = await sendChatMessage(message);
+  if (success) {
+    selectors.messageInput.value = "";
+  }
 }
 
 async function renameConversation() {
@@ -1817,6 +1908,7 @@ function prepareNewConversation() {
     alert("Create or select a project first.");
     return;
   }
+  clearEditingContext();
   state.conversationId = null;
   state.conversationProjectId = state.selectedProjectId;
   state.pendingSearchAgentEnabled = state.searchAgentEnabled;
@@ -2027,6 +2119,10 @@ function registerEvents() {
       event.preventDefault();
       submitMessage();
     }
+  });
+  selectors.cancelEditBtn?.addEventListener("click", () => {
+    clearEditingContext();
+    selectors.messageInput.value = "";
   });
   selectors.renameBtn.addEventListener("click", renameConversation);
   selectors.deleteBtn.addEventListener("click", deleteConversation);
