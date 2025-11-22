@@ -61,7 +61,7 @@ body {
 
 .chat-message-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
 }
@@ -71,12 +71,21 @@ body {
   align-items: center;
   gap: 0.35rem;
   margin-left: auto;
+  height: 1.25rem;
+}
+
+.chat-message-meta > * {
+  align-self: center;
 }
 
 .chat-message time {
   white-space: nowrap;
   font-size: 0.75rem;
   color: #6c757d;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  height: 1.25rem;
 }
 
 .edit-message-btn {
@@ -96,9 +105,12 @@ body {
 }
 
 .search-tool-actions.inline-actions .btn {
-  padding: 0.1rem 0.35rem;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.05rem 0.4rem;
   font-size: 0.7rem;
-  line-height: 1.1;
+  line-height: 1;
+  height: 1.25rem;
 }
 
 .voice-overlay {

@@ -1659,7 +1659,7 @@ function renderMessages(messages = []) {
           const button = document.createElement("button");
           button.type = "button";
           button.className = "btn btn-outline-secondary btn-xs";
-          button.textContent = searchRuns.length > 1 ? `Search #${index + 1}` : "Search";
+          button.textContent = "Search agent result";
           button.addEventListener("click", () => {
             showSearchAgentResult(run.question, run.answer);
           });
