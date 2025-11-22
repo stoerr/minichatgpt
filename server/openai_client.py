@@ -99,7 +99,7 @@ class OpenAIChatModel:
                 payload["tools"] = list(tools)
             if _LOG_MODEL_REQUESTS:
                 try:
-                    logger.info("Model request payload: %s", json.dumps(payload, ensure_ascii=False))
+                    logger.info("Model request payload: %n%s", json.dumps(payload, ensure_ascii=False))
                 except Exception:
                     logger.exception("Failed to log model request payload")
             return self._client.chat.completions.create(**payload)

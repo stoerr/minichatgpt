@@ -25,14 +25,26 @@ class DummyModel:
         self.last_tools = [dict(tool) for tool in tools] if tools else None
         if not messages:
             return ""
-        if tools and tool_executor:
-            outputs: list[str] = []
-            for tool in tools:
-                payload = tool_executor(tool["function"]["name"], {"query": messages[-1]["content"]})
-                self.tool_payloads.append(payload)
-                outputs.append(payload)
-            return " | ".join(outputs)
-        return f"echo: {messages[-1]['content']}"
+        last_content = messages[-1].get("content")
+        if not tools or not tool_executor:
+            return f"echo: {last_content}"
+        normalized_prompt = (last_content or "").lower()
+        search_tools = [
+            tool
+            for tool in tools or []
+            if "search" in (tool.get("function", {}).get("name", ""))
+        ]
+        force_tool_usage = "use_tools" in normalized_prompt
+        if not (search_tools or force_tool_usage):
+            return f"echo: {last_content}"
+        selected_tools = tools if force_tool_usage else search_tools
+        outputs: list[str] = []
+        query_payload = last_content if isinstance(last_content, str) else ""
+        for tool in selected_tools:
+            payload = tool_executor(tool["function"]["name"], {"query": query_payload})
+            self.tool_payloads.append(payload)
+            outputs.append(payload)
+        return " | ".join(outputs)
 
 
 class DummyEmbedder:

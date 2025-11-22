@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import time
 
+from datetime import datetime
+
 from fastapi.testclient import TestClient
 
 from server.database import DEFAULT_PROJECT_ID
@@ -98,9 +100,8 @@ def test_edit_user_message_trims_on_submit(client: TestClient) -> None:
     assert len(payload["messages"]) == 2
     assert payload["messages"][0]["content"] == "First draft updated"
     assert payload["messages"][1]["content"] == "echo: First draft updated"
-    assert [
-        (msg["role"], msg["content"]) for msg in client.dummy_model.last_messages
-    ] == [("user", "First draft updated")]
+    user_messages = [msg["content"] for msg in client.dummy_model.last_messages if msg["role"] == "user"]
+    assert user_messages == ["First draft updated"]
 
     after = client.get(f"/api/conversations/{conversation_id}", headers=auth_headers()).json()
     assert len(after["messages"]) == 2
@@ -238,6 +239,20 @@ def test_search_agent_flag_on_chat_creation(client: TestClient) -> None:
         headers=auth_headers(),
     )
     assert detail.json()["search_agent_enabled"] is False
+
+
+def test_current_datetime_tool_returns_iso(client: TestClient) -> None:
+    response = client.post(
+        "/api/chat",
+        json={"message": "use_tools: what time is it?"},
+        headers=auth_headers(),
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    tool_names = [tool["function"]["name"] for tool in client.dummy_model.last_tools or []]
+    assert "current_datetime" in tool_names
+    iso_value = payload["reply"].split(" | ")[-1]
+    datetime.fromisoformat(iso_value)
 
 
 def test_search_agent_toggle_and_metadata(client: TestClient) -> None:

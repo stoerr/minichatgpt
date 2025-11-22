@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 import json
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, List
 import os
@@ -609,6 +610,26 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         tool_handlers: dict[str, Callable[[dict], str]] = {}
         search_runs: list[dict[str, str]] = []
 
+        tool_definitions.append(
+            {
+                "type": "function",
+                "function": {
+                    "name": "current_datetime",
+                    "description": "Return the current date and time in ISO 8601 format (UTC).",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": False,
+                    },
+                },
+            }
+        )
+
+        def current_datetime(_: dict) -> str:
+            return datetime.now(timezone.utc).isoformat()
+
+        tool_handlers["current_datetime"] = current_datetime
+
         if embedder and db.project_has_documents(project_id):
             tool_definitions.append(
                 {
@@ -726,6 +747,10 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             tool_executor_callable = tool_executor
 
         tool_instruction_chunks: list[str] = []
+        if "current_datetime" in tool_handlers:
+            tool_instruction_chunks.append(
+                "current_datetime(): fetch the current date and time in ISO 8601 format (UTC)."
+            )
         if "search_documentstore" in tool_handlers:
             tool_instruction_chunks.append(
                 "search_documentstore(query, top_k?): retrieve supporting evidence from the project's uploaded documents before answering questions that refer to them."
