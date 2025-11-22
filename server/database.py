@@ -126,6 +126,23 @@ class Database:
 
                 CREATE INDEX IF NOT EXISTS idx_document_chunks_project
                     ON document_chunks(project_id, chunk_index);
+
+                CREATE TABLE IF NOT EXISTS kb_files (
+                    id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    path TEXT NOT NULL,
+                    md5 TEXT NOT NULL,
+                    size INTEGER NOT NULL,
+                    content BLOB NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+                );
+
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_kb_files_project_path
+                    ON kb_files(project_id, path);
+                CREATE INDEX IF NOT EXISTS idx_kb_files_project
+                    ON kb_files(project_id);
                 """
             )
         self._ensure_default_project()
@@ -134,6 +151,7 @@ class Database:
         self._ensure_message_metadata_column()
         self._ensure_document_summary_column()
         self._ensure_chunk_table()
+        self._ensure_kb_tables()
 
     def close(self) -> None:
         self._conn.close()
@@ -666,3 +684,109 @@ class Database:
             self._conn.execute("DELETE FROM conversations WHERE project_id = ?", (project_id,))
             self._conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
             self._conn.commit()
+
+    # Knowledge base files
+    def _ensure_kb_tables(self) -> None:
+        with self._conn:
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS kb_files (
+                    id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    path TEXT NOT NULL,
+                    md5 TEXT NOT NULL,
+                    size INTEGER NOT NULL,
+                    content BLOB NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+                );
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_kb_files_project_path
+                    ON kb_files(project_id, path);
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_kb_files_project
+                    ON kb_files(project_id);
+                """
+            )
+
+    def list_kb_files(self, project_id: str) -> List[dict]:
+        cursor = self._conn.execute(
+            """
+            SELECT id, project_id, path, md5, size, created_at, updated_at
+            FROM kb_files
+            WHERE project_id = ?
+            ORDER BY path COLLATE NOCASE
+            """,
+            (project_id,),
+        )
+        return [dict(row) for row in cursor.fetchall()]
+
+    def get_kb_file(self, project_id: str, file_id: str) -> dict | None:
+        cursor = self._conn.execute(
+            """
+            SELECT id, project_id, path, md5, size, content, created_at, updated_at
+            FROM kb_files
+            WHERE id = ? AND project_id = ?
+            """,
+            (file_id, project_id),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return None
+        return dict(row)
+
+    def get_kb_file_by_path(self, project_id: str, path: str) -> dict | None:
+        cursor = self._conn.execute(
+            """
+            SELECT id, project_id, path, md5, size, content, created_at, updated_at
+            FROM kb_files
+            WHERE project_id = ? AND path = ?
+            """,
+            (project_id, path),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return None
+        return dict(row)
+
+    def create_kb_file(self, project_id: str, path: str, md5: str, content: bytes, size: int) -> str:
+        file_id = uuid.uuid4().hex
+        now = self._now()
+        self._execute(
+            """
+            INSERT INTO kb_files (id, project_id, path, md5, size, content, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (file_id, project_id, path, md5, size, sqlite3.Binary(content), now, now),
+        )
+        return file_id
+
+    def update_kb_file(
+        self,
+        file_id: str,
+        project_id: str,
+        *,
+        path: str | None,
+        md5: str,
+        content: bytes,
+        size: int,
+    ) -> None:
+        now = self._now()
+        self._execute(
+            """
+            UPDATE kb_files
+            SET path = COALESCE(?, path), md5 = ?, size = ?, content = ?, updated_at = ?
+            WHERE id = ? AND project_id = ?
+            """,
+            (path, md5, size, sqlite3.Binary(content), now, file_id, project_id),
+        )
+
+    def delete_kb_file(self, project_id: str, file_id: str) -> None:
+        self._execute("DELETE FROM kb_files WHERE id = ? AND project_id = ?", (file_id, project_id))

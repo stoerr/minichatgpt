@@ -85,6 +85,10 @@ def config_file(tmp_path: Path) -> Path:
             [auth]
             password = test-token
 
+            [sync]
+            token = sync-token
+            max_file_bytes = 1048576
+
             [openai]
             api_key =
             model = gpt-4o-mini

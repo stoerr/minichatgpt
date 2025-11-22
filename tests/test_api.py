@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import base64
 import json
 import time
+import hashlib
 
 from datetime import datetime
 
@@ -12,6 +14,10 @@ from server.database import DEFAULT_PROJECT_ID
 
 def auth_headers() -> dict[str, str]:
     return {"X-APP-TOKEN": "test-token"}
+
+
+def sync_headers() -> dict[str, str]:
+    return {"X-Sync-Token": "sync-token"}
 
 
 def wait_for(predicate, timeout: float = 1.0, interval: float = 0.05):
@@ -446,3 +452,112 @@ def test_project_document_store_and_tool_search(client: TestClient) -> None:
         headers=auth_headers(),
     )
     assert missing_doc.status_code == 404
+
+
+def test_sync_requires_token(client: TestClient) -> None:
+    projects = client.get("/api/projects", headers=auth_headers()).json()
+    project_id = projects[0]["id"]
+
+    response = client.get(f"/api/projects/{project_id}/files")
+    assert response.status_code == 401
+    assert "X-Sync-Token" in response.json()["detail"]
+
+
+def test_sync_crud_flow(client: TestClient) -> None:
+    projects = client.get("/api/projects", headers=auth_headers()).json()
+    project_id = projects[0]["id"]
+
+    empty = client.get(f"/api/projects/{project_id}/files", headers=sync_headers())
+    assert empty.status_code == 200
+    assert empty.json() == []
+
+    content = b"hello sync"
+    digest = hashlib.md5(content).hexdigest()
+    create = client.post(
+        f"/api/projects/{project_id}/files",
+        headers=sync_headers(),
+        json={
+            "path": "docs/hello.txt",
+            "md5": digest,
+            "content_base64": base64.b64encode(content).decode("utf-8"),
+        },
+    )
+    assert create.status_code == 201
+    created = create.json()
+    assert created["path"] == "docs/hello.txt"
+    assert created["md5"] == digest
+    assert created["size"] == len(content)
+    file_id = created["id"]
+
+    listing = client.get(f"/api/projects/{project_id}/files", headers=sync_headers()).json()
+    assert len(listing) == 1
+    assert listing[0]["id"] == file_id
+
+    detail_no_content = client.get(
+        f"/api/projects/{project_id}/files/{file_id}?content=false",
+        headers=sync_headers(),
+    )
+    assert detail_no_content.status_code == 200
+    assert detail_no_content.json()["content_base64"] == ""
+
+    detail = client.get(
+        f"/api/projects/{project_id}/files/{file_id}",
+        headers=sync_headers(),
+    )
+    assert detail.status_code == 200
+    assert base64.b64decode(detail.json()["content_base64"]) == content
+
+    updated_content = b"updated sync"
+    updated_digest = hashlib.md5(updated_content).hexdigest()
+    update = client.put(
+        f"/api/projects/{project_id}/files/{file_id}",
+        headers=sync_headers(),
+        json={
+            "path": "docs/hello-renamed.txt",
+            "md5": updated_digest,
+            "content_base64": base64.b64encode(updated_content).decode("utf-8"),
+        },
+    )
+    assert update.status_code == 200
+    payload = update.json()
+    assert payload["path"] == "docs/hello-renamed.txt"
+    assert payload["md5"] == updated_digest
+    assert payload["size"] == len(updated_content)
+
+    delete_resp = client.delete(
+        f"/api/projects/{project_id}/files/{file_id}",
+        headers=sync_headers(),
+    )
+    assert delete_resp.status_code == 204
+
+    after_delete = client.get(f"/api/projects/{project_id}/files", headers=sync_headers()).json()
+    assert after_delete == []
+
+
+def test_sync_size_limit_and_md5_validation(client: TestClient) -> None:
+    projects = client.get("/api/projects", headers=auth_headers()).json()
+    project_id = projects[0]["id"]
+
+    too_large = b"x" * (1_048_576 + 1)
+    large_resp = client.post(
+        f"/api/projects/{project_id}/files",
+        headers=sync_headers(),
+        json={
+            "path": "big.bin",
+            "md5": hashlib.md5(too_large).hexdigest(),
+            "content_base64": base64.b64encode(too_large).decode("utf-8"),
+        },
+    )
+    assert large_resp.status_code == 413
+
+    content = b"hash-mismatch"
+    bad_hash_resp = client.post(
+        f"/api/projects/{project_id}/files",
+        headers=sync_headers(),
+        json={
+            "path": "bad.md",
+            "md5": "deadbeef",
+            "content_base64": base64.b64encode(content).decode("utf-8"),
+        },
+    )
+    assert bad_hash_resp.status_code == 400

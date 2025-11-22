@@ -1,0 +1,258 @@
+#!/usr/bin/env node
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+
+function parseArgs(argv) {
+  const options = { config: ".minichatgpt.sync", dryRun: false, verbose: false };
+  for (let i = 2; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--dry-run") {
+      options.dryRun = true;
+    } else if (arg === "--verbose") {
+      options.verbose = true;
+    } else if (arg === "--config" && argv[i + 1]) {
+      options.config = argv[i + 1];
+      i += 1;
+    } else {
+      throw new Error(`Unknown argument: ${arg}`);
+    }
+  }
+  return options;
+}
+
+async function loadConfig(configPath) {
+  const resolved = path.resolve(configPath);
+  const raw = await fs.promises.readFile(resolved, "utf8");
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`Failed to parse config at ${resolved}: ${err.message}`);
+  }
+  const required = ["url", "projectId", "token", "include"];
+  for (const key of required) {
+    if (!parsed[key]) {
+      throw new Error(`Missing required config key: ${key}`);
+    }
+  }
+  if (!Array.isArray(parsed.include) || parsed.include.length === 0) {
+    throw new Error("Config key 'include' must be a non-empty array");
+  }
+  parsed.exclude = Array.isArray(parsed.exclude) ? parsed.exclude : [];
+  parsed.url = parsed.url.replace(/\/+$/, "");
+  return parsed;
+}
+
+function escapeRegex(char) {
+  return char.replace(/[-/\\^$+?.()|[\]{}]/g, "\\$&");
+}
+
+function globToRegex(pattern) {
+  const normalized = pattern.replace(/\\/g, "/");
+  let regex = "^";
+  for (let i = 0; i < normalized.length; i += 1) {
+    const ch = normalized[i];
+    if (ch === "*") {
+      if (normalized[i + 1] === "*") {
+        regex += ".*";
+        i += 1;
+      } else {
+        regex += "[^/]*";
+      }
+    } else if (ch === "?") {
+      regex += "[^/]";
+    } else if (ch === "/") {
+      regex += "/";
+    } else {
+      regex += escapeRegex(ch);
+    }
+  }
+  regex += "$";
+  return new RegExp(regex);
+}
+
+function compilePatterns(patterns) {
+  return patterns.map((pattern) => globToRegex(pattern));
+}
+
+function matchesAny(regexes, target) {
+  return regexes.some((rx) => rx.test(target));
+}
+
+function normalizePosix(p) {
+  return p.split(path.sep).join("/");
+}
+
+async function collectFiles(rootDir, includes, excludes, verbose) {
+  const includeRx = compilePatterns(includes);
+  const excludeRx = compilePatterns(excludes);
+  const results = [];
+
+  async function walk(currentDir) {
+    const entries = await fs.promises.readdir(currentDir, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = path.join(currentDir, entry.name);
+      const rel = path.relative(rootDir, fullPath);
+      const relPosix = normalizePosix(rel);
+      if (entry.isDirectory()) {
+        if (matchesAny(excludeRx, `${relPosix}/`) || matchesAny(excludeRx, relPosix)) {
+          if (verbose) {
+            process.stderr.write(`skip dir (excluded): ${relPosix}\n`);
+          }
+          continue;
+        }
+        await walk(fullPath);
+        continue;
+      }
+      if (!entry.isFile()) {
+        continue;
+      }
+      if (!matchesAny(includeRx, relPosix)) {
+        if (verbose) {
+          process.stderr.write(`skip (no match): ${relPosix}\n`);
+        }
+        continue;
+      }
+      if (matchesAny(excludeRx, relPosix)) {
+        if (verbose) {
+          process.stderr.write(`skip (excluded): ${relPosix}\n`);
+        }
+        continue;
+      }
+      const data = await fs.promises.readFile(fullPath);
+      const md5 = crypto.createHash("md5").update(data).digest("hex");
+      results.push({ path: relPosix, md5, size: data.length, content: data });
+    }
+  }
+
+  await walk(rootDir);
+  return results;
+}
+
+async function apiRequest(baseUrl, token, method, body, verbose) {
+  const headers = { "X-Sync-Token": token };
+  let payload;
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    payload = JSON.stringify(body);
+  }
+  const response = await fetch(baseUrl, {
+    method,
+    headers,
+    body: payload,
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`Request failed (${response.status}): ${text || response.statusText}`);
+  }
+  const contentType = response.headers.get("content-type") || "";
+  if (contentType.includes("application/json")) {
+    return response.json();
+  }
+  return response.text();
+}
+
+async function listRemoteFiles(baseUrl, token) {
+  return apiRequest(baseUrl, token, "GET");
+}
+
+async function createRemoteFile(baseUrl, token, file) {
+  const body = {
+    path: file.path,
+    md5: file.md5,
+    content_base64: file.content.toString("base64"),
+  };
+  return apiRequest(baseUrl, token, "POST", body);
+}
+
+async function updateRemoteFile(baseUrl, token, fileId, file) {
+  const body = {
+    path: file.path,
+    md5: file.md5,
+    content_base64: file.content.toString("base64"),
+  };
+  return apiRequest(`${baseUrl}/${encodeURIComponent(fileId)}`, token, "PUT", body);
+}
+
+async function deleteRemoteFile(baseUrl, token, fileId) {
+  return apiRequest(`${baseUrl}/${encodeURIComponent(fileId)}`, token, "DELETE");
+}
+
+function diffFiles(localFiles, remoteFiles) {
+  const remoteByPath = new Map();
+  for (const file of remoteFiles) {
+    remoteByPath.set(file.path, file);
+  }
+  const uploads = [];
+  const updates = [];
+  for (const local of localFiles) {
+    const remote = remoteByPath.get(local.path);
+    if (!remote) {
+      uploads.push(local);
+    } else if (remote.md5 !== local.md5) {
+      updates.push({ ...local, id: remote.id });
+    }
+  }
+  const localPaths = new Set(localFiles.map((f) => f.path));
+  const deletes = remoteFiles.filter((remote) => !localPaths.has(remote.path));
+  return { uploads, updates, deletes };
+}
+
+async function main() {
+  try {
+    const args = parseArgs(process.argv);
+    const rootDir = process.cwd();
+    const config = await loadConfig(path.resolve(rootDir, args.config));
+
+    const baseUrl = `${config.url}/api/projects/${encodeURIComponent(config.projectId)}/files`;
+    const localFiles = await collectFiles(rootDir, config.include, config.exclude, args.verbose);
+
+    if (args.verbose) {
+      process.stderr.write(`Found ${localFiles.length} local file(s)\n`);
+    }
+
+    const remoteFiles = await listRemoteFiles(baseUrl, config.token);
+    const { uploads, updates, deletes } = diffFiles(localFiles, remoteFiles);
+
+    process.stdout.write(
+      `Planned actions: uploads=${uploads.length}, updates=${updates.length}, deletes=${deletes.length}\n`
+    );
+    if (args.dryRun) {
+      uploads.forEach((f) => process.stdout.write(`UPLOAD ${f.path}\n`));
+      updates.forEach((f) => process.stdout.write(`UPDATE ${f.path}\n`));
+      deletes.forEach((f) => process.stdout.write(`DELETE ${f.path}\n`));
+      return;
+    }
+
+    for (const file of uploads) {
+      const result = await createRemoteFile(baseUrl, config.token, file);
+      if (args.verbose) {
+        process.stderr.write(`Uploaded ${result.path} (${result.id})\n`);
+      }
+    }
+
+    for (const file of updates) {
+      const result = await updateRemoteFile(baseUrl, config.token, file.id, file);
+      if (args.verbose) {
+        process.stderr.write(`Updated ${result.path} (${result.id})\n`);
+      }
+    }
+
+    for (const file of deletes) {
+      await deleteRemoteFile(baseUrl, config.token, file.id);
+      if (args.verbose) {
+        process.stderr.write(`Deleted ${file.path} (${file.id})\n`);
+      }
+    }
+
+    process.stdout.write("Sync complete.\n");
+  } catch (error) {
+    process.stderr.write(`Error: ${error.message}\n`);
+    process.exit(1);
+  }
+}
+
+main();

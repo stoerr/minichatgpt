@@ -20,6 +20,12 @@ class AuthSection:
 
 
 @dataclass(frozen=True)
+class SyncSection:
+    token: str
+    max_file_bytes: int
+
+
+@dataclass(frozen=True)
 class OpenAISection:
     api_key: str | None
     model: str
@@ -33,6 +39,7 @@ class OpenAISection:
 class AppConfig:
     server: ServerSection
     auth: AuthSection
+    sync: SyncSection
     openai: OpenAISection
     raw_path: Path
 
@@ -81,6 +88,11 @@ def load_config(path: str | os.PathLike[str] | None = None) -> AppConfig:
     password = require("auth", "password")
     auth_section = AuthSection(password=password)
 
+    sync_section = SyncSection(
+        token=optional("sync", "token", "change-me-sync"),
+        max_file_bytes=int(optional("sync", "max_file_bytes", "10485760")),
+    )
+
     openai_section = OpenAISection(
         api_key=optional("openai", "api_key", "") or None,
         model=optional("openai", "model", "gpt-4o-mini"),
@@ -90,7 +102,21 @@ def load_config(path: str | os.PathLike[str] | None = None) -> AppConfig:
         summarizer_tier=optional("openai", "summarizer_tier", "flex"),
     )
 
-    return AppConfig(server=server_section, auth=auth_section, openai=openai_section, raw_path=config_path)
+    return AppConfig(
+        server=server_section,
+        auth=auth_section,
+        sync=sync_section,
+        openai=openai_section,
+        raw_path=config_path,
+    )
 
 
-__all__ = ["AppConfig", "AuthSection", "OpenAISection", "ServerSection", "load_config", "ConfigError"]
+__all__ = [
+    "AppConfig",
+    "AuthSection",
+    "OpenAISection",
+    "ServerSection",
+    "SyncSection",
+    "load_config",
+    "ConfigError",
+]

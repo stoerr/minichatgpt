@@ -7,9 +7,13 @@ database_path = data/chat.db
 [auth]
 password = change-me
 
+[sync]
+token = change-me-sync
+max_file_bytes = 10485760
+
 [openai]
 api_key =
-model = gpt-4o-mini
+model = gpt-5.1
 
 tts_voice = alloy
 tts_format = mp3

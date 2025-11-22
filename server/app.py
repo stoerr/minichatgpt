@@ -5,18 +5,21 @@ from contextlib import asynccontextmanager
 import json
 import logging
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Callable, List
 import os
 import textwrap
 import threading
 import uuid
+import base64
+import hashlib
+import secrets
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from .auth import enforce_token
+from .auth import enforce_token, enforce_sync_token
 from .config import AppConfig, load_config
 from .database import DEFAULT_PROJECT_ID, Database
 from .openai_client import (
@@ -39,6 +42,10 @@ from .schemas import (
     DocumentSummary,
     DocumentChunk,
     DocumentDetail,
+    SyncFileCreate,
+    SyncFileDetail,
+    SyncFileMeta,
+    SyncFileUpdate,
     MoveConversation,
     MessagePayload,
     ProjectPayload,
@@ -148,6 +155,9 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         request: Request, cfg: AppConfig = Depends(get_config)
     ) -> None:  # pragma: no cover - thin wiring
         enforce_token(request, cfg.auth.password)
+
+    def require_sync_auth(request: Request, cfg: AppConfig = Depends(get_config)) -> None:
+        enforce_sync_token(request, cfg.sync.token)
 
     def require_embedding_client(
         embedder: EmbeddingClient | None = Depends(get_embedder),
@@ -471,6 +481,172 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         if not document:
             raise HTTPException(status_code=404, detail="Document not found")
         db.delete_document(project_id, document_id)
+
+    def _normalize_sync_path(raw_path: str) -> str:
+        if not raw_path or not raw_path.strip():
+            raise HTTPException(status_code=400, detail="Path is required")
+        candidate = PurePosixPath(raw_path.strip())
+        if candidate.is_absolute() or ".." in candidate.parts:
+            raise HTTPException(
+                status_code=400, detail="Path must be relative and must not traverse directories"
+            )
+        normalized = str(candidate)
+        if normalized in (".", ""):
+            raise HTTPException(status_code=400, detail="Invalid path")
+        return normalized
+
+    def _decode_content(content_base64: str) -> bytes:
+        try:
+            return base64.b64decode(content_base64.encode("utf-8"), validate=True)
+        except Exception:
+            raise HTTPException(status_code=400, detail="Invalid base64 content")
+
+    def _verify_md5(content: bytes, provided: str) -> str:
+        digest = hashlib.md5(content).hexdigest()
+        if provided and not secrets.compare_digest(digest, provided):
+            raise HTTPException(status_code=400, detail="MD5 hash does not match content")
+        return digest
+
+    def _ensure_project_exists(project_id: str, db: Database) -> None:
+        if not db.get_project(project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+
+    def _enforce_size_limit(content: bytes, cfg: AppConfig) -> None:
+        if len(content) > cfg.sync.max_file_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="File too large"
+            )
+
+    @app.get(
+        "/api/projects/{project_id}/files",
+        response_model=List[SyncFileMeta],
+        dependencies=[Depends(require_sync_auth)],
+    )
+    def list_sync_files(
+        project_id: str,
+        db: Database = Depends(get_db),
+    ) -> List[SyncFileMeta]:
+        _ensure_project_exists(project_id, db)
+        files = db.list_kb_files(project_id)
+        return [
+            SyncFileMeta(
+                id=item["id"],
+                path=item["path"],
+                md5=item["md5"],
+                size=item["size"],
+                updated_at=item["updated_at"],
+            )
+            for item in files
+        ]
+
+    @app.get(
+        "/api/projects/{project_id}/files/{file_id}",
+        response_model=SyncFileDetail,
+        dependencies=[Depends(require_sync_auth)],
+    )
+    def get_sync_file(
+        project_id: str,
+        file_id: str,
+        include_content: bool = Query(default=True, alias="content"),
+        db: Database = Depends(get_db),
+    ) -> SyncFileDetail:
+        _ensure_project_exists(project_id, db)
+        record = db.get_kb_file(project_id, file_id)
+        if not record:
+            raise HTTPException(status_code=404, detail="File not found")
+        content_base64 = "" if not include_content else base64.b64encode(record["content"]).decode("utf-8")
+        return SyncFileDetail(
+            id=record["id"],
+            path=record["path"],
+            md5=record["md5"],
+            size=record["size"],
+            updated_at=record["updated_at"],
+            content_base64=content_base64,
+        )
+
+    @app.post(
+        "/api/projects/{project_id}/files",
+        response_model=SyncFileMeta,
+        status_code=status.HTTP_201_CREATED,
+        dependencies=[Depends(require_sync_auth)],
+    )
+    def create_sync_file(
+        project_id: str,
+        payload: SyncFileCreate,
+        db: Database = Depends(get_db),
+        cfg: AppConfig = Depends(get_config),
+    ) -> SyncFileMeta:
+        _ensure_project_exists(project_id, db)
+        normalized_path = _normalize_sync_path(payload.path)
+        if db.get_kb_file_by_path(project_id, normalized_path):
+            raise HTTPException(status_code=409, detail="File with this path already exists")
+        content_bytes = _decode_content(payload.content_base64)
+        _enforce_size_limit(content_bytes, cfg)
+        digest = _verify_md5(content_bytes, payload.md5)
+        size = len(content_bytes)
+        file_id = db.create_kb_file(project_id, normalized_path, digest, content_bytes, size)
+        created = db.get_kb_file(project_id, file_id)
+        return SyncFileMeta(
+            id=file_id,
+            path=normalized_path,
+            md5=digest,
+            size=size,
+            updated_at=created["updated_at"] if created else datetime.now(timezone.utc).isoformat(),
+        )
+
+    @app.put(
+        "/api/projects/{project_id}/files/{file_id}",
+        response_model=SyncFileMeta,
+        dependencies=[Depends(require_sync_auth)],
+    )
+    def update_sync_file(
+        project_id: str,
+        file_id: str,
+        payload: SyncFileUpdate,
+        db: Database = Depends(get_db),
+        cfg: AppConfig = Depends(get_config),
+    ) -> SyncFileMeta:
+        _ensure_project_exists(project_id, db)
+        existing = db.get_kb_file(project_id, file_id)
+        if not existing:
+            raise HTTPException(status_code=404, detail="File not found")
+        new_path = _normalize_sync_path(payload.path) if payload.path else None
+        if new_path:
+            other = db.get_kb_file_by_path(project_id, new_path)
+            if other and other["id"] != file_id:
+                raise HTTPException(status_code=409, detail="File with this path already exists")
+        content_bytes = _decode_content(payload.content_base64)
+        _enforce_size_limit(content_bytes, cfg)
+        digest = _verify_md5(content_bytes, payload.md5)
+        size = len(content_bytes)
+        db.update_kb_file(
+            file_id, project_id, path=new_path, md5=digest, content=content_bytes, size=size
+        )
+        updated = db.get_kb_file(project_id, file_id)
+        return SyncFileMeta(
+            id=file_id,
+            path=new_path or existing["path"],
+            md5=digest,
+            size=size,
+            updated_at=updated["updated_at"] if updated else datetime.now(timezone.utc).isoformat(),
+        )
+
+    @app.delete(
+        "/api/projects/{project_id}/files/{file_id}",
+        status_code=status.HTTP_204_NO_CONTENT,
+        dependencies=[Depends(require_sync_auth)],
+    )
+    def delete_sync_file(
+        project_id: str,
+        file_id: str,
+        db: Database = Depends(get_db),
+    ) -> Response:
+        _ensure_project_exists(project_id, db)
+        existing = db.get_kb_file(project_id, file_id)
+        if not existing:
+            raise HTTPException(status_code=404, detail="File not found")
+        db.delete_kb_file(project_id, file_id)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     @app.put(
         "/api/projects/{project_id}",

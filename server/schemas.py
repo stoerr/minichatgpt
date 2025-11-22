@@ -115,3 +115,27 @@ class DocumentChunk(BaseModel):
     summary: str
     content: str
     updated_at: str
+
+
+class SyncFileMeta(BaseModel):
+    id: str
+    path: str
+    md5: str
+    size: int
+    updated_at: str
+
+
+class SyncFileDetail(SyncFileMeta):
+    content_base64: str
+
+
+class SyncFileCreate(BaseModel):
+    path: str
+    md5: str
+    content_base64: str
+
+
+class SyncFileUpdate(BaseModel):
+    md5: str
+    content_base64: str
+    path: str | None = Field(default=None)

@@ -28,17 +28,17 @@ Sync keeps local knowledge files aligned with the per-project Knowledge Base in 
 
 ### Endpoints
 - `GET /api/projects/{projectId}/files`
-  - Returns metadata only for all files: `[{id, path, md5, updated_at}]`
+  - Returns metadata only for all files: `[{id, path, md5, size, updated_at}]`
 - `POST /api/projects/{projectId}/files`
   - Create a new file.
   - Request: `{path, md5, content_base64}`
-  - Response `201`: `{id, path, md5, updated_at}`
+  - Response `201`: `{id, path, md5, size, updated_at}`
 - `PUT /api/projects/{projectId}/files/{fileId}`
   - Update content (and optionally rename via `path`).
   - Request: `{md5, content_base64, path?}`
-  - Response `200`: `{id, path, md5, updated_at}`
+  - Response `200`: `{id, path, md5, size, updated_at}`
 - `GET /api/projects/{projectId}/files/{fileId}`
-  - Returns metadata and content: `{id, path, md5, content_base64, updated_at}`
+  - Returns metadata and content: `{id, path, md5, size, content_base64, updated_at}`
   - Optional query `?content=false` may omit content.
 - `DELETE /api/projects/{projectId}/files/{fileId}`
   - Deletes the file; Response `204`
