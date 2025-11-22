@@ -22,6 +22,5 @@ Basis: Python3, install as venv with uv. Bootstrap from CDN, otherwise
 plain Javascript.
 
 More ideas:
-- Add "current date and time" tool that returns the current date and time in ISO format.
 - Tree-like conversation, like the actual ChatGPT?
-- Move the search agent button into the header line of the assistant messages.
+- Program zum Dateien in einem Projekt synchronisieren, z.B. aus einem Ordner
