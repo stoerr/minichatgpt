@@ -89,6 +89,18 @@ body {
   text-decoration: none;
 }
 
+.search-tool-actions.inline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.search-tool-actions.inline-actions .btn {
+  padding: 0.1rem 0.35rem;
+  font-size: 0.7rem;
+  line-height: 1.1;
+}
+
 .voice-overlay {
   position: fixed;
   inset: 0;

@@ -1649,6 +1649,25 @@ function renderMessages(messages = []) {
     roleLabel.textContent = msg.role;
     const meta = document.createElement("div");
     meta.className = "chat-message-meta";
+    if (msg.role === "assistant") {
+      const metadata = msg.metadata || {};
+      const searchRuns = Array.isArray(metadata.search_tool_runs) ? metadata.search_tool_runs : [];
+      if (searchRuns.length) {
+        const actions = document.createElement("div");
+        actions.className = "search-tool-actions inline-actions";
+        searchRuns.forEach((run, index) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "btn btn-outline-secondary btn-xs";
+          button.textContent = searchRuns.length > 1 ? `Search #${index + 1}` : "Search";
+          button.addEventListener("click", () => {
+            showSearchAgentResult(run.question, run.answer);
+          });
+          actions.appendChild(button);
+        });
+        meta.appendChild(actions);
+      }
+    }
     const timeEl = document.createElement("time");
     timeEl.textContent = timestamp;
     meta.appendChild(timeEl);
@@ -1670,25 +1689,6 @@ function renderMessages(messages = []) {
 
     wrapper.appendChild(header);
     wrapper.appendChild(body);
-    if (msg.role === "assistant") {
-      const metadata = msg.metadata || {};
-      const searchRuns = Array.isArray(metadata.search_tool_runs) ? metadata.search_tool_runs : [];
-      if (searchRuns.length) {
-        const actions = document.createElement("div");
-        actions.className = "search-tool-actions";
-        searchRuns.forEach((run, index) => {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "btn btn-outline-secondary btn-sm";
-          button.textContent = searchRuns.length > 1 ? `Search #${index + 1}` : "Search agent";
-          button.addEventListener("click", () => {
-            showSearchAgentResult(run.question, run.answer);
-          });
-          actions.appendChild(button);
-        });
-        wrapper.appendChild(actions);
-      }
-    }
     selectors.messageList.appendChild(wrapper);
   });
   updateEditNotice();
