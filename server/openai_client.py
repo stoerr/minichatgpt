@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import json
+import logging
+import os
 from dataclasses import dataclass
 from io import BytesIO
-import json
 from typing import Callable, Protocol, Sequence
 
 try:
@@ -11,6 +13,23 @@ except ImportError:  # pragma: no cover - handled via dependency declaration
     OpenAI = None  # type: ignore
 
 from .config import AppConfig
+
+
+logger = logging.getLogger(__name__)
+_LOG_MODEL_REQUESTS = os.getenv("MINICHATGPT_LOG_MODEL_REQUESTS", "").lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+if _LOG_MODEL_REQUESTS:
+    logger.setLevel(logging.INFO)
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setLevel(logging.INFO)
+        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+        logger.addHandler(handler)
+    logger.propagate = False
 
 _AUDIO_MIME_TYPES = {
     "mp3": "audio/mpeg",
@@ -78,6 +97,11 @@ class OpenAIChatModel:
             }
             if tools:
                 payload["tools"] = list(tools)
+            if _LOG_MODEL_REQUESTS:
+                try:
+                    logger.info("Model request payload: %s", json.dumps(payload, ensure_ascii=False))
+                except Exception:
+                    logger.exception("Failed to log model request payload")
             return self._client.chat.completions.create(**payload)
 
         response = call_model()
