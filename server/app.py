@@ -10,6 +10,7 @@ from typing import Callable, List
 import os
 import textwrap
 import threading
+import uuid
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, Response
@@ -59,6 +60,14 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
     embedding_client = build_embedding_client(config)
     document_summarizer = build_document_summarizer(config)
     logger = logging.getLogger(__name__)
+
+    def current_datetime_string() -> str:
+        return (
+            datetime.now()
+            .astimezone()
+            .replace(second=0, microsecond=0)
+            .isoformat(timespec="minutes")
+        )
 
     def perform_transcription(
         file_bytes: bytes, filename: str, content_type: str, prompt: str
@@ -201,6 +210,25 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         payload = summary.model_dump()
         payload["content"] = document.get("content", "")
         return DocumentDetail(**payload)
+
+    def seed_datetime_tool_call(db: Database, conversation_id: str) -> None:
+        tool_call_id = f"call_{uuid.uuid4().hex}"
+        tool_metadata = {
+            "tool_calls": [
+                {
+                    "id": tool_call_id,
+                    "type": "function",
+                    "function": {"name": "current_datetime", "arguments": "{}"},
+                }
+            ]
+        }
+        db.append_message(conversation_id, "assistant", "", metadata=tool_metadata)
+        db.append_message(
+            conversation_id,
+            "tool",
+            current_datetime_string(),
+            metadata={"tool_call_id": tool_call_id, "name": "current_datetime"},
+        )
 
     app.state.get_chat_model_dependency = get_chat_model  # type: ignore[attr-defined]
     app.state.get_db_dependency = get_db  # type: ignore[attr-defined]
@@ -569,6 +597,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             if not project:
                 raise HTTPException(status_code=404, detail="Project not found")
             conversation_id = db.create_conversation(title or "Untitled conversation", project_id)
+            seed_datetime_tool_call(db, conversation_id)
             conversation = db.get_conversation(conversation_id)
 
         if edit_from_index is not None:
@@ -611,22 +640,22 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         search_runs: list[dict[str, str]] = []
 
         tool_definitions.append(
-            {
-                "type": "function",
-                "function": {
-                    "name": "current_datetime",
-                    "description": "Return the current date and time in ISO 8601 format (UTC).",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {},
-                        "additionalProperties": False,
-                    },
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "current_datetime",
+                        "description": "Return the current date and time in ISO 8601 format (system timezone).",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {},
+                            "additionalProperties": False,
+                        },
                 },
             }
         )
 
         def current_datetime(_: dict) -> str:
-            return datetime.now(timezone.utc).isoformat()
+            return current_datetime_string()
 
         tool_handlers["current_datetime"] = current_datetime
 
@@ -749,7 +778,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         tool_instruction_chunks: list[str] = []
         if "current_datetime" in tool_handlers:
             tool_instruction_chunks.append(
-                "current_datetime(): fetch the current date and time in ISO 8601 format (UTC)."
+                "current_datetime(): fetch the current date and time in ISO 8601 format (system timezone)."
             )
         if "search_documentstore" in tool_handlers:
             tool_instruction_chunks.append(

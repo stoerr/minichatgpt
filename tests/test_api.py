@@ -46,13 +46,16 @@ def test_chat_flow_creates_conversation(client: TestClient) -> None:
     detail = client.get(f"/api/conversations/{conversation_id}", headers=auth_headers())
     assert detail.status_code == 200
     detail_payload = detail.json()
-    assert len(detail_payload["messages"]) == 2
-    assert detail_payload["messages"][0]["role"] == "user"
-    assert detail_payload["messages"][1]["role"] == "assistant"
+    assert len(detail_payload["messages"]) == 4
+    roles = [msg["role"] for msg in detail_payload["messages"]]
+    assert roles == ["assistant", "tool", "user", "assistant"]
+    assert detail_payload["messages"][0]["tool_calls"]
+    assert detail_payload["messages"][1]["tool_call_id"]
+    parsed_time = datetime.fromisoformat(detail_payload["messages"][1]["content"])
+    assert parsed_time.second == 0 and parsed_time.microsecond == 0
     assert detail_payload["project_id"] == DEFAULT_PROJECT_ID
     assert detail_payload["search_agent_enabled"] is False
-    assert detail_payload["messages"][0]["metadata"] == {}
-    assert detail_payload["messages"][1]["metadata"] == {}
+    assert all(msg["metadata"] == {} for msg in detail_payload["messages"])
 
     listing = client.get(
         f"/api/conversations?project_id={DEFAULT_PROJECT_ID}",
@@ -84,29 +87,31 @@ def test_edit_user_message_trims_on_submit(client: TestClient) -> None:
     assert second.status_code == 200
 
     before = client.get(f"/api/conversations/{conversation_id}", headers=auth_headers()).json()
-    assert len(before["messages"]) == 4
+    assert len(before["messages"]) == 6
 
     edited = client.post(
         "/api/chat",
         json={
             "conversation_id": conversation_id,
             "message": "First draft updated",
-            "edit_from_index": 0,
+            "edit_from_index": 2,
         },
         headers=auth_headers(),
     )
     assert edited.status_code == 200
     payload = edited.json()
-    assert len(payload["messages"]) == 2
-    assert payload["messages"][0]["content"] == "First draft updated"
-    assert payload["messages"][1]["content"] == "echo: First draft updated"
-    user_messages = [msg["content"] for msg in client.dummy_model.last_messages if msg["role"] == "user"]
+    assert len(payload["messages"]) == 4
+    assert payload["messages"][2]["content"] == "First draft updated"
+    assert payload["messages"][3]["content"] == "echo: First draft updated"
+    user_messages = [
+        msg["content"] for msg in client.dummy_model.last_messages if msg["role"] == "user"
+    ]
     assert user_messages == ["First draft updated"]
 
     after = client.get(f"/api/conversations/{conversation_id}", headers=auth_headers()).json()
-    assert len(after["messages"]) == 2
-    assert after["messages"][0]["content"] == "First draft updated"
-    assert after["messages"][1]["content"] == "echo: First draft updated"
+    assert len(after["messages"]) == 4
+    assert after["messages"][2]["content"] == "First draft updated"
+    assert after["messages"][3]["content"] == "echo: First draft updated"
 
 
 def test_rename_conversation(client: TestClient) -> None:

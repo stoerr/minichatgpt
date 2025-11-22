@@ -21,14 +21,24 @@ class Message:
     content: str
     created_at: str
     metadata: Dict[str, Any] = field(default_factory=dict)
+    tool_calls: list[dict] | None = None
+    tool_call_id: str | None = None
+    name: str | None = None
 
     def to_dict(self) -> dict:
-        return {
+        payload = {
             "role": self.role,
             "content": self.content,
             "created_at": self.created_at,
             "metadata": dict(self.metadata or {}),
         }
+        if self.tool_calls is not None:
+            payload["tool_calls"] = self.tool_calls
+        if self.tool_call_id:
+            payload["tool_call_id"] = self.tool_call_id
+        if self.name:
+            payload["name"] = self.name
+        return payload
 
 
 class Database:
@@ -307,12 +317,18 @@ class Database:
                     parsed = json.loads(metadata)
                 except json.JSONDecodeError:
                     parsed = {}
+            tool_calls = parsed.pop("tool_calls", None)
+            tool_call_id = parsed.pop("tool_call_id", None)
+            tool_name = parsed.pop("name", None)
             messages.append(
                 Message(
                     role=msg_row["role"],
                     content=msg_row["content"],
                     created_at=msg_row["created_at"],
                     metadata=parsed,
+                    tool_calls=tool_calls,
+                    tool_call_id=tool_call_id,
+                    name=tool_name,
                 )
             )
         payload = dict(row)

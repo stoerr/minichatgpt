@@ -9,6 +9,9 @@ class MessagePayload(BaseModel):
     content: str
     created_at: str
     metadata: Dict[str, Any] = Field(default_factory=dict)
+    tool_calls: Optional[List[Dict[str, Any]]] = None
+    tool_call_id: Optional[str] = None
+    name: Optional[str] = None
 
 
 class ConversationSummary(BaseModel):
