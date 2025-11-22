@@ -276,7 +276,7 @@ def run_search_agent(config: AppConfig, prompt: str) -> str:
         raise RuntimeError("Search prompt cannot be empty")
     client = OpenAI(api_key=config.openai.api_key)
     response = client.chat.completions.create(
-        model="gpt-5-search-api",
+        model="gpt-4o-search-preview",
         messages=[
             {"role": "user", "content": normalized},
         ],

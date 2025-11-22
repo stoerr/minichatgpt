@@ -30,6 +30,10 @@ class ChatRequest(BaseModel):
         None, description="Project to attach the conversation to when creating a new one"
     )
     message: str = Field(..., min_length=1)
+    search_agent_enabled: Optional[bool] = Field(
+        None,
+        description="Optional flag to enable or disable the search agent for this conversation",
+    )
 
 
 class ChatResponse(BaseModel):

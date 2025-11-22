@@ -70,6 +70,7 @@ const state = {
   ttsAudio: null,
   ttsAudioUrl: null,
   searchAgentEnabled: false,
+  pendingSearchAgentEnabled: null,
   captureConfig: null,
   overlayVisible: false,
   talkModeEnabled: false,
@@ -757,26 +758,42 @@ function updateTtsToggleUi() {
 
 function updateSearchAgentToggleUi() {
   if (!selectors.searchToolToggle) return;
-  selectors.searchToolToggle.checked = !!state.searchAgentEnabled;
-  selectors.searchToolToggle.disabled = !state.conversationId;
+  let displayValue = state.searchAgentEnabled;
+  if (!state.conversationId && state.pendingSearchAgentEnabled !== null) {
+    displayValue = state.pendingSearchAgentEnabled;
+  }
+  selectors.searchToolToggle.checked = !!displayValue;
+  selectors.searchToolToggle.disabled = false;
+  selectors.searchToolToggle.title = state.conversationId
+    ? ""
+    : "Applies when the next reply is sent.";
 }
 
 async function setSearchAgentEnabled(enabled) {
   if (!selectors.searchToolToggle) return;
+  const desired = !!enabled;
+  const previous = state.searchAgentEnabled;
+  state.searchAgentEnabled = desired;
+  updateSearchAgentToggleUi();
   if (!state.conversationId) {
-    selectors.searchToolToggle.checked = false;
+    state.pendingSearchAgentEnabled = desired;
+    logEvent(
+      `Search agent ${desired ? "will be enabled" : "will be disabled"} once the next reply is sent.`
+    );
     return;
   }
   try {
     const response = await apiRequest(`/conversations/${state.conversationId}/search-agent`, {
       method: "POST",
-      body: JSON.stringify({ enabled: !!enabled }),
+      body: JSON.stringify({ enabled: desired }),
     });
     state.searchAgentEnabled = !!response.search_agent_enabled;
+    state.pendingSearchAgentEnabled = null;
     updateSearchAgentToggleUi();
     logEvent(`Search agent ${state.searchAgentEnabled ? "enabled" : "disabled"}.`);
   } catch (error) {
-    selectors.searchToolToggle.checked = state.searchAgentEnabled;
+    state.searchAgentEnabled = previous;
+    updateSearchAgentToggleUi();
     alertAndLogError(error, "Failed to update search agent availability");
   }
 }
@@ -872,6 +889,7 @@ async function sendChatMessage(message) {
     const body = {
       conversation_id: state.conversationId,
       message: trimmed,
+      search_agent_enabled: state.searchAgentEnabled,
     };
     if (!state.conversationId && state.selectedProjectId) {
       body.project_id = state.selectedProjectId;
@@ -883,6 +901,7 @@ async function sendChatMessage(message) {
     state.conversationId = payload.conversation_id;
     state.conversationProjectId = payload.project_id;
     state.searchAgentEnabled = !!payload.search_agent_enabled;
+    state.pendingSearchAgentEnabled = null;
     updateSearchAgentToggleUi();
     if (state.selectedProjectId !== payload.project_id) {
       state.selectedProjectId = payload.project_id;
@@ -1541,7 +1560,7 @@ function handleProjectSelection(projectId) {
   }
   state.conversationId = null;
   state.conversationProjectId = projectId;
-  state.searchAgentEnabled = false;
+  state.pendingSearchAgentEnabled = state.searchAgentEnabled;
   updateSearchAgentToggleUi();
   renderProjectList(state.projects);
   showProjectView(projectId);
@@ -1652,6 +1671,7 @@ async function selectConversation(conversationId) {
     state.conversationId = conversationId;
     state.conversationProjectId = convo.project_id;
     state.searchAgentEnabled = !!convo.search_agent_enabled;
+    state.pendingSearchAgentEnabled = null;
     updateSearchAgentToggleUi();
     if (state.selectedProjectId !== convo.project_id) {
       state.selectedProjectId = convo.project_id;
@@ -1799,7 +1819,7 @@ function prepareNewConversation() {
   }
   state.conversationId = null;
   state.conversationProjectId = state.selectedProjectId;
-  state.searchAgentEnabled = false;
+  state.pendingSearchAgentEnabled = state.searchAgentEnabled;
   updateSearchAgentToggleUi();
   state.activeProjectId = null;
   showConversationView();

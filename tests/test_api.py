@@ -159,6 +159,46 @@ def test_tts_endpoint_returns_binary_audio(client: TestClient) -> None:
     assert response.content == b"stub audio"
 
 
+def test_search_agent_flag_on_chat_creation(client: TestClient) -> None:
+    response = client.post(
+        "/api/chat",
+        headers=auth_headers(),
+        json={"message": "Need headlines", "search_agent_enabled": True},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["search_agent_enabled"] is True
+    assert client.dummy_model.last_tools
+    tool_names = [tool["function"]["name"] for tool in client.dummy_model.last_tools or []]
+    assert "ask_search_agent" in tool_names
+
+    detail = client.get(
+        f"/api/conversations/{payload['conversation_id']}",
+        headers=auth_headers(),
+    )
+    assert detail.status_code == 200
+    assert detail.json()["search_agent_enabled"] is True
+
+    # disable via chat update
+    response = client.post(
+        "/api/chat",
+        headers=auth_headers(),
+        json={
+            "conversation_id": payload["conversation_id"],
+            "message": "turn off search",
+            "search_agent_enabled": False,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["search_agent_enabled"] is False
+
+    detail = client.get(
+        f"/api/conversations/{payload['conversation_id']}",
+        headers=auth_headers(),
+    )
+    assert detail.json()["search_agent_enabled"] is False
+
+
 def test_search_agent_toggle_and_metadata(client: TestClient) -> None:
     created = client.post(
         "/api/chat",
@@ -185,6 +225,12 @@ def test_search_agent_toggle_and_metadata(client: TestClient) -> None:
     data = follow_up.json()
     assert data["search_agent_enabled"] is True
     assert any(payload.startswith("search-results") for payload in client.dummy_model.tool_payloads)
+    system_chunks = [
+        msg["content"]
+        for msg in client.dummy_model.last_messages
+        if msg.get("role") == "system" and isinstance(msg.get("content"), str)
+    ]
+    assert any("ask_search_agent" in chunk for chunk in system_chunks)
 
     detail = client.get(f"/api/conversations/{conversation_id}", headers=auth_headers())
     assert detail.status_code == 200

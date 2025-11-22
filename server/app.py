@@ -571,18 +571,21 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         if not project:
             raise HTTPException(status_code=404, detail="Project not found")
 
+        desired_search_agent = request_payload.search_agent_enabled
+        if desired_search_agent is not None:
+            db.set_search_agent_enabled(conversation_id, bool(desired_search_agent))
+
         db.append_message(conversation_id, "user", request_payload.message)
         history = db.get_conversation(conversation_id)
         if history is None:
             raise HTTPException(status_code=404, detail="Conversation not found")
         serialized_messages = [msg.to_dict() for msg in history["messages"]]
         system_prompt = (project.get("system_prompt") or "").strip()
-        prompt_messages = serialized_messages
+        system_messages: list[dict] = []
         if system_prompt:
-            prompt_messages = [
-                {"role": "system", "content": system_prompt, "created_at": project["updated_at"]},
-                *serialized_messages,
-            ]
+            system_messages.append(
+                {"role": "system", "content": system_prompt, "created_at": project["updated_at"]}
+            )
         tool_definitions: list[dict] = []
         tool_handlers: dict[str, Callable[[dict], str]] = {}
         search_runs: list[dict[str, str]] = []
@@ -702,6 +705,31 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                 return handler(arguments)
 
             tool_executor_callable = tool_executor
+
+        tool_instruction_chunks: list[str] = []
+        if "search_documentstore" in tool_handlers:
+            tool_instruction_chunks.append(
+                "search_documentstore(query, top_k?): retrieve supporting evidence from the project's uploaded documents before answering questions that refer to them."
+            )
+        if "ask_search_agent" in tool_handlers:
+            tool_instruction_chunks.append(
+                "ask_search_agent(query): run a single live-search query for up-to-date information when the user asks about current events or facts you are unsure about."
+            )
+        if tool_instruction_chunks:
+            system_messages.append(
+                {
+                    "role": "system",
+                    "content": (
+                        "You have access to additional tools via function calls. "
+                        "Call the relevant tool(s) before responding whenever they could improve accuracy:\n- "
+                        + "\n- ".join(tool_instruction_chunks)
+                        + "\nAlways prefer tool results over speculation."
+                    ),
+                    "created_at": project["updated_at"],
+                }
+            )
+
+        prompt_messages = [*system_messages, *serialized_messages]
 
         reply = model.generate_reply(
             prompt_messages,

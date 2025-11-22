@@ -17,8 +17,12 @@ from server.app import create_app
 class DummyModel:
     def __init__(self):
         self.tool_payloads: list[str] = []
+        self.last_messages: list[dict] = []
+        self.last_tools: list[dict] | None = None
 
     def generate_reply(self, messages, *, tools=None, tool_executor=None):
+        self.last_messages = [dict(msg) for msg in messages]
+        self.last_tools = [dict(tool) for tool in tools] if tools else None
         if not messages:
             return ""
         if tools and tool_executor:
