@@ -22,9 +22,12 @@ class DummyModel:
         if not messages:
             return ""
         if tools and tool_executor:
-            payload = tool_executor(tools[0]["function"]["name"], {"query": messages[-1]["content"], "top_k": 2})
-            self.tool_payloads.append(payload)
-            return f"tool-response: {payload}"
+            outputs: list[str] = []
+            for tool in tools:
+                payload = tool_executor(tool["function"]["name"], {"query": messages[-1]["content"]})
+                self.tool_payloads.append(payload)
+                outputs.append(payload)
+            return " | ".join(outputs)
         return f"echo: {messages[-1]['content']}"
 
 
@@ -110,6 +113,10 @@ def client(config_file: Path) -> TestClient:
     summarizer_dep = getattr(app.state, "get_document_summarizer_dependency", None)
     if summarizer_dep:
         app.dependency_overrides[summarizer_dep] = lambda: summarizer
+
+    search_agent_dep = getattr(app.state, "get_search_agent_dependency", None)
+    if search_agent_dep:
+        app.dependency_overrides[search_agent_dep] = lambda: (lambda query: f"search-results:{query}")
 
     with TestClient(app) as test_client:
         test_client.captured_transcriptions = captured  # type: ignore[attr-defined]

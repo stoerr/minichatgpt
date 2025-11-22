@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import time
 
 from fastapi.testclient import TestClient
@@ -37,6 +38,7 @@ def test_chat_flow_creates_conversation(client: TestClient) -> None:
     payload = response.json()
     assert payload["reply"] == "echo: Hello world"
     assert payload["project_id"] == DEFAULT_PROJECT_ID
+    assert payload["search_agent_enabled"] is False
     conversation_id = payload["conversation_id"]
 
     detail = client.get(f"/api/conversations/{conversation_id}", headers=auth_headers())
@@ -46,6 +48,9 @@ def test_chat_flow_creates_conversation(client: TestClient) -> None:
     assert detail_payload["messages"][0]["role"] == "user"
     assert detail_payload["messages"][1]["role"] == "assistant"
     assert detail_payload["project_id"] == DEFAULT_PROJECT_ID
+    assert detail_payload["search_agent_enabled"] is False
+    assert detail_payload["messages"][0]["metadata"] == {}
+    assert detail_payload["messages"][1]["metadata"] == {}
 
     listing = client.get(
         f"/api/conversations?project_id={DEFAULT_PROJECT_ID}",
@@ -55,6 +60,7 @@ def test_chat_flow_creates_conversation(client: TestClient) -> None:
     listed = listing.json()
     assert listed[0]["id"] == conversation_id
     assert listed[0]["project_id"] == DEFAULT_PROJECT_ID
+    assert listed[0]["search_agent_enabled"] is False
 
     other_listing = client.get("/api/conversations?project_id=missing", headers=auth_headers())
     assert other_listing.status_code == 200
@@ -138,6 +144,8 @@ def test_compact_conversation(client: TestClient) -> None:
     assert data["messages"][0]["content"] == "What did we talk about?"
     assert data["messages"][1]["role"] == "assistant"
     assert data["messages"][1]["content"].startswith("Let me summarize our previous conversation:")
+    assert data["messages"][0]["metadata"] == {}
+    assert data["messages"][1]["metadata"] == {}
 
 
 def test_tts_endpoint_returns_binary_audio(client: TestClient) -> None:
@@ -149,6 +157,43 @@ def test_tts_endpoint_returns_binary_audio(client: TestClient) -> None:
     assert response.status_code == 200
     assert response.headers["content-type"] == "audio/wav"
     assert response.content == b"stub audio"
+
+
+def test_search_agent_toggle_and_metadata(client: TestClient) -> None:
+    created = client.post(
+        "/api/chat",
+        json={"message": "Kickoff"},
+        headers=auth_headers(),
+    ).json()
+    conversation_id = created["conversation_id"]
+    assert created["search_agent_enabled"] is False
+
+    toggle = client.post(
+        f"/api/conversations/{conversation_id}/search-agent",
+        headers=auth_headers(),
+        json={"enabled": True},
+    )
+    assert toggle.status_code == 200
+    assert toggle.json()["search_agent_enabled"] is True
+
+    follow_up = client.post(
+        "/api/chat",
+        headers=auth_headers(),
+        json={"conversation_id": conversation_id, "message": "latest updates"},
+    )
+    assert follow_up.status_code == 200
+    data = follow_up.json()
+    assert data["search_agent_enabled"] is True
+    assert any(payload.startswith("search-results") for payload in client.dummy_model.tool_payloads)
+
+    detail = client.get(f"/api/conversations/{conversation_id}", headers=auth_headers())
+    assert detail.status_code == 200
+    conversation = detail.json()
+    assistant_message = conversation["messages"][-1]
+    runs = assistant_message["metadata"].get("search_tool_runs", [])
+    assert len(runs) == 1
+    assert runs[0]["question"] == "latest updates"
+    assert runs[0]["answer"].startswith("search-results:latest updates")
 
 
 def test_project_management_and_move(client: TestClient) -> None:
@@ -279,7 +324,9 @@ def test_project_document_store_and_tool_search(client: TestClient) -> None:
     )
     assert response.status_code == 200
     payload = response.json()
-    assert payload["reply"].startswith("tool-response")
+    doc_results = json.loads(payload["reply"])
+    assert isinstance(doc_results.get("results"), list)
+    assert doc_results["results"]
 
     delete_resp = client.delete(
         f"/api/projects/{project_id}/documents/{document['id']}",

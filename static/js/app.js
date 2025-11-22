@@ -69,6 +69,7 @@ const state = {
   ttsEnabled: localStorage.getItem("minichatgpt_tts_enabled") === "true",
   ttsAudio: null,
   ttsAudioUrl: null,
+  searchAgentEnabled: false,
   captureConfig: null,
   overlayVisible: false,
   talkModeEnabled: false,
@@ -109,6 +110,7 @@ const selectors = {
   compactBtn: document.getElementById("compactBtn"),
   moveConversationBtn: document.getElementById("moveConversationBtn"),
   ttsToggle: document.getElementById("ttsToggle"),
+  searchToolToggle: document.getElementById("searchToolToggle"),
   pushToTalkBtn: document.getElementById("pushToTalkBtn"),
   voiceModeBtn: document.getElementById("voiceModeBtn"),
   voiceOverlay: document.getElementById("voiceOverlay"),
@@ -145,6 +147,9 @@ const selectors = {
   documentChunksModal: document.getElementById("documentChunksModal"),
   documentChunksTitle: document.getElementById("documentChunksTitle"),
   documentChunksBody: document.getElementById("documentChunksBody"),
+  searchAgentModal: document.getElementById("searchAgentModal"),
+  searchAgentQuestion: document.getElementById("searchAgentQuestion"),
+  searchAgentAnswer: document.getElementById("searchAgentAnswer"),
   activityLog: document.getElementById("activityLog"),
   activityLogCount: document.getElementById("activityLogCount"),
   clearActivityLogBtn: document.getElementById("clearActivityLogBtn"),
@@ -154,6 +159,7 @@ const selectors = {
 const modalRefs = {
   documentPreview: null,
   documentChunks: null,
+  searchAgent: null,
 };
 
 const LOG_LIMIT = 250;
@@ -470,6 +476,16 @@ function getDocumentChunksModal() {
   return modalRefs.documentChunks;
 }
 
+function getSearchAgentModal() {
+  if (!selectors.searchAgentModal || !window.bootstrap?.Modal) {
+    return null;
+  }
+  if (!modalRefs.searchAgent) {
+    modalRefs.searchAgent = new window.bootstrap.Modal(selectors.searchAgentModal);
+  }
+  return modalRefs.searchAgent;
+}
+
 function setChatThinking(isThinking) {
   const spinner = selectors.chatSpinner;
   if (!spinner) return;
@@ -716,9 +732,52 @@ async function previewDocument(projectId, documentId) {
   }
 }
 
+function showSearchAgentResult(question, answer) {
+  const normalizedQuestion = (question || "").trim() || "[No question provided]";
+  const normalizedAnswer = (answer || "").trim() || "[No answer returned]";
+  if (selectors.searchAgentQuestion) {
+    selectors.searchAgentQuestion.textContent = normalizedQuestion;
+  }
+  if (selectors.searchAgentAnswer) {
+    selectors.searchAgentAnswer.textContent = normalizedAnswer;
+  }
+  const modal = getSearchAgentModal();
+  if (modal) {
+    modal.show();
+    return;
+  }
+  alert(`Question:\n${normalizedQuestion}\n\nAnswer:\n${normalizedAnswer}`);
+}
+
 function updateTtsToggleUi() {
   if (selectors.ttsToggle) {
     selectors.ttsToggle.checked = !!state.ttsEnabled;
+  }
+}
+
+function updateSearchAgentToggleUi() {
+  if (!selectors.searchToolToggle) return;
+  selectors.searchToolToggle.checked = !!state.searchAgentEnabled;
+  selectors.searchToolToggle.disabled = !state.conversationId;
+}
+
+async function setSearchAgentEnabled(enabled) {
+  if (!selectors.searchToolToggle) return;
+  if (!state.conversationId) {
+    selectors.searchToolToggle.checked = false;
+    return;
+  }
+  try {
+    const response = await apiRequest(`/conversations/${state.conversationId}/search-agent`, {
+      method: "POST",
+      body: JSON.stringify({ enabled: !!enabled }),
+    });
+    state.searchAgentEnabled = !!response.search_agent_enabled;
+    updateSearchAgentToggleUi();
+    logEvent(`Search agent ${state.searchAgentEnabled ? "enabled" : "disabled"}.`);
+  } catch (error) {
+    selectors.searchToolToggle.checked = state.searchAgentEnabled;
+    alertAndLogError(error, "Failed to update search agent availability");
   }
 }
 
@@ -823,6 +882,8 @@ async function sendChatMessage(message) {
     });
     state.conversationId = payload.conversation_id;
     state.conversationProjectId = payload.project_id;
+    state.searchAgentEnabled = !!payload.search_agent_enabled;
+    updateSearchAgentToggleUi();
     if (state.selectedProjectId !== payload.project_id) {
       state.selectedProjectId = payload.project_id;
       updateSelectedProjectLabel();
@@ -1480,6 +1541,8 @@ function handleProjectSelection(projectId) {
   }
   state.conversationId = null;
   state.conversationProjectId = projectId;
+  state.searchAgentEnabled = false;
+  updateSearchAgentToggleUi();
   renderProjectList(state.projects);
   showProjectView(projectId);
 }
@@ -1502,6 +1565,25 @@ function renderMessages(messages = []) {
       </div>
       <div class="mt-1">${escapeHtml(msg.content).replace(/\n/g, "<br>")}</div>
     `;
+    if (msg.role === "assistant") {
+      const metadata = msg.metadata || {};
+      const searchRuns = Array.isArray(metadata.search_tool_runs) ? metadata.search_tool_runs : [];
+      if (searchRuns.length) {
+        const actions = document.createElement("div");
+        actions.className = "search-tool-actions";
+        searchRuns.forEach((run, index) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "btn btn-outline-secondary btn-sm";
+          button.textContent = searchRuns.length > 1 ? `Search #${index + 1}` : "Search agent";
+          button.addEventListener("click", () => {
+            showSearchAgentResult(run.question, run.answer);
+          });
+          actions.appendChild(button);
+        });
+        wrapper.appendChild(actions);
+      }
+    }
     selectors.messageList.appendChild(wrapper);
   });
   selectors.messageList.scrollTop = selectors.messageList.scrollHeight;
@@ -1569,6 +1651,8 @@ async function selectConversation(conversationId) {
     const convo = await apiRequest(`/conversations/${conversationId}`);
     state.conversationId = conversationId;
     state.conversationProjectId = convo.project_id;
+    state.searchAgentEnabled = !!convo.search_agent_enabled;
+    updateSearchAgentToggleUi();
     if (state.selectedProjectId !== convo.project_id) {
       state.selectedProjectId = convo.project_id;
       updateSelectedProjectLabel();
@@ -1715,6 +1799,8 @@ function prepareNewConversation() {
   }
   state.conversationId = null;
   state.conversationProjectId = state.selectedProjectId;
+  state.searchAgentEnabled = false;
+  updateSearchAgentToggleUi();
   state.activeProjectId = null;
   showConversationView();
   selectors.title.textContent = "Start chatting";
@@ -1927,6 +2013,9 @@ function registerEvents() {
   selectors.speechBtn.addEventListener("click", handleSpeechButton);
   selectors.compactBtn.addEventListener("click", compactConversation);
   selectors.moveConversationBtn?.addEventListener("click", moveConversationToProject);
+  selectors.searchToolToggle?.addEventListener("change", (event) => {
+    setSearchAgentEnabled(event.target.checked);
+  });
   if (selectors.ttsToggle) {
     selectors.ttsToggle.addEventListener("change", (event) => {
       setTtsEnabled(event.target.checked);
@@ -1965,6 +2054,7 @@ function bootstrap() {
   bindGlobalErrorLogging();
   updateActivityLogUi();
   registerEvents();
+  updateSearchAgentToggleUi();
   updateTtsToggleUi();
   if (state.token) {
     refreshWorkspace();

@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from pydantic import BaseModel, Field
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 
 class MessagePayload(BaseModel):
     role: str
     content: str
     created_at: str
+    metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
 class ConversationSummary(BaseModel):
@@ -16,6 +17,7 @@ class ConversationSummary(BaseModel):
     project_id: str
     created_at: str
     updated_at: str
+    search_agent_enabled: bool
 
 
 class ConversationDetail(ConversationSummary):
@@ -37,6 +39,7 @@ class ChatResponse(BaseModel):
     project_id: str
     reply: str
     messages: List[MessagePayload]
+    search_agent_enabled: bool
 
 
 class RenameConversation(BaseModel):
@@ -65,6 +68,14 @@ class ProjectUpsert(BaseModel):
 
 class MoveConversation(BaseModel):
     project_id: str = Field(..., min_length=1)
+
+
+class SearchAgentToggle(BaseModel):
+    enabled: bool
+
+
+class SearchAgentStatus(BaseModel):
+    search_agent_enabled: bool
 
 
 class DocumentSummary(BaseModel):

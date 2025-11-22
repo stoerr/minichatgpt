@@ -24,6 +24,7 @@ from .openai_client import (
     build_chat_model,
     build_embedding_client,
     build_document_summarizer,
+    run_search_agent,
     synthesize_speech,
     transcribe_audio,
 )
@@ -41,6 +42,8 @@ from .schemas import (
     ProjectPayload,
     ProjectUpsert,
     RenameConversation,
+    SearchAgentStatus,
+    SearchAgentToggle,
     TextToSpeechRequest,
 )
 
@@ -63,6 +66,9 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
 
     def perform_tts(text: str) -> tuple[bytes, str]:
         return synthesize_speech(config, text)
+
+    def perform_search_agent(prompt: str) -> str:
+        return run_search_agent(config, prompt)
 
     static_directory = config.server.static_dir
     static_directory.mkdir(parents=True, exist_ok=True)
@@ -97,6 +103,13 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
 
     def get_tts_generator() -> Callable[[str], tuple[bytes, str]]:
         return perform_tts
+
+    search_agent_executor: Callable[[str], str] | None = None
+    if config.openai.api_key:
+        search_agent_executor = perform_search_agent
+
+    def get_search_agent() -> Callable[[str], str] | None:
+        return search_agent_executor
 
     def summarize_messages(messages: list[dict], model: ChatModel) -> str:
         if not messages:
@@ -136,13 +149,25 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             )
         return embedder
 
-    def serialize_detail(conversation: dict) -> ConversationDetail:
-        return ConversationDetail(
+    def serialize_summary(conversation: dict) -> ConversationSummary:
+        return ConversationSummary(
             id=conversation["id"],
             title=conversation["title"],
             project_id=conversation["project_id"],
             created_at=conversation["created_at"],
             updated_at=conversation["updated_at"],
+             search_agent_enabled=bool(conversation.get("search_agent_enabled")),
+        )
+
+    def serialize_detail(conversation: dict) -> ConversationDetail:
+        summary = serialize_summary(conversation)
+        return ConversationDetail(
+            id=summary.id,
+            title=summary.title,
+            project_id=summary.project_id,
+            created_at=summary.created_at,
+            updated_at=summary.updated_at,
+            search_agent_enabled=summary.search_agent_enabled,
             messages=[MessagePayload(**msg.to_dict()) for msg in conversation["messages"]],
         )
 
@@ -182,6 +207,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
     app.state.get_tts_dependency = get_tts_generator  # type: ignore[attr-defined]
     app.state.get_embedding_dependency = get_embedder  # type: ignore[attr-defined]
     app.state.get_document_summarizer_dependency = get_summarizer  # type: ignore[attr-defined]
+    app.state.get_search_agent_dependency = get_search_agent  # type: ignore[attr-defined]
 
     @app.get("/", response_class=FileResponse)
     def home(cfg: AppConfig = Depends(get_config)) -> FileResponse:
@@ -211,7 +237,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         db: Database = Depends(get_db),
     ) -> List[ConversationSummary]:
         payload = db.list_conversations(project_id)
-        return [ConversationSummary(**item) for item in payload]
+        return [serialize_summary(item) for item in payload]
 
     @app.get(
         "/api/conversations/{conversation_id}",
@@ -458,6 +484,29 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         db.update_title(conversation_id, payload.title)
 
     @app.post(
+        "/api/conversations/{conversation_id}/search-agent",
+        response_model=SearchAgentStatus,
+        dependencies=[Depends(require_auth)],
+    )
+    def toggle_search_agent(
+        conversation_id: str,
+        payload: SearchAgentToggle,
+        db: Database = Depends(get_db),
+        search_agent: Callable[[str], str] | None = Depends(get_search_agent),
+    ) -> SearchAgentStatus:
+        conversation = db.get_conversation(conversation_id)
+        if not conversation:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        desired = bool(payload.enabled)
+        if desired and search_agent is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Search agent is not configured",
+            )
+        db.set_search_agent_enabled(conversation_id, desired)
+        return SearchAgentStatus(search_agent_enabled=desired)
+
+    @app.post(
         "/api/conversations/{conversation_id}/move",
         response_model=ConversationDetail,
         dependencies=[Depends(require_auth)],
@@ -500,6 +549,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         db: Database = Depends(get_db),
         model: ChatModel = Depends(get_chat_model),
         embedder: EmbeddingClient | None = Depends(get_embedder),
+        search_agent: Callable[[str], str] | None = Depends(get_search_agent),
     ) -> ChatResponse:
         conversation_id = request_payload.conversation_id
         conversation = None
@@ -533,10 +583,12 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                 {"role": "system", "content": system_prompt, "created_at": project["updated_at"]},
                 *serialized_messages,
             ]
-        tool_definitions: list[dict] | None = None
-        tool_executor_callable = None
+        tool_definitions: list[dict] = []
+        tool_handlers: dict[str, Callable[[dict], str]] = {}
+        search_runs: list[dict[str, str]] = []
+
         if embedder and db.project_has_documents(project_id):
-            tool_definitions = [
+            tool_definitions.append(
                 {
                     "type": "function",
                     "function": {
@@ -561,11 +613,9 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                         },
                     },
                 }
-            ]
+            )
 
-            def tool_executor(name: str, arguments: dict) -> str:
-                if name != "search_documentstore":
-                    return json.dumps({"error": f"Unknown tool {name}"})
+            def search_documents(arguments: dict) -> str:
                 query = (arguments.get("query") or "").strip()
                 top_k = int(arguments.get("top_k", 5) or 5)
                 top_k = max(1, min(10, top_k))
@@ -603,14 +653,65 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                     ]
                 return json.dumps({"results": formatted})
 
+            tool_handlers["search_documentstore"] = search_documents
+
+        conversation_has_search_agent = bool(history.get("search_agent_enabled"))
+        if conversation_has_search_agent and search_agent:
+            tool_definitions.append(
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "ask_search_agent",
+                        "description": "Use when you need current information from the web. Sends your query to the search agent and returns its answer.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "query": {
+                                    "type": "string",
+                                    "description": "Question or keywords that should be answered with live search.",
+                                }
+                            },
+                            "required": ["query"],
+                            "additionalProperties": False,
+                        },
+                    },
+                }
+            )
+
+            def run_search(arguments: dict) -> str:
+                query = (arguments.get("query") or "").strip()
+                if not query:
+                    return json.dumps({"error": "Query is required"})
+                try:
+                    response_text = search_agent(query).strip()
+                except Exception as exc:  # pragma: no cover - defensive logging
+                    logger.exception("Search agent failed")
+                    response_text = f"Search agent error: {exc}"
+                search_runs.append({"question": query, "answer": response_text})
+                return response_text
+
+            tool_handlers["ask_search_agent"] = run_search
+
+        tool_executor_callable = None
+        tools_payload: list[dict] | None = tool_definitions or None
+        if tool_handlers:
+            def tool_executor(name: str, arguments: dict) -> str:
+                handler = tool_handlers.get(name)
+                if not handler:
+                    return json.dumps({"error": f"Unknown tool {name}"})
+                return handler(arguments)
+
             tool_executor_callable = tool_executor
 
         reply = model.generate_reply(
             prompt_messages,
-            tools=tool_definitions,
+            tools=tools_payload,
             tool_executor=tool_executor_callable,
         )
-        db.append_message(conversation_id, "assistant", reply)
+        metadata: dict[str, list[dict[str, str]]] = {}
+        if search_runs:
+            metadata["search_tool_runs"] = search_runs
+        db.append_message(conversation_id, "assistant", reply, metadata=metadata or None)
         updated = db.get_conversation(conversation_id)
         if updated is None:
             raise HTTPException(status_code=404, detail="Conversation not found")
@@ -622,6 +723,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             project_id=detail.project_id,
             reply=reply,
             messages=detail.messages,
+            search_agent_enabled=detail.search_agent_enabled,
         )
 
     @app.post(

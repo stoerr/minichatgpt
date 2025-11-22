@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3
@@ -8,7 +8,7 @@ import threading
 import uuid
 import json
 import math
-from typing import Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 
 ISO_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
@@ -20,9 +20,15 @@ class Message:
     role: str
     content: str
     created_at: str
+    metadata: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
-        return {"role": self.role, "content": self.content, "created_at": self.created_at}
+        return {
+            "role": self.role,
+            "content": self.content,
+            "created_at": self.created_at,
+            "metadata": dict(self.metadata or {}),
+        }
 
 
 class Database:
@@ -54,6 +60,7 @@ class Database:
                     id TEXT PRIMARY KEY,
                     title TEXT NOT NULL,
                     project_id TEXT NOT NULL,
+                    search_agent_enabled INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE RESTRICT
@@ -65,6 +72,7 @@ class Database:
                     role TEXT NOT NULL,
                     content TEXT NOT NULL,
                     created_at TEXT NOT NULL,
+                    metadata TEXT NOT NULL DEFAULT '{}',
                     FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
                 );
 
@@ -112,6 +120,8 @@ class Database:
             )
         self._ensure_default_project()
         self._ensure_project_column()
+        self._ensure_search_agent_column()
+        self._ensure_message_metadata_column()
         self._ensure_document_summary_column()
         self._ensure_chunk_table()
 
@@ -152,6 +162,24 @@ class Database:
             self._conn.execute(
                 "UPDATE conversations SET project_id = ? WHERE project_id IS NULL OR project_id = ''",
                 (DEFAULT_PROJECT_ID,),
+            )
+            self._conn.commit()
+
+    def _ensure_search_agent_column(self) -> None:
+        cursor = self._conn.execute("PRAGMA table_info(conversations)")
+        columns = {row["name"] for row in cursor.fetchall()}
+        if "search_agent_enabled" not in columns:
+            self._conn.execute(
+                "ALTER TABLE conversations ADD COLUMN search_agent_enabled INTEGER NOT NULL DEFAULT 0"
+            )
+            self._conn.commit()
+
+    def _ensure_message_metadata_column(self) -> None:
+        cursor = self._conn.execute("PRAGMA table_info(messages)")
+        columns = {row["name"] for row in cursor.fetchall()}
+        if "metadata" not in columns:
+            self._conn.execute(
+                "ALTER TABLE messages ADD COLUMN metadata TEXT NOT NULL DEFAULT '{}'"
             )
             self._conn.commit()
 
@@ -241,7 +269,7 @@ class Database:
         if project_id:
             cursor = self._conn.execute(
                 """
-                SELECT id, title, created_at, updated_at, project_id
+                SELECT id, title, created_at, updated_at, project_id, search_agent_enabled
                 FROM conversations
                 WHERE project_id = ?
                 ORDER BY updated_at DESC
@@ -250,23 +278,43 @@ class Database:
             )
         else:
             cursor = self._conn.execute(
-                "SELECT id, title, created_at, updated_at, project_id FROM conversations ORDER BY updated_at DESC"
+                "SELECT id, title, created_at, updated_at, project_id, search_agent_enabled FROM conversations ORDER BY updated_at DESC"
             )
         return [dict(row) for row in cursor.fetchall()]
 
     def get_conversation(self, conversation_id: str) -> dict | None:
         convo_cur = self._conn.execute(
-            "SELECT id, title, created_at, updated_at, project_id FROM conversations WHERE id = ?",
+            """
+            SELECT id, title, created_at, updated_at, project_id, search_agent_enabled
+            FROM conversations
+            WHERE id = ?
+            """,
             (conversation_id,),
         )
         row = convo_cur.fetchone()
         if not row:
             return None
         messages_cur = self._conn.execute(
-            "SELECT role, content, created_at FROM messages WHERE conversation_id = ? ORDER BY id",
+            "SELECT role, content, created_at, metadata FROM messages WHERE conversation_id = ? ORDER BY id",
             (conversation_id,),
         )
-        messages = [Message(**dict(msg_row)) for msg_row in messages_cur.fetchall()]
+        messages = []
+        for msg_row in messages_cur.fetchall():
+            metadata = msg_row["metadata"]
+            parsed: Dict[str, Any] = {}
+            if metadata:
+                try:
+                    parsed = json.loads(metadata)
+                except json.JSONDecodeError:
+                    parsed = {}
+            messages.append(
+                Message(
+                    role=msg_row["role"],
+                    content=msg_row["content"],
+                    created_at=msg_row["created_at"],
+                    metadata=parsed,
+                )
+            )
         payload = dict(row)
         payload["messages"] = messages
         return payload
@@ -301,15 +349,18 @@ class Database:
         now = self._now()
         compact_prompt = "What did we talk about?"
         messages = [
-            ("user", compact_prompt, now),
-            ("assistant", content, self._now()),
+            ("user", compact_prompt, now, {}),
+            ("assistant", content, self._now(), {}),
         ]
         with self._lock:
             self._conn.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
-            for role, message_content, created_at in messages:
+            for role, message_content, created_at, metadata in messages:
                 self._conn.execute(
-                    "INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)",
-                    (conversation_id, role, message_content, created_at),
+                    """
+                    INSERT INTO messages (conversation_id, role, content, created_at, metadata)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (conversation_id, role, message_content, created_at, json.dumps(metadata)),
                 )
             self._conn.execute(
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",
@@ -317,18 +368,36 @@ class Database:
             )
             self._conn.commit()
 
-    def append_message(self, conversation_id: str, role: str, content: str) -> None:
+    def append_message(
+        self,
+        conversation_id: str,
+        role: str,
+        content: str,
+        *,
+        metadata: Dict[str, Any] | None = None,
+    ) -> None:
         now = self._now()
+        metadata_json = json.dumps(metadata or {})
         with self._lock:
             self._conn.execute(
-                "INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)",
-                (conversation_id, role, content, now),
+                """
+                INSERT INTO messages (conversation_id, role, content, created_at, metadata)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (conversation_id, role, content, now, metadata_json),
             )
             self._conn.execute(
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",
                 (now, conversation_id),
             )
             self._conn.commit()
+
+    def set_search_agent_enabled(self, conversation_id: str, enabled: bool) -> None:
+        now = self._now()
+        self._execute(
+            "UPDATE conversations SET search_agent_enabled = ?, updated_at = ? WHERE id = ?",
+            (1 if enabled else 0, now, conversation_id),
+        )
 
     # Document helpers
     def add_document(

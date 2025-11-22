@@ -269,3 +269,27 @@ body {
   border-color: #94a3b8;
   box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.15);
 }
+
+.chat-message .search-tool-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+.chat-message .search-tool-actions .btn {
+  font-size: 0.75rem;
+  padding-inline: 0.75rem;
+}
+
+.search-agent-question,
+.search-agent-answer {
+  background-color: #f8f9fa;
+  border: 1px solid #e2e3e5;
+  border-radius: 0.25rem;
+  padding: 0.75rem;
+  white-space: pre-wrap;
+  max-height: 40vh;
+  overflow: auto;
+}

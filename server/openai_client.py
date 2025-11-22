@@ -39,6 +39,10 @@ class ChatModel(Protocol):
     ) -> str: ...
 
 
+class DocumentSummarizer(Protocol):
+    def summarize(self, text: str) -> str: ...
+
+
 @dataclass
 class OpenAIChatModel:
     api_key: str
@@ -259,8 +263,25 @@ class SimpleDocumentSummarizer:
         if summary:
             if not summary.endswith("."):
                 summary += "."
-            return summary
-        return normalized[:200]
+        return summary
+
+
+def run_search_agent(config: AppConfig, prompt: str) -> str:
+    if OpenAI is None:
+        raise RuntimeError("openai package is required but not installed")
+    if not config.openai.api_key:
+        raise RuntimeError("Set OPENAI api_key in configuration for search agent support")
+    normalized = (prompt or "").strip()
+    if not normalized:
+        raise RuntimeError("Search prompt cannot be empty")
+    client = OpenAI(api_key=config.openai.api_key)
+    response = client.chat.completions.create(
+        model="gpt-5-search-api",
+        messages=[
+            {"role": "user", "content": normalized},
+        ],
+    )
+    return (response.choices[0].message.content or "").strip()
 
 
 def build_document_summarizer(config: AppConfig) -> DocumentSummarizer | None:
@@ -286,6 +307,5 @@ __all__ = [
     "DocumentSummarizer",
     "transcribe_audio",
     "synthesize_speech",
+    "run_search_agent",
 ]
-class DocumentSummarizer(Protocol):
-    def summarize(self, text: str) -> str: ...
