@@ -6,13 +6,20 @@ const path = require("path");
 const crypto = require("crypto");
 
 function parseArgs(argv) {
-  const options = { config: ".minichatgpt.sync", dryRun: false, verbose: false };
+  const options = {
+    config: ".minichatgpt.sync",
+    dryRun: false,
+    verbose: false,
+    help: false,
+  };
   for (let i = 2; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--dry-run") {
       options.dryRun = true;
     } else if (arg === "--verbose") {
       options.verbose = true;
+    } else if (arg === "-h" || arg === "--help") {
+      options.help = true;
     } else if (arg === "--config" && argv[i + 1]) {
       options.config = argv[i + 1];
       i += 1;
@@ -21,6 +28,22 @@ function parseArgs(argv) {
     }
   }
   return options;
+}
+
+function printHelp() {
+  const helpText = `
+Usage: synctool [options]
+
+Options:
+  --config <path>   Path to .minichatgpt.sync (default: .minichatgpt.sync)
+  --dry-run         Show planned uploads/updates/deletes without calling the API
+  --verbose         Log skipped files and API actions
+  -h, --help        Show this help
+
+The config JSON must include: url, projectId, token, include (array of globs), optional exclude.
+Sync is hash-based (md5) and uses the /api/projects/{projectId}/files endpoints with X-Sync-Token auth.
+`;
+  process.stdout.write(helpText.trimStart());
 }
 
 async function loadConfig(configPath) {
@@ -146,7 +169,15 @@ async function apiRequest(baseUrl, token, method, body, verbose) {
   });
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(`Request failed (${response.status}): ${text || response.statusText}`);
+    const hint =
+      response.status === 404
+        ? " (project not found? check projectId)"
+        : response.status === 401
+        ? " (sync token invalid?)"
+        : "";
+    throw new Error(
+      `Request failed (${response.status}${hint}) for ${baseUrl}: ${text || response.statusText}`
+    );
   }
   const contentType = response.headers.get("content-type") || "";
   if (contentType.includes("application/json")) {
@@ -204,10 +235,17 @@ function diffFiles(localFiles, remoteFiles) {
 async function main() {
   try {
     const args = parseArgs(process.argv);
+    if (args.help) {
+      printHelp();
+      return;
+    }
     const rootDir = process.cwd();
     const config = await loadConfig(path.resolve(rootDir, args.config));
 
     const baseUrl = `${config.url}/api/projects/${encodeURIComponent(config.projectId)}/files`;
+    if (args.verbose) {
+      process.stderr.write(`Syncing project=${config.projectId} via ${baseUrl}\n`);
+    }
     const localFiles = await collectFiles(rootDir, config.include, config.exclude, args.verbose);
 
     if (args.verbose) {
