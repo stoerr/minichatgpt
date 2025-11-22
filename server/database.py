@@ -92,6 +92,7 @@ class Database:
                 CREATE TABLE IF NOT EXISTS documents (
                     id TEXT PRIMARY KEY,
                     project_id TEXT NOT NULL,
+                    kb_file_id TEXT,
                     name TEXT NOT NULL,
                     original_filename TEXT NOT NULL,
                     mime_type TEXT NOT NULL,
@@ -152,6 +153,7 @@ class Database:
         self._ensure_document_summary_column()
         self._ensure_chunk_table()
         self._ensure_kb_tables()
+        self._ensure_kb_link_column()
 
     def close(self) -> None:
         self._conn.close()
@@ -216,6 +218,9 @@ class Database:
         columns = {row["name"] for row in cursor.fetchall()}
         if "summary" not in columns:
             self._conn.execute("ALTER TABLE documents ADD COLUMN summary TEXT NOT NULL DEFAULT ''")
+            self._conn.commit()
+        if "kb_file_id" not in columns:
+            self._conn.execute("ALTER TABLE documents ADD COLUMN kb_file_id TEXT")
             self._conn.commit()
 
     def _ensure_chunk_table(self) -> None:
@@ -472,6 +477,7 @@ class Database:
         content: str,
         summary: str,
         embedding: List[float],
+        kb_file_id: str | None = None,
     ) -> str:
         document_id = uuid.uuid4().hex
         now = self._now()
@@ -480,12 +486,13 @@ class Database:
         self._execute(
             """
             INSERT INTO documents (
-                id, project_id, name, original_filename, mime_type, size, content, summary, embedding, embedding_norm, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                id, project_id, kb_file_id, name, original_filename, mime_type, size, content, summary, embedding, embedding_norm, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 document_id,
                 project_id,
+                kb_file_id,
                 name,
                 original_filename,
                 mime_type,
@@ -503,7 +510,7 @@ class Database:
     def list_documents(self, project_id: str) -> List[dict]:
         cursor = self._conn.execute(
             """
-            SELECT id, project_id, name, original_filename, mime_type, size, summary, created_at, updated_at
+            SELECT id, project_id, kb_file_id, name, original_filename, mime_type, size, summary, created_at, updated_at
             FROM documents
             WHERE project_id = ?
             ORDER BY updated_at DESC
@@ -521,7 +528,7 @@ class Database:
     def get_document(self, project_id: str, document_id: str) -> Optional[dict]:
         cursor = self._conn.execute(
             """
-            SELECT id, project_id, name, original_filename, mime_type, size, content, summary, embedding, embedding_norm, created_at, updated_at
+            SELECT id, project_id, kb_file_id, name, original_filename, mime_type, size, content, summary, embedding, embedding_norm, created_at, updated_at
             FROM documents
             WHERE id = ? AND project_id = ?
             """,
@@ -552,6 +559,65 @@ class Database:
         self._execute(
             "UPDATE documents SET summary = ?, updated_at = ? WHERE id = ?",
             (summary, now, document_id),
+        )
+
+    def get_document_by_kb_file_id(self, kb_file_id: str) -> dict | None:
+        cursor = self._conn.execute(
+            """
+            SELECT id, project_id, kb_file_id, name, original_filename, mime_type, size, content, summary, embedding, embedding_norm, created_at, updated_at
+            FROM documents
+            WHERE kb_file_id = ?
+            """,
+            (kb_file_id,),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return None
+        data = dict(row)
+        data["embedding"] = json.loads(data["embedding"])
+        return data
+
+    def update_document_content(
+        self,
+        document_id: str,
+        *,
+        name: str,
+        original_filename: str,
+        mime_type: str,
+        size: int,
+        content: str,
+        summary: str,
+        embedding: List[float],
+    ) -> None:
+        now = self._now()
+        embedding_norm = math.sqrt(sum(value * value for value in embedding)) or 1e-8
+        self._execute(
+            """
+            UPDATE documents
+            SET name = ?, original_filename = ?, mime_type = ?, size = ?, content = ?, summary = ?, embedding = ?, embedding_norm = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                name,
+                original_filename,
+                mime_type,
+                size,
+                content,
+                summary,
+                json.dumps(embedding),
+                embedding_norm,
+                now,
+                document_id,
+            ),
+        )
+
+    def update_document_names(self, document_id: str, *, name: str, original_filename: str) -> None:
+        now = self._now()
+        self._execute(
+            """
+            UPDATE documents SET name = ?, original_filename = ?, updated_at = ? WHERE id = ?
+            """,
+            (name, original_filename, now, document_id),
         )
 
     def add_document_chunk(
@@ -677,6 +743,12 @@ class Database:
         )
         return [dict(row) for row in cursor.fetchall()]
 
+    def delete_document_chunks(self, document_id: str) -> None:
+        self._execute("DELETE FROM document_chunks WHERE document_id = ?", (document_id,))
+
+    def unlink_kb_file(self, kb_file_id: str) -> None:
+        self._execute("UPDATE documents SET kb_file_id = NULL WHERE kb_file_id = ?", (kb_file_id,))
+
     def delete_project(self, project_id: str) -> None:
         with self._lock:
             self._conn.execute("DELETE FROM document_chunks WHERE project_id = ?", (project_id,))
@@ -716,6 +788,13 @@ class Database:
                 """
             )
 
+    def _ensure_kb_link_column(self) -> None:
+        cursor = self._conn.execute("PRAGMA table_info(documents)")
+        columns = {row["name"] for row in cursor.fetchall()}
+        if "kb_file_id" not in columns:
+            self._conn.execute("ALTER TABLE documents ADD COLUMN kb_file_id TEXT")
+            self._conn.commit()
+
     def list_kb_files(self, project_id: str) -> List[dict]:
         cursor = self._conn.execute(
             """
@@ -736,6 +815,16 @@ class Database:
             WHERE id = ? AND project_id = ?
             """,
             (file_id, project_id),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return None
+        return dict(row)
+
+    def get_kb_file_by_id(self, file_id: str) -> dict | None:
+        cursor = self._conn.execute(
+            "SELECT id, project_id, path, md5, size, content, created_at, updated_at FROM kb_files WHERE id = ?",
+            (file_id,),
         )
         row = cursor.fetchone()
         if not row:

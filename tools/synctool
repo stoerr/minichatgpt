@@ -200,11 +200,13 @@ async function createRemoteFile(baseUrl, token, file) {
 }
 
 async function updateRemoteFile(baseUrl, token, fileId, file) {
-  const body = {
-    path: file.path,
-    md5: file.md5,
-    content_base64: file.content.toString("base64"),
-  };
+  const body = { path: file.path };
+  if (!file.renameOnly) {
+    body.md5 = file.md5;
+    body.content_base64 = file.content.toString("base64");
+  } else if (file.md5) {
+    body.md5 = file.md5;
+  }
   return apiRequest(`${baseUrl}/${encodeURIComponent(fileId)}`, token, "PUT", body);
 }
 
@@ -214,21 +216,39 @@ async function deleteRemoteFile(baseUrl, token, fileId) {
 
 function diffFiles(localFiles, remoteFiles) {
   const remoteByPath = new Map();
+  const remoteByMd5 = new Map();
   for (const file of remoteFiles) {
     remoteByPath.set(file.path, file);
+    const list = remoteByMd5.get(file.md5) || [];
+    list.push(file);
+    remoteByMd5.set(file.md5, list);
   }
   const uploads = [];
   const updates = [];
+  const consumedRemoteIds = new Set();
   for (const local of localFiles) {
     const remote = remoteByPath.get(local.path);
     if (!remote) {
-      uploads.push(local);
+      const candidates = remoteByMd5.get(local.md5) || [];
+      const available = candidates.find((c) => !consumedRemoteIds.has(c.id));
+      if (available) {
+        consumedRemoteIds.add(available.id);
+        updates.push({ ...local, id: available.id, renameOnly: true });
+      } else {
+        uploads.push(local);
+      }
     } else if (remote.md5 !== local.md5) {
       updates.push({ ...local, id: remote.id });
+      consumedRemoteIds.add(remote.id);
+    }
+    if (remote) {
+      consumedRemoteIds.add(remote.id);
     }
   }
   const localPaths = new Set(localFiles.map((f) => f.path));
-  const deletes = remoteFiles.filter((remote) => !localPaths.has(remote.path));
+  const deletes = remoteFiles.filter(
+    (remote) => !localPaths.has(remote.path) && !consumedRemoteIds.has(remote.id)
+  );
   return { uploads, updates, deletes };
 }
 
@@ -275,7 +295,8 @@ async function main() {
     for (const file of updates) {
       const result = await updateRemoteFile(baseUrl, config.token, file.id, file);
       if (args.verbose) {
-        process.stderr.write(`Updated ${result.path} (${result.id})\n`);
+        const action = file.renameOnly ? "Renamed" : "Updated";
+        process.stderr.write(`${action} ${result.path} (${result.id})\n`);
       }
     }
 

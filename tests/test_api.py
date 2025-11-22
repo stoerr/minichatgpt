@@ -391,6 +391,14 @@ def test_project_document_store_and_tool_search(client: TestClient) -> None:
     assert upload.status_code == 201
     document = upload.json()
     assert document["project_id"] == project_id
+    # should appear in sync listing
+    sync_listing = client.get(
+        f"/api/projects/{project_id}/files",
+        headers=sync_headers(),
+    )
+    assert sync_listing.status_code == 200
+    paths = [item["path"] for item in sync_listing.json()]
+    assert "notes.md" in paths
 
     def fetch_listing():
         response = client.get(
@@ -452,6 +460,11 @@ def test_project_document_store_and_tool_search(client: TestClient) -> None:
         headers=auth_headers(),
     )
     assert missing_doc.status_code == 404
+    sync_after_delete = client.get(
+        f"/api/projects/{project_id}/files",
+        headers=sync_headers(),
+    ).json()
+    assert "notes.md" not in [item["path"] for item in sync_after_delete]
 
 
 def test_sync_requires_token(client: TestClient) -> None:
@@ -507,22 +520,23 @@ def test_sync_crud_flow(client: TestClient) -> None:
     assert detail.status_code == 200
     assert base64.b64decode(detail.json()["content_base64"]) == content
 
-    updated_content = b"updated sync"
-    updated_digest = hashlib.md5(updated_content).hexdigest()
+    # rename-only, no reupload
     update = client.put(
         f"/api/projects/{project_id}/files/{file_id}",
         headers=sync_headers(),
-        json={
-            "path": "docs/hello-renamed.txt",
-            "md5": updated_digest,
-            "content_base64": base64.b64encode(updated_content).decode("utf-8"),
-        },
+        json={"path": "docs/hello-renamed.txt"},
     )
     assert update.status_code == 200
     payload = update.json()
     assert payload["path"] == "docs/hello-renamed.txt"
-    assert payload["md5"] == updated_digest
-    assert payload["size"] == len(updated_content)
+    assert payload["md5"] == digest
+    assert payload["size"] == len(content)
+
+    docs_list = client.get(
+        f"/api/projects/{project_id}/documents",
+        headers=auth_headers(),
+    ).json()
+    assert any(doc["name"] == "docs/hello-renamed.txt" for doc in docs_list)
 
     delete_resp = client.delete(
         f"/api/projects/{project_id}/files/{file_id}",

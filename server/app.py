@@ -395,6 +395,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         db: Database = Depends(get_db),
         embedder: EmbeddingClient = Depends(require_embedding_client),
         summarizer: DocumentSummarizer | None = Depends(get_summarizer),
+        cfg: AppConfig = Depends(get_config),
     ) -> DocumentSummary:
         project = db.get_project(project_id)
         if not project:
@@ -402,67 +403,28 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         payload = await file.read()
         if not payload:
             raise HTTPException(status_code=400, detail="Document is empty")
-        try:
-            text_content = payload.decode("utf-8")
-        except UnicodeDecodeError:
-            text_content = payload.decode("utf-8", errors="ignore")
-        normalized = text_content.strip()
-        if not normalized:
-            raise HTTPException(status_code=400, detail="Document must contain readable text")
-        chunks = chunk_document(text_content)
-        if not chunks:
-            chunks = [
-                {
-                    "heading": "Document",
-                    "content": normalized,
-                    "summary": normalized[:200],
-                }
-            ]
-        document_summary = chunks[0]["summary"] or normalized[:200]
-        embedding = embedder.embed(normalized)
-        safe_name = (file.filename or "Document").strip() or "Document"
-        document_id = db.add_document(
-            project_id,
-            safe_name[:120],
-            file.filename or safe_name,
-            file.content_type or "text/plain",
-            len(payload),
-            text_content,
-            document_summary,
-            embedding,
-        )
-        chunk_records: list[dict] = []
-        for index, chunk in enumerate(chunks):
-            chunk_embedding = embedder.embed(chunk["content"])
-            chunk_id = db.add_document_chunk(
-                document_id=document_id,
-                project_id=project_id,
-                chunk_index=index,
-                heading=chunk["heading"],
-                content=chunk["content"],
-                summary=chunk["summary"],
-                embedding=chunk_embedding,
+        if len(payload) > cfg.sync.max_file_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail="File too large",
             )
-            chunk_records.append({"chunk_id": chunk_id, "content": chunk["content"]})
-        document = db.get_document(project_id, document_id)
+        safe_name = (file.filename or "Document").strip() or "Document"
+        kb_path = _ensure_unique_kb_path(project_id, _sanitize_filename(safe_name), db)
+        md5 = hashlib.md5(payload).hexdigest()
+        size_bytes = len(payload)
+        kb_file_id = db.create_kb_file(project_id, kb_path, md5, payload, size_bytes)
+        doc_id = upsert_synced_document(
+            project_id=project_id,
+            kb_file_id=kb_file_id,
+            path=kb_path,
+            content_bytes=payload,
+            embedder=embedder,
+            summarizer=summarizer,
+            db=db,
+        )
+        document = db.get_document(project_id, doc_id)
         if not document:
             raise HTTPException(status_code=500, detail="Unable to load saved document")
-
-        if summarizer:
-            def background_task() -> None:
-                try:
-                    doc_summary = summarizer.summarize(text_content)
-                    if doc_summary:
-                        db.update_document_summary(document_id, doc_summary)
-                    for record in chunk_records:
-                        chunk_summary = summarizer.summarize(record["content"])
-                        if chunk_summary:
-                            db.update_chunk_summary(record["chunk_id"], chunk_summary)
-                except Exception:
-                    logger.exception("Summarization failed for document %s", document_id)
-
-            threading.Thread(target=background_task, daemon=True).start()
-
         return serialize_document(document)
 
     @app.delete(
@@ -480,7 +442,10 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         document = db.get_document(project_id, document_id)
         if not document:
             raise HTTPException(status_code=404, detail="Document not found")
+        kb_file_id = document.get("kb_file_id")
         db.delete_document(project_id, document_id)
+        if kb_file_id:
+            db.delete_kb_file(project_id, kb_file_id)
 
     def _normalize_sync_path(raw_path: str) -> str:
         if not raw_path or not raw_path.strip():
@@ -495,6 +460,23 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="Invalid path")
         return normalized
 
+    def _sanitize_filename(name: str) -> str:
+        cleaned = name.strip() or "file"
+        # discard any path components
+        cleaned = cleaned.replace("\\", "/").split("/")[-1]
+        return cleaned or "file"
+
+    def _ensure_unique_kb_path(project_id: str, desired: str, db: Database) -> str:
+        base = PurePosixPath(desired)
+        stem = base.stem or "file"
+        suffix = base.suffix
+        candidate = str(base)
+        counter = 1
+        while db.get_kb_file_by_path(project_id, candidate):
+            candidate = f"{stem}-{counter}{suffix}"
+            counter += 1
+        return candidate
+
     def _decode_content(content_base64: str) -> bytes:
         try:
             return base64.b64decode(content_base64.encode("utf-8"), validate=True)
@@ -507,6 +489,12 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="MD5 hash does not match content")
         return digest
 
+    def _decode_bytes_to_text(payload: bytes) -> str:
+        try:
+            return payload.decode("utf-8")
+        except UnicodeDecodeError:
+            return payload.decode("utf-8", errors="ignore")
+
     def _ensure_project_exists(project_id: str, db: Database) -> None:
         if not db.get_project(project_id):
             raise HTTPException(status_code=404, detail="Project not found")
@@ -516,6 +504,91 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(
                 status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="File too large"
             )
+
+    def upsert_synced_document(
+        *,
+        project_id: str,
+        kb_file_id: str,
+        path: str,
+        content_bytes: bytes,
+        embedder: EmbeddingClient,
+        summarizer: DocumentSummarizer | None,
+        db: Database,
+    ) -> str:
+        text_content = _decode_bytes_to_text(content_bytes)
+        normalized = text_content.strip()
+        if not normalized:
+            raise HTTPException(status_code=400, detail="Document must contain readable text")
+        chunks = chunk_document(text_content)
+        if not chunks:
+            chunks = [
+                {
+                    "heading": "Document",
+                    "content": normalized,
+                    "summary": normalized[:200],
+                }
+            ]
+        document_summary = chunks[0]["summary"] or normalized[:200]
+        embedding = embedder.embed(normalized)
+        existing_doc = db.get_document_by_kb_file_id(kb_file_id)
+        doc_name = path[:120] or "Document"
+        original_filename = Path(path).name or doc_name
+        if existing_doc:
+            doc_id = existing_doc["id"]
+            db.update_document_content(
+                doc_id,
+                name=doc_name,
+                original_filename=original_filename,
+                mime_type="text/plain",
+                size=len(content_bytes),
+                content=text_content,
+                summary=document_summary,
+                embedding=embedding,
+            )
+            db.delete_document_chunks(doc_id)
+        else:
+            doc_id = db.add_document(
+                project_id,
+                doc_name,
+                original_filename,
+                "text/plain",
+                len(content_bytes),
+                text_content,
+                document_summary,
+                embedding,
+                kb_file_id=kb_file_id,
+            )
+
+        chunk_records: list[dict] = []
+        for index, chunk in enumerate(chunks):
+            chunk_embedding = embedder.embed(chunk["content"])
+            chunk_id = db.add_document_chunk(
+                document_id=doc_id,
+                project_id=project_id,
+                chunk_index=index,
+                heading=chunk["heading"],
+                content=chunk["content"],
+                summary=chunk["summary"],
+                embedding=chunk_embedding,
+            )
+            chunk_records.append({"chunk_id": chunk_id, "content": chunk["content"]})
+
+        if summarizer:
+            def background_task() -> None:
+                try:
+                    doc_summary = summarizer.summarize(text_content)
+                    if doc_summary:
+                        db.update_document_summary(doc_id, doc_summary)
+                    for record in chunk_records:
+                        chunk_summary = summarizer.summarize(record["content"])
+                        if chunk_summary:
+                            db.update_chunk_summary(record["chunk_id"], chunk_summary)
+                except Exception:
+                    logger.exception("Summarization failed for document %s", doc_id)
+
+            threading.Thread(target=background_task, daemon=True).start()
+
+        return doc_id
 
     @app.get(
         "/api/projects/{project_id}/files",
@@ -575,6 +648,8 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         payload: SyncFileCreate,
         db: Database = Depends(get_db),
         cfg: AppConfig = Depends(get_config),
+        embedder: EmbeddingClient = Depends(require_embedding_client),
+        summarizer: DocumentSummarizer | None = Depends(get_summarizer),
     ) -> SyncFileMeta:
         _ensure_project_exists(project_id, db)
         normalized_path = _normalize_sync_path(payload.path)
@@ -585,6 +660,16 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         digest = _verify_md5(content_bytes, payload.md5)
         size = len(content_bytes)
         file_id = db.create_kb_file(project_id, normalized_path, digest, content_bytes, size)
+        # sync into document store
+        upsert_synced_document(
+            project_id=project_id,
+            kb_file_id=file_id,
+            path=normalized_path,
+            content_bytes=content_bytes,
+            embedder=embedder,
+            summarizer=summarizer,
+            db=db,
+        )
         created = db.get_kb_file(project_id, file_id)
         return SyncFileMeta(
             id=file_id,
@@ -605,29 +690,63 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         payload: SyncFileUpdate,
         db: Database = Depends(get_db),
         cfg: AppConfig = Depends(get_config),
+        embedder: EmbeddingClient = Depends(require_embedding_client),
+        summarizer: DocumentSummarizer | None = Depends(get_summarizer),
     ) -> SyncFileMeta:
         _ensure_project_exists(project_id, db)
         existing = db.get_kb_file(project_id, file_id)
         if not existing:
             raise HTTPException(status_code=404, detail="File not found")
+        if payload.path is None and payload.content_base64 is None and payload.md5 is None:
+            raise HTTPException(status_code=400, detail="No changes supplied")
         new_path = _normalize_sync_path(payload.path) if payload.path else None
         if new_path:
             other = db.get_kb_file_by_path(project_id, new_path)
             if other and other["id"] != file_id:
                 raise HTTPException(status_code=409, detail="File with this path already exists")
-        content_bytes = _decode_content(payload.content_base64)
-        _enforce_size_limit(content_bytes, cfg)
-        digest = _verify_md5(content_bytes, payload.md5)
-        size = len(content_bytes)
-        db.update_kb_file(
-            file_id, project_id, path=new_path, md5=digest, content=content_bytes, size=size
-        )
+        content_changed = payload.content_base64 is not None
+        if content_changed:
+            content_bytes = _decode_content(payload.content_base64 or "")
+            _enforce_size_limit(content_bytes, cfg)
+            digest = _verify_md5(content_bytes, payload.md5 or "")
+            size = len(content_bytes)
+            db.update_kb_file(
+                file_id, project_id, path=new_path, md5=digest, content=content_bytes, size=size
+            )
+            upsert_synced_document(
+                project_id=project_id,
+                kb_file_id=file_id,
+                path=new_path or existing["path"],
+                content_bytes=content_bytes,
+                embedder=embedder,
+                summarizer=summarizer,
+                db=db,
+            )
+        else:
+            # rename-only: validate md5 if provided
+            existing_digest = hashlib.md5(existing["content"]).hexdigest()
+            if payload.md5 and not secrets.compare_digest(payload.md5, existing_digest):
+                raise HTTPException(status_code=400, detail="MD5 hash does not match existing content")
+            db.update_kb_file(
+                file_id,
+                project_id,
+                path=new_path,
+                md5=existing_digest,
+                content=existing["content"],
+                size=existing["size"],
+            )
+            linked_doc = db.get_document_by_kb_file_id(file_id)
+            if linked_doc:
+                name = (new_path or existing["path"])[:120]
+                original_filename = Path(new_path or existing["path"]).name
+                db.update_document_names(linked_doc["id"], name=name, original_filename=original_filename)
+
         updated = db.get_kb_file(project_id, file_id)
         return SyncFileMeta(
             id=file_id,
             path=new_path or existing["path"],
-            md5=digest,
-            size=size,
+            md5=updated["md5"],
+            size=updated["size"],
             updated_at=updated["updated_at"] if updated else datetime.now(timezone.utc).isoformat(),
         )
 
@@ -645,6 +764,9 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         existing = db.get_kb_file(project_id, file_id)
         if not existing:
             raise HTTPException(status_code=404, detail="File not found")
+        linked_doc = db.get_document_by_kb_file_id(file_id)
+        if linked_doc:
+            db.delete_document(project_id, linked_doc["id"])
         db.delete_kb_file(project_id, file_id)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 

@@ -136,6 +136,6 @@ class SyncFileCreate(BaseModel):
 
 
 class SyncFileUpdate(BaseModel):
-    md5: str
-    content_base64: str
+    md5: str | None = None
+    content_base64: str | None = None
     path: str | None = Field(default=None)
