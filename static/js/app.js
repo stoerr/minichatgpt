@@ -909,6 +909,24 @@ async function maybeSpeakAssistantReply(text, force = false) {
   }
 }
 
+function appendLocalMessage(role, content) {
+  const message = {
+    role,
+    content,
+    created_at: new Date().toISOString(),
+    metadata: {},
+  };
+  const existing = Array.isArray(state.currentMessages) ? state.currentMessages.slice() : [];
+  existing.push(message);
+  renderMessages(existing);
+}
+
+// Backward compatibility: some flows/logs referenced appendMessageToLog; keep a safe alias.
+function appendMessageToLog(message) {
+  if (!message) return;
+  appendLocalMessage(message.role || "user", message.content || "");
+}
+
 async function sendChatMessage(message) {
   if (state.loading) {
     return false;
@@ -1405,6 +1423,9 @@ function buildPushToTalkConfig(context) {
         alert("Please wait for the current response before sending another message.");
         return;
       }
+      // Echo user transcript immediately before request goes out
+      selectors.messageInput.value = "";
+      appendLocalMessage("user", trimmed);
       await sendChatMessage(trimmed);
     },
     onError: () => setState("idle"),
