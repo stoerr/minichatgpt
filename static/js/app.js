@@ -69,6 +69,7 @@ const state = {
   ttsEnabled: localStorage.getItem("minichatgpt_tts_enabled") === "true",
   ttsAudio: null,
   ttsAudioUrl: null,
+  ttsSessionId: null,
   searchAgentEnabled: false,
   pendingSearchAgentEnabled: null,
   captureConfig: null,
@@ -80,6 +81,7 @@ const state = {
   talkSpeakerMode: !!getAppSetting("talkSpeakerMode", false),
   talkRecognitionPaused: false,
   talkSpeakerTalking: false,
+  talkTranscriptHistory: [],
   activityLogEntries: [],
   editingContext: null,
   currentMessages: [],
@@ -851,6 +853,7 @@ function stopTtsPlayback() {
   }
   state.ttsAudio = null;
   state.ttsAudioUrl = null;
+  state.ttsSessionId = null;
   handleAssistantSpeechEnd();
 }
 
@@ -865,48 +868,112 @@ function setTtsEnabled(enabled) {
   updateTtsToggleUi();
 }
 
+function splitTextIntoSentences(text) {
+  const normalized = (text || "").replace(/\s+/g, " ").trim();
+  if (!normalized) return [];
+  const parts = normalized.match(/[^.!?]+[.!?]?/g);
+  const sentences = (parts || [normalized]).map((part) => part.trim()).filter(Boolean);
+  return sentences;
+}
+
+async function createTtsAudioForText(text) {
+  const audio = await apiRequest(
+    "/tts",
+    {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    },
+    "binary"
+  );
+  const blob = new Blob([audio.buffer], { type: audio.contentType });
+  const url = URL.createObjectURL(blob);
+  const playback = new Audio();
+  playback.src = url;
+  return { playback, url };
+}
+
+async function playTtsSentences(sentences) {
+  if (!sentences.length) {
+    return;
+  }
+  const sessionId =
+    typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+  state.ttsSessionId = sessionId;
+  let startedSpeech = false;
+
+  const playSentence = async (index) => {
+    if (state.ttsSessionId !== sessionId) {
+      return;
+    }
+    if (index >= sentences.length) {
+      stopTtsPlayback();
+      return;
+    }
+    let segment;
+    try {
+      segment = await createTtsAudioForText(sentences[index]);
+    } catch (error) {
+      console.error("Text-to-speech failed", error);
+      logError("Text-to-speech failed", error);
+      stopTtsPlayback();
+      return;
+    }
+    if (!segment || state.ttsSessionId !== sessionId) {
+      if (segment?.url) {
+        URL.revokeObjectURL(segment.url);
+      }
+      return;
+    }
+    const { playback, url } = segment;
+
+    const cleanupUrl = () => {
+      if (state.ttsAudioUrl === url) {
+        state.ttsAudioUrl = null;
+      }
+      URL.revokeObjectURL(url);
+    };
+
+    const handleEnded = () => {
+      cleanupUrl();
+      if (state.ttsSessionId === sessionId) {
+        playSentence(index + 1);
+      }
+    };
+
+    const handleError = (error) => {
+      cleanupUrl();
+      if (state.ttsSessionId === sessionId) {
+        console.error("TTS playback failed", error);
+        logError("TTS playback failed", error);
+        stopTtsPlayback();
+      }
+    };
+
+    playback.addEventListener("ended", handleEnded, { once: true });
+    playback.addEventListener("error", handleError, { once: true });
+    state.ttsAudio = playback;
+    state.ttsAudioUrl = url;
+    if (!startedSpeech && state.talkModeEnabled && state.talkSpeakerMode) {
+      handleAssistantSpeechStart();
+    }
+    startedSpeech = true;
+    try {
+      await playback.play();
+    } catch (error) {
+      handleError(error);
+    }
+  };
+
+  playSentence(0);
+}
+
 async function maybeSpeakAssistantReply(text, force = false) {
   if (!force && !state.ttsEnabled) return;
   const trimmed = (text || "").trim();
   if (!trimmed) return;
-  try {
-    const audio = await apiRequest(
-      "/tts",
-      {
-        method: "POST",
-        body: JSON.stringify({ text: trimmed }),
-      },
-      "binary"
-    );
-    stopTtsPlayback();
-    const blob = new Blob([audio.buffer], { type: audio.contentType });
-    const url = URL.createObjectURL(blob);
-    const playback = new Audio();
-    playback.src = url;
-    const cleanup = () => {
-      if (state.ttsAudio === playback) {
-        stopTtsPlayback();
-      }
-    };
-    playback.addEventListener("ended", cleanup, { once: true });
-    playback.addEventListener("error", cleanup, { once: true });
-    state.ttsAudio = playback;
-    state.ttsAudioUrl = url;
-    if (state.talkModeEnabled && state.talkSpeakerMode) {
-      handleAssistantSpeechStart();
-    }
-    const playPromise = playback.play();
-    if (playPromise && typeof playPromise.then === "function") {
-      playPromise.catch((error) => {
-        console.error("TTS playback failed", error);
-        logError("TTS playback failed", error);
-        cleanup();
-      });
-    }
-  } catch (error) {
-    console.error("Text-to-speech failed", error);
-    logError("Text-to-speech failed", error);
-  }
+  stopTtsPlayback();
+  const sentences = splitTextIntoSentences(trimmed);
+  playTtsSentences(sentences);
 }
 
 function appendLocalMessage(role, content) {
@@ -1147,6 +1214,25 @@ function refreshTalkSpeakerUi() {
   }
 }
 
+const TALK_TRANSCRIPT_DEDUP_WINDOW_MS = 4000;
+
+function pruneTalkTranscriptHistory() {
+  const now = Date.now();
+  state.talkTranscriptHistory = state.talkTranscriptHistory.filter(
+    (entry) => now - entry.time < TALK_TRANSCRIPT_DEDUP_WINDOW_MS
+  );
+}
+
+function hasRecentTalkTranscript(text) {
+  pruneTalkTranscriptHistory();
+  return state.talkTranscriptHistory.some((entry) => entry.text === text);
+}
+
+function rememberTalkTranscript(text) {
+  pruneTalkTranscriptHistory();
+  state.talkTranscriptHistory.push({ text, time: Date.now() });
+}
+
 function pauseTalkRecognition() {
   if (state.talkRecognitionPaused) {
     return;
@@ -1285,11 +1371,15 @@ function startSpeechRecognitionLoop() {
     updateTalkOverlayState("Listening for you...", "active");
   };
   recognition.onaudiostart = () => {
-    stopTtsPlayback();
+    if (!state.talkSpeakerTalking) {
+      stopTtsPlayback();
+    }
     updateTalkOverlayState("Listening...", "active");
   };
   recognition.onspeechstart = () => {
-    stopTtsPlayback();
+    if (!state.talkSpeakerTalking) {
+      stopTtsPlayback();
+    }
     updateTalkOverlayState("Listening...", "active");
   };
   recognition.onspeechend = () => updateTalkOverlayState("Processing...", "processing");
@@ -1323,6 +1413,10 @@ function startSpeechRecognitionLoop() {
     updateTalkOverlayState(`Speech error: ${event.error || "unknown"}`, "processing");
   };
   recognition.onresult = (event) => {
+    if (state.talkSpeakerTalking) {
+      logEvent("Ignoring speech recognition during assistant speech");
+      return;
+    }
     let finalText = "";
     for (let i = event.resultIndex; i < event.results.length; i += 1) {
       const result = event.results[i];
@@ -1357,16 +1451,25 @@ async function handleTalkTranscript(text) {
     return;
   }
   const snippet = getLogSnippet(trimmed);
+  if (hasRecentTalkTranscript(trimmed) || state.talkQueue.includes(trimmed)) {
+    logEvent(`Ignoring duplicate speech: "${snippet}"`);
+    updateTalkOverlayState("Listening...", "active");
+    return;
+  }
   logEvent(`Speech recognized: "${snippet}"`);
   if (state.loading) {
     state.talkQueue.push(trimmed);
+    rememberTalkTranscript(trimmed);
     updateTalkOverlayState("Waiting for assistant...", "processing");
     return;
   }
+  rememberTalkTranscript(trimmed);
   updateTalkOverlayState("Sending...", "processing");
   const sent = await sendChatMessage(trimmed);
   if (!sent) {
-    state.talkQueue.push(trimmed);
+    if (!state.talkQueue.includes(trimmed)) {
+      state.talkQueue.push(trimmed);
+    }
     updateTalkOverlayState("Waiting for assistant...", "processing");
   } else if (!state.talkQueue.length) {
     updateTalkOverlayState("Listening...", "active");
