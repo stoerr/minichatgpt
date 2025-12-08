@@ -100,6 +100,15 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
 
     app.mount("/static", StaticFiles(directory=static_directory), name="static")
 
+    @app.middleware("http")
+    async def add_no_cache_headers(request: Request, call_next: Callable) -> Response:
+        response = await call_next(request)
+        if "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+        return response
+
     def get_config() -> AppConfig:
         return config
 

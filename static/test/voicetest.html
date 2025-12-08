@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voice Test</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 1.5rem; background: #0b132b; color: #e0e6f1; }
+    h1 { margin-bottom: 0.5rem; }
+    section { margin-bottom: 1.25rem; padding: 1rem; border: 1px solid #20304f; border-radius: 8px; background: #111c33; }
+    button, label { font-size: 1rem; }
+    button { padding: 0.5rem 1rem; margin-right: 0.5rem; }
+    textarea { width: 100%; min-height: 4rem; background: #0f1a2e; color: #e0e6f1; border: 1px solid #20304f; padding: 0.5rem; border-radius: 6px; }
+    #log { background: #0f1a2e; border: 1px solid #20304f; padding: 0.75rem; border-radius: 6px; height: 220px; overflow-y: auto; font-family: monospace; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+    .tag { display: inline-block; padding: 0.15rem 0.4rem; border-radius: 4px; background: #1b2846; color: #9ecbff; margin-left: 0.35rem; font-size: 0.85rem; }
+    .status { margin-top: 0.5rem; color: #9ecbff; }
+  </style>
+</head>
+<body>
+  <h1>Voice Test (Talk/Voice Mode Probe)</h1>
+
+  <section>
+    <div class="row">
+      <button id="startBtn">Start Listening</button>
+      <button id="stopBtn">Stop Listening</button>
+      <label><input type="checkbox" id="speakCheckbox" /> Speak reply via /api/tts</label>
+      <label><input type="checkbox" id="forceTalkMode" /> Simulate Talk Mode (pause STT during TTS)</label>
+    </div>
+    <div class="row" style="margin-top:0.5rem;">
+      <label>Token: <input type="password" id="tokenInput" style="min-width:240px;" placeholder="X-APP-TOKEN" /></label>
+      <button id="saveTokenBtn">Save Token</button>
+    </div>
+    <div class="status" id="status">Idle</div>
+  </section>
+
+  <section>
+    <p>Type something to speak (mirrors Talk Mode TTS):</p>
+    <textarea id="speakInput">This is a voice test. Please compare MacOS vs Android behavior.</textarea>
+    <div class="row" style="margin-top: 0.5rem;">
+      <button id="speakBtn">Speak Now</button>
+      <button id="clearLogBtn">Clear Log</button>
+    </div>
+  </section>
+
+  <section>
+    <strong>Log</strong>
+    <div id="log"></div>
+  </section>
+
+  <script>
+    const logEl = document.getElementById("log");
+    const statusEl = document.getElementById("status");
+    const speakCheckbox = document.getElementById("speakCheckbox");
+    const forceTalkMode = document.getElementById("forceTalkMode");
+    const speakInput = document.getElementById("speakInput");
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const speakBtn = document.getElementById("speakBtn");
+    const clearLogBtn = document.getElementById("clearLogBtn");
+    const tokenInput = document.getElementById("tokenInput");
+    const saveTokenBtn = document.getElementById("saveTokenBtn");
+
+    let recognition = null;
+    let listening = false;
+    let ttsAudio = null;
+    let talkSpeakerTalking = false;
+    let pendingFinal = "";
+    let pendingTimer = null;
+    const HISTORY_WINDOW_MS = 4000;
+    const SETTLE_MS = 450;
+    let dedupe = [];
+
+    function getToken() {
+      return tokenInput.value || localStorage.getItem("minichatgpt_token") || "";
+    }
+
+    function persistToken() {
+      const value = tokenInput.value.trim();
+      if (value) {
+        localStorage.setItem("minichatgpt_token", value);
+        log("Token saved to localStorage", "info");
+      }
+    }
+
+    function log(message, level = "info") {
+      const time = new Date().toISOString().substring(11, 19);
+      const line = document.createElement("div");
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = level.toUpperCase();
+      line.textContent = `[${time}] ${message} `;
+      line.appendChild(tag);
+      logEl.appendChild(line);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function setStatus(text) {
+      statusEl.textContent = text;
+    }
+
+    function pruneDedupe() {
+      const now = Date.now();
+      dedupe = dedupe.filter((item) => now - item.time < HISTORY_WINDOW_MS);
+    }
+
+    function remember(text) {
+      pruneDedupe();
+      dedupe.push({ text, time: Date.now() });
+    }
+
+    function seen(text) {
+      pruneDedupe();
+      return dedupe.some((item) => item.text === text);
+    }
+
+    function stopTtsPlayback() {
+      if (ttsAudio) {
+        try { ttsAudio.pause(); } catch (_) {}
+      }
+      ttsAudio = null;
+      if (forceTalkMode.checked) {
+        talkSpeakerTalking = false;
+        resumeRecognition();
+      }
+    }
+
+    async function speakText(text) {
+      stopTtsPlayback();
+      const trimmed = (text || "").trim();
+      if (!trimmed) return;
+      try {
+        const response = await fetch("/api/tts", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-APP-TOKEN": getToken(),
+          },
+          body: JSON.stringify({ text: trimmed }),
+        });
+        if (!response.ok) throw new Error(`TTS failed: ${response.status}`);
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        ttsAudio = new Audio(url);
+        ttsAudio.onended = stopTtsPlayback;
+        ttsAudio.onerror = (err) => {
+          log(`TTS playback error: ${err?.message || err}`, "error");
+          stopTtsPlayback();
+        };
+        if (forceTalkMode.checked) {
+          talkSpeakerTalking = true;
+          pauseRecognition("Assistant replying (TTS)");
+        }
+        await ttsAudio.play();
+        log(`TTS started (${trimmed.slice(0, 80)})`, "info");
+      } catch (err) {
+        log(`TTS error: ${err?.message || err}`, "error");
+      }
+    }
+
+    function pauseRecognition(reason = "paused") {
+      if (!recognition || !listening) return;
+      try { recognition.stop(); } catch (_) {}
+      setStatus(`Recognition paused: ${reason}`);
+      log(`Recognition paused: ${reason}`, "info");
+    }
+
+    function resumeRecognition() {
+      if (!recognition || !listening || talkSpeakerTalking) return;
+      try { recognition.start(); } catch (_) {}
+      setStatus("Listening...");
+      log("Recognition resumed", "info");
+    }
+
+    function dispatchPending() {
+      const text = (pendingFinal || "").trim();
+      pendingFinal = "";
+      if (!text) return;
+      if (seen(text)) {
+        log(`Skip duplicate final: "${text}"`, "warn");
+        return;
+      }
+      remember(text);
+      log(`Final transcript sent: "${text}"`, "success");
+      if (speakCheckbox.checked) {
+        speakText(text);
+      }
+    }
+
+    function setupRecognition() {
+      const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!Recognition) {
+        log("SpeechRecognition not supported in this browser", "error");
+        setStatus("Unsupported");
+        return null;
+      }
+      const rec = new Recognition();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = navigator.language || "en-US";
+
+      rec.onstart = () => { listening = true; setStatus("Listening..."); log("Recognition started", "info"); };
+      rec.onend = () => {
+        listening = false;
+        setStatus("Stopped");
+        log("Recognition ended (onend)", "warn");
+        if (!talkSpeakerTalking && recognition) {
+          // Android often ends and repeats results on restart
+          log("Auto-restarting recognition after onend", "info");
+          setTimeout(() => resumeRecognition(), 500);
+        }
+      };
+      rec.onerror = (event) => log(`Speech error: ${event.error || "unknown"}`, "error");
+      rec.onaudiostart = () => {
+        log("onaudiostart", "info");
+        if (forceTalkMode.checked) stopTtsPlayback();
+      };
+      rec.onspeechstart = () => {
+        log("onspeechstart", "info");
+        if (forceTalkMode.checked) stopTtsPlayback();
+      };
+      rec.onspeechend = () => {
+        log("onspeechend", "info");
+      };
+      rec.onresult = (event) => {
+        if (talkSpeakerTalking) {
+          log("Ignoring result during TTS", "warn");
+          return;
+        }
+        let finalText = "";
+        for (let i = event.resultIndex; i < event.results.length; i += 1) {
+          const res = event.results[i];
+          if (res.isFinal && res[0]) {
+            finalText += `${res[0].transcript.trim()} `;
+          }
+        }
+        finalText = finalText.trim();
+        if (finalText) {
+          pendingFinal = finalText;
+          if (pendingTimer) clearTimeout(pendingTimer);
+          pendingTimer = setTimeout(dispatchPending, SETTLE_MS);
+          log(`Final from browser: "${finalText}" (idx ${event.resultIndex}, len ${event.results.length})`, "info");
+        }
+      };
+      return rec;
+    }
+
+    startBtn.onclick = () => {
+      if (recognition) {
+        try { recognition.stop(); } catch (_) {}
+      }
+      recognition = setupRecognition();
+      if (!recognition) return;
+      try { recognition.start(); } catch (err) { log(`Failed to start: ${err}`, "error"); }
+    };
+
+    stopBtn.onclick = () => {
+      listening = false;
+      if (recognition) {
+        try { recognition.stop(); } catch (_) {}
+      }
+      setStatus("Stopped");
+      log("Recognition stopped by user", "info");
+    };
+
+    speakBtn.onclick = () => speakText(speakInput.value);
+    clearLogBtn.onclick = () => { logEl.innerHTML = ""; };
+    saveTokenBtn.onclick = () => persistToken();
+
+    // Device/engine quick diff helper
+    log(`UserAgent: ${navigator.userAgent}`, "info");
+    log(`Language: ${navigator.language}`, "info");
+    log(`SpeechRecognition: ${window.SpeechRecognition ? "SpeechRecognition" : ""} ${window.webkitSpeechRecognition ? "webkitSpeechRecognition" : ""}`, "info");
+
+    // preload token if present
+    const storedToken = localStorage.getItem("minichatgpt_token");
+    if (storedToken) {
+      tokenInput.value = storedToken;
+      log("Loaded token from localStorage", "info");
+    } else {
+      log("No token found in localStorage; set X-APP-TOKEN to enable /api/tts", "warn");
+    }
+  </script>
+</body>
+</html>
