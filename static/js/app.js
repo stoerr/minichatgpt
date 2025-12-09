@@ -1,57 +1,3 @@
-const APP_SETTINGS_KEY = "net.stoerr.ml.minichatgpt";
-let appSettingsCache = null;
-
-function getAppSettings() {
-  if (appSettingsCache) {
-    return appSettingsCache;
-  }
-  try {
-    const raw = localStorage.getItem(APP_SETTINGS_KEY);
-    if (!raw) {
-      appSettingsCache = {};
-      return appSettingsCache;
-    }
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") {
-      appSettingsCache = parsed;
-    } else {
-      appSettingsCache = {};
-    }
-  } catch (_) {
-    appSettingsCache = {};
-  }
-  return appSettingsCache;
-}
-
-function persistAppSettings() {
-  if (!appSettingsCache) {
-    return;
-  }
-  try {
-    localStorage.setItem(APP_SETTINGS_KEY, JSON.stringify(appSettingsCache));
-  } catch (_) {
-    // ignore quota/blocking errors
-  }
-}
-
-function getAppSetting(key, defaultValue) {
-  const settings = getAppSettings();
-  if (Object.prototype.hasOwnProperty.call(settings, key)) {
-    return settings[key];
-  }
-  return defaultValue;
-}
-
-function setAppSetting(key, value) {
-  const settings = getAppSettings();
-  if (value === undefined) {
-    delete settings[key];
-  } else {
-    settings[key] = value;
-  }
-  persistAppSettings();
-}
-
 const state = {
   token: localStorage.getItem("minichatgpt_token") || "",
   conversationId: null,
@@ -74,14 +20,6 @@ const state = {
   pendingSearchAgentEnabled: null,
   captureConfig: null,
   overlayVisible: false,
-  talkModeEnabled: false,
-  talkQueue: [],
-  speechRecognition: null,
-  speechRecognitionActive: false,
-  talkSpeakerMode: !!getAppSetting("talkSpeakerMode", false),
-  talkRecognitionPaused: false,
-  talkSpeakerTalking: false,
-  talkTranscriptHistory: [],
   activityLogEntries: [],
   editingContext: null,
   currentMessages: [],
@@ -124,12 +62,6 @@ const selectors = {
   voiceOverlay: document.getElementById("voiceOverlay"),
   voiceTalkBtn: document.getElementById("voiceTalkBtn"),
   voiceExitBtn: document.getElementById("voiceExitBtn"),
-  talkModeBtn: document.getElementById("talkModeBtn"),
-  talkOverlay: document.getElementById("talkOverlay"),
-  talkStatusText: document.getElementById("talkStatusText"),
-  talkExitBtn: document.getElementById("talkExitBtn"),
-  talkIndicator: document.getElementById("talkIndicator"),
-  talkSpeakerSwitch: document.getElementById("talkSpeakerSwitch"),
   projectList: document.getElementById("projectList"),
   selectedProjectLabel: document.getElementById("selectedProjectLabel"),
   conversationProjectLabel: document.getElementById("conversationProjectLabel"),
@@ -854,7 +786,6 @@ function stopTtsPlayback() {
   state.ttsAudio = null;
   state.ttsAudioUrl = null;
   state.ttsSessionId = null;
-  handleAssistantSpeechEnd();
 }
 
 function setTtsEnabled(enabled) {
@@ -899,7 +830,6 @@ async function playTtsSentences(sentences) {
   const sessionId =
     typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
   state.ttsSessionId = sessionId;
-  let startedSpeech = false;
 
   const playSentence = async (index) => {
     if (state.ttsSessionId !== sessionId) {
@@ -953,10 +883,6 @@ async function playTtsSentences(sentences) {
     playback.addEventListener("error", handleError, { once: true });
     state.ttsAudio = playback;
     state.ttsAudioUrl = url;
-    if (!startedSpeech && state.talkModeEnabled && state.talkSpeakerMode) {
-      handleAssistantSpeechStart();
-    }
-    startedSpeech = true;
     try {
       await playback.play();
     } catch (error) {
@@ -1043,7 +969,7 @@ async function sendChatMessage(message) {
     selectors.title.textContent = payload.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(payload.updated_at).toLocaleString()}`;
     updateConversationProjectLabel();
-    maybeSpeakAssistantReply(payload.reply, state.overlayVisible || state.talkModeEnabled);
+    maybeSpeakAssistantReply(payload.reply, state.overlayVisible);
     await loadConversations();
     logEvent(`Assistant response received${payload.title ? ` for "${payload.title}"` : ""}`, "success");
     return true;
@@ -1053,25 +979,7 @@ async function sendChatMessage(message) {
   } finally {
     state.loading = false;
     setChatThinking(false);
-    processTalkQueue();
   }
-}
-
-async function processTalkQueue() {
-  if (state.loading) {
-    return;
-  }
-  if (!state.talkQueue.length) {
-    if (state.talkModeEnabled) {
-      updateTalkOverlayState("Listening...", "active");
-    }
-    return;
-  }
-  const next = state.talkQueue.shift();
-  if (!next) {
-    return;
-  }
-  await sendChatMessage(next, { fromQueue: true });
 }
 
 function setInlinePushState(stateName) {
@@ -1152,330 +1060,6 @@ function hideVoiceOverlay() {
     stopRecordingSession();
   }
 }
-
-function supportsTalkMode() {
-  return typeof window !== "undefined" && ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
-}
-
-function updateTalkOverlayState(statusText, visualState, options = {}) {
-  const { force = false } = options;
-  if (!force && state.talkSpeakerTalking) {
-    return;
-  }
-  if (selectors.talkStatusText && statusText) {
-    selectors.talkStatusText.textContent = statusText;
-  }
-  if (!selectors.talkOverlay) {
-    return;
-  }
-  selectors.talkOverlay.classList.remove("active", "processing");
-  if (visualState) {
-    selectors.talkOverlay.classList.add(visualState);
-  }
-}
-
-function showTalkOverlay() {
-  if (!selectors.talkOverlay) return;
-  selectors.talkOverlay.hidden = false;
-  refreshTalkSpeakerUi();
-  updateTalkOverlayState("Listening for you...", "active", { force: true });
-}
-
-function hideTalkOverlay() {
-  if (!selectors.talkOverlay) return;
-  selectors.talkOverlay.hidden = true;
-  selectors.talkOverlay.classList.remove("active", "processing");
-}
-
-function updateTalkModeButton() {
-  if (!selectors.talkModeBtn) return;
-  const btn = selectors.talkModeBtn;
-  if (state.talkModeEnabled) {
-    btn.classList.remove("btn-outline-success");
-    btn.classList.add("btn-success");
-    btn.textContent = "Talk Mode (On)";
-  } else {
-    btn.classList.add("btn-outline-success");
-    btn.classList.remove("btn-success");
-    btn.textContent = "Talk Mode";
-  }
-}
-
-function updateTalkSpeakerSwitch() {
-  if (selectors.talkSpeakerSwitch) {
-    selectors.talkSpeakerSwitch.checked = !!state.talkSpeakerMode;
-  }
-}
-
-function refreshTalkSpeakerUi() {
-  updateTalkSpeakerSwitch();
-  if (selectors.talkIndicator) {
-    selectors.talkIndicator.disabled = !state.talkSpeakerMode;
-  }
-}
-
-const TALK_TRANSCRIPT_DEDUP_WINDOW_MS = 4000;
-
-function pruneTalkTranscriptHistory() {
-  const now = Date.now();
-  state.talkTranscriptHistory = state.talkTranscriptHistory.filter(
-    (entry) => now - entry.time < TALK_TRANSCRIPT_DEDUP_WINDOW_MS
-  );
-}
-
-function hasRecentTalkTranscript(text) {
-  pruneTalkTranscriptHistory();
-  return state.talkTranscriptHistory.some((entry) => entry.text === text);
-}
-
-function rememberTalkTranscript(text) {
-  pruneTalkTranscriptHistory();
-  state.talkTranscriptHistory.push({ text, time: Date.now() });
-}
-
-function pauseTalkRecognition() {
-  if (state.talkRecognitionPaused) {
-    return;
-  }
-  logEvent("Speech recognition paused");
-  state.talkRecognitionPaused = true;
-  if (!state.speechRecognition) {
-    return;
-  }
-  try {
-    state.speechRecognition.stop();
-  } catch (error) {
-    console.warn("Failed to pause speech recognition", error);
-  }
-}
-
-function resumeTalkRecognition() {
-  if (!state.talkRecognitionPaused) {
-    return;
-  }
-  logEvent("Speech recognition resumed");
-  state.talkRecognitionPaused = false;
-  if (!state.talkModeEnabled) {
-    return;
-  }
-  if (state.speechRecognition && state.speechRecognitionActive) {
-    return;
-  }
-  if (!state.speechRecognition) {
-    startSpeechRecognitionLoop();
-    return;
-  }
-  try {
-    state.speechRecognition.start();
-  } catch (error) {
-    console.warn("Failed to resume speech recognition", error);
-    state.speechRecognition = null;
-    startSpeechRecognitionLoop();
-  }
-}
-
-function handleAssistantSpeechStart() {
-  if (!state.talkModeEnabled || !state.talkSpeakerMode || state.talkSpeakerTalking) {
-    return;
-  }
-  state.talkSpeakerTalking = true;
-  pauseTalkRecognition();
-  updateTalkOverlayState("Assistant replying... Tap to interrupt.", "processing", { force: true });
-}
-
-function handleAssistantSpeechEnd() {
-  if (!state.talkSpeakerTalking) {
-    return;
-  }
-  state.talkSpeakerTalking = false;
-  resumeTalkRecognition();
-  if (state.talkModeEnabled && !state.loading) {
-    updateTalkOverlayState("Listening...", "active", { force: true });
-  }
-}
-
-function setTalkSpeakerMode(enabled) {
-  state.talkSpeakerMode = !!enabled;
-  setAppSetting("talkSpeakerMode", state.talkSpeakerMode);
-  refreshTalkSpeakerUi();
-  if (!state.talkSpeakerMode) {
-    handleAssistantSpeechEnd();
-  } else if (state.ttsAudio && !state.ttsAudio.paused) {
-    handleAssistantSpeechStart();
-  }
-}
-
-function enableTalkMode() {
-  if (state.talkModeEnabled) {
-    return;
-  }
-  if (!supportsTalkMode()) {
-    alert("Talk Mode is not supported in this browser.");
-    logError("Talk Mode not supported", new Error("unsupported"));
-    return;
-  }
-  state.talkModeEnabled = true;
-  showTalkOverlay();
-  updateTalkModeButton();
-  startSpeechRecognitionLoop();
-  logEvent("Talk Mode enabled");
-}
-
-function disableTalkMode() {
-  if (!state.talkModeEnabled) {
-    return;
-  }
-  state.talkModeEnabled = false;
-  state.talkRecognitionPaused = false;
-  state.talkSpeakerTalking = false;
-  hideTalkOverlay();
-  updateTalkModeButton();
-  const hadRecognition = !!state.speechRecognition;
-  if (state.speechRecognition) {
-    try {
-      state.speechRecognition.onresult = null;
-      state.speechRecognition.stop();
-    } catch (error) {
-      console.warn("Failed to stop speech recognition", error);
-    }
-    state.speechRecognition = null;
-  }
-  state.speechRecognitionActive = false;
-  state.talkQueue = [];
-  if (hadRecognition) {
-    logEvent("Speech recognition stopped");
-  }
-  logEvent("Talk Mode disabled");
-}
-
-function startSpeechRecognitionLoop() {
-  if (typeof window === "undefined") {
-    return;
-  }
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition) {
-    alert("Speech recognition is unavailable.");
-    logError("Speech recognition unavailable", new Error("unsupported"));
-    disableTalkMode();
-    return;
-  }
-  const recognition = new Recognition();
-  recognition.continuous = true;
-  recognition.interimResults = true;
-  recognition.lang = navigator.language || "en-US";
-  recognition.maxAlternatives = 1;
-  state.speechRecognitionActive = false;
-
-  recognition.onstart = () => {
-    state.speechRecognitionActive = true;
-    updateTalkOverlayState("Listening for you...", "active");
-  };
-  recognition.onaudiostart = () => {
-    if (!state.talkSpeakerTalking) {
-      stopTtsPlayback();
-    }
-    updateTalkOverlayState("Listening...", "active");
-  };
-  recognition.onspeechstart = () => {
-    if (!state.talkSpeakerTalking) {
-      stopTtsPlayback();
-    }
-    updateTalkOverlayState("Listening...", "active");
-  };
-  recognition.onspeechend = () => updateTalkOverlayState("Processing...", "processing");
-  recognition.onend = () => {
-    state.speechRecognitionActive = false;
-    if (!state.talkModeEnabled) {
-      return;
-    }
-    if (state.talkRecognitionPaused) {
-      return;
-    }
-    try {
-      recognition.start();
-    } catch (error) {
-      console.error("Unable to restart Talk Mode", error);
-      logError("Unable to restart Talk Mode", error);
-      setTimeout(() => {
-        if (state.talkModeEnabled && state.speechRecognition === recognition) {
-          state.speechRecognition = null;
-          startSpeechRecognitionLoop();
-        }
-      }, 1500);
-    }
-  };
-  recognition.onerror = (event) => {
-    console.error("Speech recognition error", event);
-    logError("Speech recognition error", event.error || event);
-    if (!state.talkModeEnabled) {
-      return;
-    }
-    updateTalkOverlayState(`Speech error: ${event.error || "unknown"}`, "processing");
-  };
-  recognition.onresult = (event) => {
-    if (state.talkSpeakerTalking) {
-      logEvent("Ignoring speech recognition during assistant speech");
-      return;
-    }
-    let finalText = "";
-    for (let i = event.resultIndex; i < event.results.length; i += 1) {
-      const result = event.results[i];
-      if (result.isFinal && result[0]) {
-        finalText += `${result[0].transcript.trim()} `;
-      }
-    }
-    finalText = finalText.trim();
-    if (finalText) {
-      handleTalkTranscript(finalText);
-    }
-  };
-
-  state.speechRecognition = recognition;
-  try {
-    recognition.start();
-    logEvent("Speech recognition started");
-  } catch (error) {
-    console.error("Unable to start speech recognition", error);
-    logError("Unable to start speech recognition", error);
-    disableTalkMode();
-  }
-}
-
-async function handleTalkTranscript(text) {
-  if (!state.talkModeEnabled) {
-    return;
-  }
-  const trimmed = text.trim();
-  if (!trimmed) {
-    updateTalkOverlayState("Listening...", "active");
-    return;
-  }
-  const snippet = getLogSnippet(trimmed);
-  if (hasRecentTalkTranscript(trimmed) || state.talkQueue.includes(trimmed)) {
-    logEvent(`Ignoring duplicate speech: "${snippet}"`);
-    updateTalkOverlayState("Listening...", "active");
-    return;
-  }
-  logEvent(`Speech recognized: "${snippet}"`);
-  if (state.loading) {
-    state.talkQueue.push(trimmed);
-    rememberTalkTranscript(trimmed);
-    updateTalkOverlayState("Waiting for assistant...", "processing");
-    return;
-  }
-  rememberTalkTranscript(trimmed);
-  updateTalkOverlayState("Sending...", "processing");
-  const sent = await sendChatMessage(trimmed);
-  if (!sent) {
-    if (!state.talkQueue.includes(trimmed)) {
-      state.talkQueue.push(trimmed);
-    }
-    updateTalkOverlayState("Waiting for assistant...", "processing");
-  } else if (!state.talkQueue.length) {
-    updateTalkOverlayState("Listening...", "active");
-  }
-}
-
 function buildDictationConfig() {
   return {
     mode: "dictation",
@@ -2301,22 +1885,6 @@ function registerEvents() {
   registerPushToTalkButton(selectors.voiceTalkBtn, "overlay");
   selectors.voiceModeBtn?.addEventListener("click", showVoiceOverlay);
   selectors.voiceExitBtn?.addEventListener("click", hideVoiceOverlay);
-  selectors.talkModeBtn?.addEventListener("click", () => {
-    if (state.talkModeEnabled) {
-      disableTalkMode();
-    } else {
-      enableTalkMode();
-    }
-  });
-  selectors.talkExitBtn?.addEventListener("click", disableTalkMode);
-  selectors.talkSpeakerSwitch?.addEventListener("change", (event) => {
-    setTalkSpeakerMode(event.target.checked);
-  });
-  selectors.talkIndicator?.addEventListener("click", () => {
-    if (state.talkSpeakerMode && state.talkSpeakerTalking) {
-      stopTtsPlayback();
-    }
-  });
   selectors.clearActivityLogBtn?.addEventListener("click", clearActivityLog);
 }
 
@@ -2324,9 +1892,6 @@ function bootstrap() {
   setInlinePushState("idle");
   setOverlayTalkState("idle");
   hideVoiceOverlay();
-  hideTalkOverlay();
-  updateTalkModeButton();
-  refreshTalkSpeakerUi();
   bindGlobalErrorLogging();
   updateActivityLogUi();
   registerEvents();

@@ -67,7 +67,6 @@
                   <button class="btn btn-outline-secondary" id="moveConversationBtn">Move</button>
                   <button class="btn btn-outline-danger" id="deleteBtn">Delete</button>
                   <button class="btn btn-outline-info" id="voiceModeBtn">Voice Mode</button>
-                  <button class="btn btn-outline-success" id="talkModeBtn">Talk Mode</button>
                 </div>
               </div>
               <div
@@ -212,24 +211,6 @@
         <button type="button" class="voice-overlay-talk" id="voiceTalkBtn">Hold to Talk</button>
       </div>
       <button type="button" class="btn btn-outline-light voice-overlay-exit" id="voiceExitBtn">Exit Voice Mode</button>
-    </div>
-
-    <div class="talk-overlay" id="talkOverlay" hidden>
-      <div class="talk-overlay-inner">
-        <div class="form-check form-switch talk-speaker-toggle">
-          <input class="form-check-input" type="checkbox" role="switch" id="talkSpeakerSwitch" />
-          <label class="form-check-label" for="talkSpeakerSwitch">Speaker mode</label>
-        </div>
-        <button type="button" class="talk-indicator" id="talkIndicator" aria-label="Interrupt assistant">
-          <div class="talk-indicator-dot"></div>
-        </button>
-        <div class="talk-overlay-text">
-          <h2 class="h4 mb-2">Talk Mode</h2>
-          <p class="mb-2 text-muted" id="talkStatusText">Listening for you...</p>
-          <p class="small text-muted mb-0">Speak naturally. We'll only send the recognized speech.</p>
-        </div>
-        <button type="button" class="btn btn-outline-light mt-4" id="talkExitBtn">Exit Talk Mode</button>
-      </div>
     </div>
 
     <div class="modal fade" id="documentPreviewModal" tabindex="-1" aria-labelledby="documentPreviewTitle" aria-hidden="true">

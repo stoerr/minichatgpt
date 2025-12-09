@@ -7,7 +7,6 @@ FastAPI + SQLite chatbot with per-project knowledge, voice features, and a synca
 - Retrieval & documents: uploads (text/Markdown) chunked + embedded; preview, chunk viewer, delete; search tool auto-added when docs exist
 - Syncable doc store: REST `/files` + `tools/synctool` (md5 diff, rename-aware) and UI uploads share the same store
 - Voice & speech: push-to-talk, Voice Mode overlay, browser Web Speech API integration, TTS toggle (GPT-4o mini TTS)
-- Talk Mode: local speech-boundary detection, auto-send transcripts, queues while replies are in flight, pauses TTS when talking
 - Auth & config: static UI token (prompt), dedicated sync token, file size limits, project ID copy-to-clipboard
 
 ## Quickstart

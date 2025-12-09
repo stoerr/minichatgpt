@@ -18,14 +18,13 @@
   </style>
 </head>
 <body>
-  <h1>Voice Test (Talk/Voice Mode Probe)</h1>
+  <h1>Voice Test (Voice Mode Probe)</h1>
 
   <section>
     <div class="row">
       <button id="startBtn">Start Listening</button>
       <button id="stopBtn">Stop Listening</button>
       <label><input type="checkbox" id="speakCheckbox" /> Speak reply via /api/tts</label>
-      <label><input type="checkbox" id="forceTalkMode" /> Simulate Talk Mode (pause STT during TTS)</label>
       <label><input type="checkbox" id="processLocally" /> Use processLocally (if supported)</label>
     </div>
     <div class="row" style="margin-top:0.5rem;">
@@ -37,7 +36,7 @@
   </section>
 
   <section>
-    <p>Type something to speak (mirrors Talk Mode TTS):</p>
+    <p>Type something to speak (mirrors Voice Mode TTS):</p>
     <textarea id="speakInput">This is a voice test. Please compare MacOS vs Android behavior.</textarea>
     <div class="row" style="margin-top: 0.5rem;">
       <button id="speakBtn">Speak Now</button>
@@ -54,7 +53,6 @@
     const logEl = document.getElementById("log");
     const statusEl = document.getElementById("status");
     const speakCheckbox = document.getElementById("speakCheckbox");
-    const forceTalkMode = document.getElementById("forceTalkMode");
     const processLocally = document.getElementById("processLocally");
     const langInput = document.getElementById("langInput");
     const speakInput = document.getElementById("speakInput");
@@ -68,7 +66,7 @@
     let recognition = null;
     let listening = false;
     let ttsAudio = null;
-    let talkSpeakerTalking = false;
+    let ttsPlaying = false;
     let pendingFinal = "";
     let pendingTimer = null;
     const HISTORY_WINDOW_MS = 4000;
@@ -123,8 +121,8 @@
         try { ttsAudio.pause(); } catch (_) {}
       }
       ttsAudio = null;
-      if (forceTalkMode.checked) {
-        talkSpeakerTalking = false;
+      if (ttsPlaying) {
+        ttsPlaying = false;
         resumeRecognition();
       }
     }
@@ -151,10 +149,8 @@
           log(`TTS playback error: ${err?.message || err}`, "error");
           stopTtsPlayback();
         };
-        if (forceTalkMode.checked) {
-          talkSpeakerTalking = true;
-          pauseRecognition("Assistant replying (TTS)");
-        }
+        ttsPlaying = true;
+        pauseRecognition("Assistant replying (TTS)");
         await ttsAudio.play();
         log(`TTS started (${trimmed.slice(0, 80)})`, "info");
       } catch (err) {
@@ -170,7 +166,7 @@
     }
 
     function resumeRecognition() {
-      if (!recognition || !listening || talkSpeakerTalking) return;
+      if (!recognition || !listening || ttsPlaying) return;
       try { recognition.start(); } catch (_) {}
       setStatus("Listening...");
       log("Recognition resumed", "info");
@@ -220,7 +216,7 @@
         listening = false;
         setStatus("Stopped");
         log("Recognition ended (onend)", "warn");
-        if (!talkSpeakerTalking && recognition) {
+        if (recognition && !ttsPlaying) {
           // Android often ends and repeats results on restart
           log("Auto-restarting recognition after onend", "info");
           setTimeout(() => resumeRecognition(), 500);
@@ -229,17 +225,17 @@
       rec.onerror = (event) => log(`Speech error: ${event.error || "unknown"}`, "error");
       rec.onaudiostart = () => {
         log("onaudiostart", "info");
-        if (forceTalkMode.checked) stopTtsPlayback();
+        stopTtsPlayback();
       };
       rec.onspeechstart = () => {
         log("onspeechstart", "info");
-        if (forceTalkMode.checked) stopTtsPlayback();
+        stopTtsPlayback();
       };
       rec.onspeechend = () => {
         log("onspeechend", "info");
       };
       rec.onresult = (event) => {
-        if (talkSpeakerTalking) {
+        if (ttsPlaying) {
           log("Ignoring result during TTS", "warn");
           return;
         }
