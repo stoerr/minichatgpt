@@ -195,8 +195,8 @@
         return null;
       }
       const rec = new Recognition();
-      rec.continuous = true;
-      rec.interimResults = true;
+      rec.continuous = false;
+      rec.interimResults = false;
       const lang = langInput.value.trim() || navigator.language || "en-US";
       rec.lang = lang;
       log(`Recognition language: ${lang}`, "info");

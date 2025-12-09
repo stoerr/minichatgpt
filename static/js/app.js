@@ -1060,10 +1060,16 @@ function hideVoiceOverlay() {
     stopRecordingSession();
   }
 }
-function buildDictationConfig() {
+function buildDictationConfig(options = {}) {
+  const beforeCursor = options.beforeCursor ?? "";
+  const afterCursor = options.afterCursor ?? "";
+  const selectionStart =
+    typeof options.selectionStart === "number" ? options.selectionStart : beforeCursor.length;
+  const promptContext = options.promptContext || "";
   return {
     mode: "dictation",
     context: "dictation",
+    promptContext,
     onRecordingStart: () => {
       selectors.speechBtn.textContent = "Stop";
       selectors.speechBtn.classList.add("btn-danger");
@@ -1079,8 +1085,22 @@ function buildDictationConfig() {
       resetSpeechButton();
     },
     onTranscript: async (text) => {
-      selectors.messageInput.value = text || "";
-      selectors.messageInput.focus();
+      const transcript = text || "";
+      let insertion = transcript;
+      const needsSpaceBefore = beforeCursor && !/\s$/.test(beforeCursor);
+      if (needsSpaceBefore && !/^\s/.test(transcript)) {
+        insertion = ` ${transcript}`;
+      }
+      const input = selectors.messageInput;
+      const updatedValue = `${beforeCursor}${insertion}${afterCursor}`;
+      input.value = updatedValue;
+      const caret = selectionStart + insertion.length;
+      try {
+        input.setSelectionRange(caret, caret);
+      } catch (_) {
+        // ignore selection errors
+      }
+      input.focus();
     },
     onError: () => {
       resetSpeechButton();
@@ -1225,6 +1245,9 @@ async function uploadTranscript(blob, config) {
   formData.append("file", blob, "speech.webm");
   if (state.conversationId) {
     formData.append("conversation_id", state.conversationId);
+  }
+  if (config?.promptContext) {
+    formData.append("prompt_context", config.promptContext);
   }
   try {
     const response = await apiRequest("/transcribe", {
@@ -1780,7 +1803,23 @@ async function handleSpeechButton() {
     stopRecordingSession();
     return;
   }
-  const started = await startRecordingSession(buildDictationConfig());
+  const input = selectors.messageInput;
+  const existingValue = input?.value || "";
+  const selectionStart =
+    typeof input?.selectionStart === "number" ? input.selectionStart : existingValue.length;
+  const selectionEnd =
+    typeof input?.selectionEnd === "number" ? input.selectionEnd : selectionStart;
+  const beforeCursor = existingValue.slice(0, selectionStart);
+  const afterCursor = existingValue.slice(selectionEnd);
+  const promptContext = beforeCursor ? beforeCursor.slice(-500) : "";
+  const started = await startRecordingSession(
+    buildDictationConfig({
+      beforeCursor,
+      afterCursor,
+      selectionStart,
+      promptContext,
+    })
+  );
   if (!started) {
     resetSpeechButton();
   }

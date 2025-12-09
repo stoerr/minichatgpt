@@ -1141,20 +1141,24 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
     async def transcribe_endpoint(
         file: UploadFile = File(...),
         conversation_id: str | None = Form(None),
+        prompt_context: str | None = Form(None),
         db: Database = Depends(get_db),
         transcriber: Callable[[bytes, str, str, str], str] = Depends(get_transcriber),
     ) -> dict:
-        prompt_source = ""
+        prompt_parts: list[str] = []
         if conversation_id:
             conversation = db.get_conversation(conversation_id)
             if conversation:
                 combined = "\n".join(f"{msg.role}: {msg.content}" for msg in conversation["messages"])
-                prompt_source = combined[-1000:]
+                conversation_tail = combined[-500:]
                 project = db.get_project(conversation["project_id"])
                 if project and project.get("system_prompt"):
-                    prompt_source = (
-                        f"{project['system_prompt'].strip()}\n{prompt_source}".strip()
-                    )
+                    prompt_parts.append(project["system_prompt"].strip())
+                if conversation_tail:
+                    prompt_parts.append(conversation_tail)
+        if prompt_context:
+            prompt_parts.append(prompt_context[-500:])
+        prompt_source = "\n".join(part for part in prompt_parts if part)
         payload = await file.read()
         if not payload:
             raise HTTPException(status_code=400, detail="Audio file is empty")
