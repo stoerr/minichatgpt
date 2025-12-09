@@ -26,8 +26,10 @@
       <button id="stopBtn">Stop Listening</button>
       <label><input type="checkbox" id="speakCheckbox" /> Speak reply via /api/tts</label>
       <label><input type="checkbox" id="forceTalkMode" /> Simulate Talk Mode (pause STT during TTS)</label>
+      <label><input type="checkbox" id="processLocally" /> Use processLocally (if supported)</label>
     </div>
     <div class="row" style="margin-top:0.5rem;">
+      <label>Language: <input type="text" id="langInput" style="min-width:140px;" /></label>
       <label>Token: <input type="password" id="tokenInput" style="min-width:240px;" placeholder="X-APP-TOKEN" /></label>
       <button id="saveTokenBtn">Save Token</button>
     </div>
@@ -53,6 +55,8 @@
     const statusEl = document.getElementById("status");
     const speakCheckbox = document.getElementById("speakCheckbox");
     const forceTalkMode = document.getElementById("forceTalkMode");
+    const processLocally = document.getElementById("processLocally");
+    const langInput = document.getElementById("langInput");
     const speakInput = document.getElementById("speakInput");
     const startBtn = document.getElementById("startBtn");
     const stopBtn = document.getElementById("stopBtn");
@@ -197,7 +201,19 @@
       const rec = new Recognition();
       rec.continuous = true;
       rec.interimResults = true;
-      rec.lang = navigator.language || "en-US";
+      const lang = langInput.value.trim() || navigator.language || "en-US";
+      rec.lang = lang;
+      log(`Recognition language: ${lang}`, "info");
+      if (processLocally.checked) {
+        try {
+          rec.processLocally = true;
+          log("processLocally enabled on SpeechRecognition", "info");
+        } catch (err) {
+          log(`processLocally not supported: ${err}`, "warn");
+        }
+      } else {
+        log("processLocally disabled", "info");
+      }
 
       rec.onstart = () => { listening = true; setStatus("Listening..."); log("Recognition started", "info"); };
       rec.onend = () => {
@@ -280,6 +296,7 @@
     } else {
       log("No token found in localStorage; set X-APP-TOKEN to enable /api/tts", "warn");
     }
+    langInput.value = navigator.language || "en-US";
   </script>
 </body>
 </html>
