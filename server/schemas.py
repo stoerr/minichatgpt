@@ -139,3 +139,7 @@ class SyncFileUpdate(BaseModel):
     md5: str | None = None
     content_base64: str | None = None
     path: str | None = Field(default=None)
+
+
+class InterruptAssistantRequest(BaseModel):
+    spoken_text: str = Field("", description="Text already spoken by the assistant during TTS playback")

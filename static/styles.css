@@ -171,6 +171,30 @@ body {
   align-self: center;
 }
 
+.talk-overlay .talk-overlay-card {
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  width: min(540px, 95%);
+  box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.35);
+}
+
+.talk-overlay .form-check-label {
+  color: #e2e8f0;
+}
+
+.talk-overlay .form-check-input:checked {
+  background-color: #0d6efd;
+  border-color: #0d6efd;
+}
+
+.talk-overlay .badge {
+  font-size: 0.9rem;
+  padding: 0.4rem 0.65rem;
+}
+
 .activity-log-panel {
   background: #fff;
   border-radius: 0.5rem;

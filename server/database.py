@@ -466,6 +466,42 @@ class Database:
             (1 if enabled else 0, now, conversation_id),
         )
 
+    def interrupt_last_assistant(self, conversation_id: str, spoken_text: str) -> None:
+        """Truncate or remove the last assistant message after an interruption."""
+        normalized = (spoken_text or "").strip()
+        with self._lock:
+            cursor = self._conn.execute(
+                """
+                SELECT id, content FROM messages
+                WHERE conversation_id = ? AND role = 'assistant'
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (conversation_id,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                raise ValueError("No assistant message to interrupt")
+            message_id = row["id"]
+            word_count = len(normalized.split())
+            now = self._now()
+            if word_count < 5:
+                self._conn.execute(
+                    "DELETE FROM messages WHERE id = ? AND conversation_id = ?",
+                    (message_id, conversation_id),
+                )
+            else:
+                truncated = f"{normalized}..."
+                self._conn.execute(
+                    "UPDATE messages SET content = ? WHERE id = ? AND conversation_id = ?",
+                    (truncated, message_id, conversation_id),
+                )
+            self._conn.execute(
+                "UPDATE conversations SET updated_at = ? WHERE id = ?",
+                (now, conversation_id),
+            )
+            self._conn.commit()
+
     # Document helpers
     def add_document(
         self,

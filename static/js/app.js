@@ -16,10 +16,23 @@ const state = {
   ttsAudio: null,
   ttsAudioUrl: null,
   ttsSessionId: null,
+  ttsSpeaking: false,
+  ttsSpokenPrefix: "",
   searchAgentEnabled: false,
   pendingSearchAgentEnabled: null,
   captureConfig: null,
   overlayVisible: false,
+  talkModeEnabled: false,
+  speakerModeEnabled: localStorage.getItem("minichatgpt_speaker_mode") !== "false",
+  talkRecognition: null,
+  talkStream: null,
+  talkRecorder: null,
+  talkAudioChunks: [],
+  talkSpeechStartAt: null,
+  talkSpeechTimer: null,
+  talkUserSpeaking: false,
+  talkInterruptionSent: false,
+  talkPausedForTts: false,
   activityLogEntries: [],
   editingContext: null,
   currentMessages: [],
@@ -55,6 +68,7 @@ const selectors = {
   speechBtn: document.getElementById("speechBtn"),
   compactBtn: document.getElementById("compactBtn"),
   moveConversationBtn: document.getElementById("moveConversationBtn"),
+  talkModeBtn: document.getElementById("talkModeBtn"),
   ttsToggle: document.getElementById("ttsToggle"),
   searchToolToggle: document.getElementById("searchToolToggle"),
   pushToTalkBtn: document.getElementById("pushToTalkBtn"),
@@ -62,6 +76,13 @@ const selectors = {
   voiceOverlay: document.getElementById("voiceOverlay"),
   voiceTalkBtn: document.getElementById("voiceTalkBtn"),
   voiceExitBtn: document.getElementById("voiceExitBtn"),
+  talkOverlay: document.getElementById("talkOverlay"),
+  talkCloseBtn: document.getElementById("talkCloseBtn"),
+  talkStatus: document.getElementById("talkStatus"),
+  talkUserIndicator: document.getElementById("talkUserIndicator"),
+  talkSpeakerToggle: document.getElementById("talkSpeakerToggle"),
+  talkModeToggle: document.getElementById("talkModeToggle"),
+  talkAssistantIndicator: document.getElementById("talkAssistantIndicator"),
   projectList: document.getElementById("projectList"),
   selectedProjectLabel: document.getElementById("selectedProjectLabel"),
   conversationProjectLabel: document.getElementById("conversationProjectLabel"),
@@ -772,7 +793,7 @@ async function setSearchAgentEnabled(enabled) {
   }
 }
 
-function stopTtsPlayback() {
+function stopTtsPlayback(preserveSpokenPrefix = false) {
   if (state.ttsAudio) {
     try {
       state.ttsAudio.pause();
@@ -786,6 +807,11 @@ function stopTtsPlayback() {
   state.ttsAudio = null;
   state.ttsAudioUrl = null;
   state.ttsSessionId = null;
+  state.ttsSpeaking = false;
+  if (!preserveSpokenPrefix) {
+    state.ttsSpokenPrefix = "";
+  }
+  resumeTalkModeAfterTts();
 }
 
 function setTtsEnabled(enabled) {
@@ -830,6 +856,8 @@ async function playTtsSentences(sentences) {
   const sessionId =
     typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
   state.ttsSessionId = sessionId;
+  state.ttsSpokenPrefix = "";
+  state.ttsSpeaking = false;
 
   const playSentence = async (index) => {
     if (state.ttsSessionId !== sessionId) {
@@ -864,6 +892,12 @@ async function playTtsSentences(sentences) {
     };
 
     const handleEnded = () => {
+      const currentSentence = (sentences[index] || "").trim();
+      if (currentSentence) {
+        state.ttsSpokenPrefix = state.ttsSpokenPrefix
+          ? `${state.ttsSpokenPrefix} ${currentSentence}`
+          : currentSentence;
+      }
       cleanupUrl();
       if (state.ttsSessionId === sessionId) {
         playSentence(index + 1);
@@ -883,6 +917,8 @@ async function playTtsSentences(sentences) {
     playback.addEventListener("error", handleError, { once: true });
     state.ttsAudio = playback;
     state.ttsAudioUrl = url;
+    state.ttsSpeaking = true;
+    maybePauseTalkModeForTts();
     try {
       await playback.play();
     } catch (error) {
@@ -1059,6 +1095,369 @@ function hideVoiceOverlay() {
   if (state.recording && state.captureConfig?.context === "overlay") {
     stopRecordingSession();
   }
+}
+
+function supportsTalkRecognition() {
+  return typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+
+function getSpeechRecognitionCtor() {
+  return window.SpeechRecognition || window.webkitSpeechRecognition;
+}
+
+function setSpeakerModeEnabled(enabled) {
+  state.speakerModeEnabled = !!enabled;
+  if (selectors.talkSpeakerToggle) {
+    selectors.talkSpeakerToggle.checked = state.speakerModeEnabled;
+  }
+  if (state.speakerModeEnabled) {
+    localStorage.removeItem("minichatgpt_speaker_mode");
+  } else {
+    localStorage.setItem("minichatgpt_speaker_mode", "false");
+  }
+  maybePauseTalkModeForTts();
+  updateTalkStatusUi();
+}
+
+function setTalkModeEnabled(enabled) {
+  const desired = !!enabled;
+  if (
+    desired &&
+    (!supportsTalkRecognition() || typeof MediaRecorder === "undefined" || !navigator.mediaDevices)
+  ) {
+    alert("Talk mode is not supported in this browser.");
+    if (selectors.talkModeToggle) {
+      selectors.talkModeToggle.checked = false;
+    }
+    state.talkModeEnabled = false;
+    updateTalkStatusUi();
+    return;
+  }
+  state.talkModeEnabled = desired;
+  if (selectors.talkModeToggle) {
+    selectors.talkModeToggle.checked = state.talkModeEnabled;
+  }
+  if (!state.talkModeEnabled) {
+    stopTalkRecognition();
+    stopTalkRecorder();
+    stopTalkStream();
+  } else {
+    startTalkRecognition();
+  }
+  maybePauseTalkModeForTts();
+  updateTalkStatusUi();
+}
+
+function updateTalkIndicators({ listening, userSpeaking, assistantSpeaking, pausedForTts }) {
+  if (selectors.talkStatus) {
+    let status = "Idle";
+    if (!state.talkModeEnabled) {
+      status = "Talk mode off";
+    } else if (userSpeaking) {
+      status = "User speaking…";
+    } else if (pausedForTts) {
+      status = "Paused (speaker mode during TTS)";
+    } else if (listening) {
+      status = "Listening";
+    } else {
+      status = "Restarting listener…";
+    }
+    selectors.talkStatus.textContent = status;
+  }
+  if (selectors.talkUserIndicator) {
+    selectors.talkUserIndicator.classList.toggle("bg-warning", !!userSpeaking);
+    selectors.talkUserIndicator.classList.toggle("text-dark", !!userSpeaking);
+    selectors.talkUserIndicator.classList.toggle("bg-secondary", !userSpeaking);
+  }
+  if (selectors.talkAssistantIndicator) {
+    selectors.talkAssistantIndicator.classList.toggle("bg-info", !!assistantSpeaking);
+    selectors.talkAssistantIndicator.classList.toggle("bg-secondary", !assistantSpeaking);
+    selectors.talkAssistantIndicator.classList.toggle("text-dark", !!assistantSpeaking);
+  }
+}
+
+function updateTalkStatusUi() {
+  const listening = !!state.talkRecognition && state.talkModeEnabled && !state.talkPausedForTts;
+  const userSpeaking = !!state.talkUserSpeaking;
+  const assistantSpeaking = isAssistantSpeaking();
+  updateTalkIndicators({
+    listening,
+    userSpeaking,
+    assistantSpeaking,
+    pausedForTts: !!state.talkPausedForTts,
+  });
+}
+
+function openTalkOverlay() {
+  if (!selectors.talkOverlay) return;
+  selectors.talkOverlay.hidden = false;
+  if (selectors.talkModeToggle) {
+    selectors.talkModeToggle.checked = state.talkModeEnabled;
+  }
+  if (selectors.talkSpeakerToggle) {
+    selectors.talkSpeakerToggle.checked = state.speakerModeEnabled;
+  }
+  updateTalkStatusUi();
+}
+
+function hideTalkOverlay() {
+  if (!selectors.talkOverlay) return;
+  selectors.talkOverlay.hidden = true;
+}
+
+async function ensureTalkStream() {
+  if (state.talkStream) {
+    return state.talkStream;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    state.talkStream = stream;
+    return stream;
+  } catch (error) {
+    alert("Unable to access microphone for Talk mode.");
+    logError("Talk mode microphone access failed", error);
+    throw error;
+  }
+}
+
+function stopTalkStream() {
+  if (state.talkStream) {
+    state.talkStream.getTracks().forEach((track) => track.stop());
+    state.talkStream = null;
+  }
+}
+
+function stopTalkRecorder() {
+  const recorder = state.talkRecorder;
+  if (recorder) {
+    try {
+      recorder.stop();
+    } catch (error) {
+      console.warn("Talk recorder stop failed", error);
+    }
+  }
+  state.talkRecorder = null;
+  state.talkAudioChunks = [];
+  state.talkSpeechStartAt = null;
+}
+
+function handleTalkRecordingStop(shouldTranscribe, mimeType) {
+  const chunks = state.talkAudioChunks.slice();
+  state.talkAudioChunks = [];
+  state.talkSpeechStartAt = null;
+  if (!shouldTranscribe || !chunks.length) {
+    return;
+  }
+  const blob = new Blob(chunks, { type: mimeType || "audio/webm" });
+  const input = selectors.messageInput;
+  const existingValue = input?.value || "";
+  const selectionStart =
+    typeof input?.selectionStart === "number" ? input.selectionStart : existingValue.length;
+  const selectionEnd =
+    typeof input?.selectionEnd === "number" ? input.selectionEnd : selectionStart;
+  const beforeCursor = existingValue.slice(0, selectionStart);
+  const afterCursor = existingValue.slice(selectionEnd);
+  const promptContext = beforeCursor ? beforeCursor.slice(-500) : "";
+  uploadTranscript(blob, {
+    mode: "talk-mode",
+    context: "talk-mode",
+    promptContext,
+    onUploadStart: () => {
+      logEvent("Uploading Talk mode audio");
+    },
+    onTranscript: async (text) => {
+      const transcript = text || "";
+      let insertion = transcript;
+      const needsSpaceBefore = beforeCursor && !/\s$/.test(beforeCursor);
+      if (needsSpaceBefore && !/^\s/.test(transcript)) {
+        insertion = ` ${transcript}`;
+      }
+      const updatedValue = `${beforeCursor}${insertion}${afterCursor}`;
+      input.value = updatedValue;
+      const caret = selectionStart + insertion.length;
+      try {
+        input.setSelectionRange(caret, caret);
+      } catch (_) {
+        // ignore
+      }
+      input.focus();
+    },
+    onError: () => {},
+  });
+}
+
+async function startTalkRecognition() {
+  if (!state.talkModeEnabled) return;
+  if (!supportsTalkRecognition()) {
+    alert("Talk mode is not supported in this browser (SpeechRecognition missing).");
+    logError("Talk mode unsupported", new Error("SpeechRecognition missing"));
+    return;
+  }
+  if (typeof MediaRecorder === "undefined") {
+    alert("Talk mode is not supported in this browser (MediaRecorder missing).");
+    logError("Talk mode recorder unsupported", new Error("MediaRecorder missing"));
+    return;
+  }
+  try {
+    await ensureTalkStream();
+  } catch {
+    return;
+  }
+  if (state.talkRecognition) {
+    return;
+  }
+  const Ctor = getSpeechRecognitionCtor();
+  const recognition = new Ctor();
+  recognition.continuous = true;
+  recognition.interimResults = false;
+  recognition.onstart = () => {
+    state.talkPausedForTts = false;
+    updateTalkStatusUi();
+  };
+  recognition.onend = () => {
+    state.talkRecognition = null;
+    if (state.talkModeEnabled && !state.talkPausedForTts) {
+      setTimeout(startTalkRecognition, 300);
+    }
+    updateTalkStatusUi();
+  };
+  recognition.onerror = (event) => {
+    logError("Talk mode listener error", event?.error || event);
+    updateTalkStatusUi();
+  };
+  recognition.onspeechstart = () => {
+    state.talkUserSpeaking = true;
+    state.talkInterruptionSent = false;
+    state.talkSpeechStartAt = Date.now();
+    state.talkAudioChunks = [];
+    if (state.talkSpeechTimer) {
+      clearTimeout(state.talkSpeechTimer);
+    }
+    state.talkSpeechTimer = setTimeout(() => {
+      if (state.talkUserSpeaking) {
+        handleTalkInterruptionThreshold();
+      }
+    }, 2000);
+    try {
+      const recorder = new MediaRecorder(state.talkStream);
+      state.talkRecorder = recorder;
+      recorder.ondataavailable = (event) => {
+        if (event.data?.size > 0) {
+          state.talkAudioChunks.push(event.data);
+        }
+      };
+      recorder.onstop = () => {
+        const duration = state.talkSpeechStartAt ? Date.now() - state.talkSpeechStartAt : 0;
+        const shouldTranscribe = (duration || 0) >= 2000;
+        state.talkRecorder = null;
+        handleTalkRecordingStop(shouldTranscribe, recorder.mimeType);
+      };
+      recorder.start();
+    } catch (error) {
+      logError("Talk mode recorder failed", error);
+    }
+    updateTalkStatusUi();
+  };
+  recognition.onspeechend = () => {
+    state.talkUserSpeaking = false;
+    if (state.talkSpeechTimer) {
+      clearTimeout(state.talkSpeechTimer);
+      state.talkSpeechTimer = null;
+    }
+    const duration = state.talkSpeechStartAt ? Date.now() - state.talkSpeechStartAt : 0;
+    const shouldTranscribe = duration >= 2000;
+    if (state.talkRecorder) {
+      try {
+        state.talkRecorder.stop();
+      } catch (error) {
+        logError("Talk recorder stop failed", error);
+      }
+    }
+    if (!shouldTranscribe) {
+      state.talkAudioChunks = [];
+    }
+    updateTalkStatusUi();
+  };
+  state.talkRecognition = recognition;
+  try {
+    recognition.start();
+  } catch (error) {
+    logError("Talk mode failed to start", error);
+  }
+  updateTalkStatusUi();
+}
+
+function stopTalkRecognition(pausedForTts = false) {
+  state.talkPausedForTts = pausedForTts;
+  if (state.talkSpeechTimer) {
+    clearTimeout(state.talkSpeechTimer);
+    state.talkSpeechTimer = null;
+  }
+  state.talkUserSpeaking = false;
+  if (state.talkRecognition) {
+    try {
+      state.talkRecognition.onend = null;
+      state.talkRecognition.stop();
+    } catch (_) {
+      // ignore
+    }
+  }
+  state.talkRecognition = null;
+  stopTalkRecorder();
+  updateTalkStatusUi();
+}
+
+function handleTalkInterruptionThreshold() {
+  if (state.talkInterruptionSent) return;
+  if (!isAssistantSpeaking()) return;
+  state.talkInterruptionSent = true;
+  stopTtsPlayback(true);
+  interruptAssistantPlayback();
+}
+
+async function interruptAssistantPlayback() {
+  if (!state.conversationId) {
+    return;
+  }
+  const spokenText = (state.ttsSpokenPrefix || "").trim();
+  if (!spokenText) {
+    stopTtsPlayback();
+    return;
+  }
+  try {
+    const detail = await apiRequest(`/conversations/${state.conversationId}/interrupt`, {
+      method: "POST",
+      body: JSON.stringify({ spoken_text: spokenText }),
+    });
+    state.conversationId = detail.id;
+    selectors.title.textContent = detail.title;
+    selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
+    renderMessages(detail.messages);
+    logEvent("Assistant playback interrupted", "info");
+  } catch (error) {
+    logError("Failed to interrupt assistant playback", error);
+  }
+}
+
+function isAssistantSpeaking() {
+  return !!(state.ttsSpeaking && state.ttsAudio && !state.ttsAudio.paused);
+}
+
+function maybePauseTalkModeForTts() {
+  if (state.talkModeEnabled && state.speakerModeEnabled && isAssistantSpeaking()) {
+    stopTalkRecognition(true);
+  } else if (state.talkModeEnabled && !state.talkRecognition && !state.talkPausedForTts) {
+    startTalkRecognition();
+  }
+  updateTalkStatusUi();
+}
+
+function resumeTalkModeAfterTts() {
+  if (state.talkModeEnabled && state.talkPausedForTts) {
+    state.talkPausedForTts = false;
+    startTalkRecognition();
+  }
+  updateTalkStatusUi();
 }
 function buildDictationConfig(options = {}) {
   const beforeCursor = options.beforeCursor ?? "";
@@ -1924,6 +2323,14 @@ function registerEvents() {
   registerPushToTalkButton(selectors.voiceTalkBtn, "overlay");
   selectors.voiceModeBtn?.addEventListener("click", showVoiceOverlay);
   selectors.voiceExitBtn?.addEventListener("click", hideVoiceOverlay);
+  selectors.talkModeBtn?.addEventListener("click", openTalkOverlay);
+  selectors.talkCloseBtn?.addEventListener("click", hideTalkOverlay);
+  selectors.talkModeToggle?.addEventListener("change", (event) => {
+    setTalkModeEnabled(event.target.checked);
+  });
+  selectors.talkSpeakerToggle?.addEventListener("change", (event) => {
+    setSpeakerModeEnabled(event.target.checked);
+  });
   selectors.clearActivityLogBtn?.addEventListener("click", clearActivityLog);
 }
 
@@ -1936,6 +2343,16 @@ function bootstrap() {
   registerEvents();
   updateSearchAgentToggleUi();
   updateTtsToggleUi();
+  if (selectors.talkSpeakerToggle) {
+    selectors.talkSpeakerToggle.checked = state.speakerModeEnabled;
+  }
+  if (selectors.talkModeToggle) {
+    selectors.talkModeToggle.checked = state.talkModeEnabled;
+  }
+  updateTalkStatusUi();
+  if (state.talkModeEnabled) {
+    startTalkRecognition();
+  }
   if (state.token) {
     refreshWorkspace();
   } else {

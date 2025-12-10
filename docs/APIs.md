@@ -13,6 +13,7 @@ Unless noted, all endpoints require the `X-APP-TOKEN` header set to the configur
 - `POST /api/conversations/{conversation_id}/move` — body: `{ project_id }`; reassigns conversation.
 - `POST /api/conversations/{conversation_id}/search-agent` — body: `{ enabled }`; toggles search agent flag.
 - `POST /api/conversations/{conversation_id}/compact` — compacts history, returns refreshed conversation detail.
+- `POST /api/conversations/{conversation_id}/interrupt` — body: `{ spoken_text }`; truncate or remove the last assistant message based on spoken portion.
 - `DELETE /api/conversations/{conversation_id}` — remove conversation.
 
 ## Projects

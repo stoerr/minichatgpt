@@ -51,6 +51,7 @@ from .schemas import (
     ProjectPayload,
     ProjectUpsert,
     RenameConversation,
+    InterruptAssistantRequest,
     SearchAgentStatus,
     SearchAgentToggle,
     TextToSpeechRequest,
@@ -874,6 +875,27 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         if not db.get_conversation(conversation_id):
             raise HTTPException(status_code=404, detail="Conversation not found")
         db.delete_conversation(conversation_id)
+
+    @app.post(
+        "/api/conversations/{conversation_id}/interrupt",
+        response_model=ConversationDetail,
+        dependencies=[Depends(require_auth)],
+    )
+    def interrupt_conversation(
+        conversation_id: str,
+        payload: InterruptAssistantRequest,
+        db: Database = Depends(get_db),
+    ) -> ConversationDetail:
+        if not db.get_conversation(conversation_id):
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        try:
+            db.interrupt_last_assistant(conversation_id, payload.spoken_text)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        updated = db.get_conversation(conversation_id)
+        if not updated:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        return serialize_detail(updated)
 
     @app.post(
         "/api/chat",
