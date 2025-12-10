@@ -22,7 +22,8 @@ push/hold) stays; this is an additional auto-detect mode.
 1. Talk mode enabled → start SpeechRecognition with continuous listening.
 2. On `speechstart`, mark `vadActive = true` and start a timer.
 3. On `speechend`, compute total voiced duration; only proceed if > 2 seconds (threshold to avoid false positives and to
-   qualify as an interruption signal).
+   qualify as an interruption signal). If `speechend` does not fire, fire the interruption path 2 seconds after
+   `speechstart` while the assistant is speaking (do not wait for `speechend` in that case).
 4. If qualified:
     - Stop any ongoing TTS playback (unless already stopped).
     - Stop recognition temporarily, collect a short real audio recording (MediaRecorder) for the utterance window, and
