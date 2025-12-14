@@ -30,6 +30,7 @@ const state = {
   talkAudioChunks: [],
   talkSpeechStartAt: null,
   talkSpeechTimer: null,
+  talkForceStopTimer: null,
   talkUserSpeaking: false,
   talkInterruptionSent: false,
   talkPausedForTts: false,
@@ -1137,6 +1138,7 @@ function setTalkModeEnabled(enabled) {
   if (selectors.talkModeToggle) {
     selectors.talkModeToggle.checked = state.talkModeEnabled;
   }
+  logEvent(state.talkModeEnabled ? "Talk mode enabled" : "Talk mode disabled");
   if (!state.talkModeEnabled) {
     stopTalkRecognition();
     stopTalkRecorder();
@@ -1239,12 +1241,28 @@ function stopTalkRecorder() {
   state.talkRecorder = null;
   state.talkAudioChunks = [];
   state.talkSpeechStartAt = null;
+  if (state.talkForceStopTimer) {
+    clearTimeout(state.talkForceStopTimer);
+    state.talkForceStopTimer = null;
+  }
+  state.talkUserSpeaking = false;
+  updateTalkStatusUi();
 }
 
 function handleTalkRecordingStop(shouldTranscribe, mimeType) {
   const chunks = state.talkAudioChunks.slice();
   state.talkAudioChunks = [];
   state.talkSpeechStartAt = null;
+  if (state.talkForceStopTimer) {
+    clearTimeout(state.talkForceStopTimer);
+    state.talkForceStopTimer = null;
+  }
+  state.talkUserSpeaking = false;
+  if (state.talkSpeechTimer) {
+    clearTimeout(state.talkSpeechTimer);
+    state.talkSpeechTimer = null;
+  }
+  updateTalkStatusUi();
   if (!shouldTranscribe || !chunks.length) {
     return;
   }
@@ -1281,6 +1299,8 @@ function handleTalkRecordingStop(shouldTranscribe, mimeType) {
         // ignore
       }
       input.focus();
+      const snippet = getLogSnippet(transcript, 120);
+      logEvent(snippet ? `Talk mode transcript: "${snippet}"` : "Talk mode transcript received");
     },
     onError: () => {},
   });
@@ -1312,12 +1332,16 @@ async function startTalkRecognition() {
   recognition.interimResults = false;
   recognition.onstart = () => {
     state.talkPausedForTts = false;
+    logEvent("Talk mode listener started");
     updateTalkStatusUi();
   };
   recognition.onend = () => {
     state.talkRecognition = null;
     if (state.talkModeEnabled && !state.talkPausedForTts) {
       setTimeout(startTalkRecognition, 300);
+    }
+    if (state.talkModeEnabled) {
+      logEvent("Talk mode listener restarted");
     }
     updateTalkStatusUi();
   };
@@ -1330,14 +1354,29 @@ async function startTalkRecognition() {
     state.talkInterruptionSent = false;
     state.talkSpeechStartAt = Date.now();
     state.talkAudioChunks = [];
+    logEvent("Talk mode: speech detected");
     if (state.talkSpeechTimer) {
       clearTimeout(state.talkSpeechTimer);
+    }
+    if (state.talkForceStopTimer) {
+      clearTimeout(state.talkForceStopTimer);
     }
     state.talkSpeechTimer = setTimeout(() => {
       if (state.talkUserSpeaking) {
         handleTalkInterruptionThreshold();
       }
     }, 2000);
+    state.talkForceStopTimer = setTimeout(() => {
+      if (state.talkUserSpeaking && state.talkRecorder) {
+        try {
+          state.talkRecorder.stop();
+        } catch (error) {
+          logError("Talk recorder forced stop failed", error);
+        }
+      }
+      state.talkUserSpeaking = false;
+      updateTalkStatusUi();
+    }, 20000);
     try {
       const recorder = new MediaRecorder(state.talkStream);
       state.talkRecorder = recorder;
@@ -1364,8 +1403,17 @@ async function startTalkRecognition() {
       clearTimeout(state.talkSpeechTimer);
       state.talkSpeechTimer = null;
     }
+    if (state.talkForceStopTimer) {
+      clearTimeout(state.talkForceStopTimer);
+      state.talkForceStopTimer = null;
+    }
     const duration = state.talkSpeechStartAt ? Date.now() - state.talkSpeechStartAt : 0;
     const shouldTranscribe = duration >= 2000;
+    logEvent(
+      shouldTranscribe
+        ? `Talk mode speech ended (${(duration / 1000).toFixed(1)}s)`
+        : "Talk mode speech too short; ignored"
+    );
     if (state.talkRecorder) {
       try {
         state.talkRecorder.stop();
@@ -1393,6 +1441,10 @@ function stopTalkRecognition(pausedForTts = false) {
     clearTimeout(state.talkSpeechTimer);
     state.talkSpeechTimer = null;
   }
+  if (state.talkForceStopTimer) {
+    clearTimeout(state.talkForceStopTimer);
+    state.talkForceStopTimer = null;
+  }
   state.talkUserSpeaking = false;
   if (state.talkRecognition) {
     try {
@@ -1411,6 +1463,7 @@ function handleTalkInterruptionThreshold() {
   if (state.talkInterruptionSent) return;
   if (!isAssistantSpeaking()) return;
   state.talkInterruptionSent = true;
+  logEvent("Talk mode: interrupting assistant after 2s of speech");
   stopTtsPlayback(true);
   interruptAssistantPlayback();
 }

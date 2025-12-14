@@ -65,6 +65,7 @@
 
     let recognition = null;
     let listening = false;
+    let shouldListen = false;
     let ttsAudio = null;
     let ttsPlaying = false;
     let pendingFinal = "";
@@ -101,6 +102,16 @@
       statusEl.textContent = text;
     }
 
+    async function logMicPermission() {
+      if (!navigator.permissions || !navigator.permissions.query) return;
+      try {
+        const status = await navigator.permissions.query({ name: "microphone" });
+        log(`Mic permission: ${status.state}`, status.state === "denied" ? "error" : "info");
+      } catch (err) {
+        log(`Mic permission probe failed: ${err?.message || err}`, "warn");
+      }
+    }
+
     function pruneDedupe() {
       const now = Date.now();
       dedupe = dedupe.filter((item) => now - item.time < HISTORY_WINDOW_MS);
@@ -114,6 +125,17 @@
     function seen(text) {
       pruneDedupe();
       return dedupe.some((item) => item.text === text);
+    }
+
+    function describeError(event) {
+      const parts = [];
+      if (event?.message) parts.push(`message=${event.message}`);
+      if (event?.error) parts.push(`error=${event.error}`);
+      parts.push(`shouldListen=${shouldListen}`);
+      parts.push(`listening=${listening}`);
+      parts.push(`ttsPlaying=${ttsPlaying}`);
+      parts.push(`visibility=${document.visibilityState}`);
+      return parts.join(", ");
     }
 
     function stopTtsPlayback() {
@@ -165,11 +187,16 @@
       log(`Recognition paused: ${reason}`, "info");
     }
 
-    function resumeRecognition() {
-      if (!recognition || !listening || ttsPlaying) return;
-      try { recognition.start(); } catch (_) {}
-      setStatus("Listening...");
-      log("Recognition resumed", "info");
+    function resumeRecognition(reason = "resume request") {
+      if (!recognition || ttsPlaying || !shouldListen || listening) return;
+      try {
+        recognition.start();
+        setStatus("Listening...");
+        log(`Recognition resumed (${reason})`, "info");
+      } catch (err) {
+        log(`Failed to resume: ${err?.message || err}`, "error");
+        console.error("SpeechRecognition resume failed", err);
+      }
     }
 
     function dispatchPending() {
@@ -216,13 +243,21 @@
         listening = false;
         setStatus("Stopped");
         log("Recognition ended (onend)", "warn");
-        if (recognition && !ttsPlaying) {
+        if (recognition && shouldListen && !ttsPlaying) {
           // Android often ends and repeats results on restart
           log("Auto-restarting recognition after onend", "info");
           setTimeout(() => resumeRecognition(), 500);
         }
       };
-      rec.onerror = (event) => log(`Speech error: ${event.error || "unknown"}`, "error");
+      rec.onerror = (event) => {
+        const details = describeError(event);
+        log(`Speech error: ${event?.error || "unknown"} (${details})`, "error");
+        console.error("SpeechRecognition error event", event);
+        if (event?.error === "aborted" && shouldListen && !ttsPlaying) {
+          setTimeout(() => resumeRecognition("recover after aborted"), 600);
+        }
+        logMicPermission();
+      };
       rec.onaudiostart = () => {
         log("onaudiostart", "info");
         stopTtsPlayback();
@@ -258,16 +293,21 @@
     }
 
     startBtn.onclick = () => {
+      shouldListen = true;
       if (recognition) {
         try { recognition.stop(); } catch (_) {}
       }
       recognition = setupRecognition();
-      if (!recognition) return;
+      if (!recognition) {
+        shouldListen = false;
+        return;
+      }
       try { recognition.start(); } catch (err) { log(`Failed to start: ${err}`, "error"); }
     };
 
     stopBtn.onclick = () => {
       listening = false;
+      shouldListen = false;
       if (recognition) {
         try { recognition.stop(); } catch (_) {}
       }
@@ -293,6 +333,7 @@
       log("No token found in localStorage; set X-APP-TOKEN to enable /api/tts", "warn");
     }
     langInput.value = navigator.language || "en-US";
+    logMicPermission();
   </script>
 </body>
 </html>
