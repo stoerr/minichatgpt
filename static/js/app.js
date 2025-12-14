@@ -31,6 +31,7 @@ const state = {
   talkSpeechStartAt: null,
   talkSpeechTimer: null,
   talkForceStopTimer: null,
+  talkGraceTimer: null,
   talkUserSpeaking: false,
   talkSpeechFinishedLogged: false,
   talkInterruptionSent: false,
@@ -945,8 +946,13 @@ async function playTtsSentences(sentences) {
   playSentence(0);
 }
 
+function isTalkOverlayActive() {
+  return !!(selectors.talkOverlay && !selectors.talkOverlay.hidden);
+}
+
 async function maybeSpeakAssistantReply(text, force = false) {
-  if (!force && !state.ttsEnabled) return;
+  const talkOverlayActive = isTalkOverlayActive();
+  if (!force && !state.ttsEnabled && !talkOverlayActive) return;
   const trimmed = (text || "").trim();
   if (!trimmed) return;
   stopTtsPlayback();
@@ -1266,6 +1272,10 @@ function clearTalkSpeechTimers() {
     clearTimeout(state.talkForceStopTimer);
     state.talkForceStopTimer = null;
   }
+  if (state.talkGraceTimer) {
+    clearTimeout(state.talkGraceTimer);
+    state.talkGraceTimer = null;
+  }
 }
 
 function handleTalkRecordingStop(shouldTranscribe, mimeType) {
@@ -1296,7 +1306,11 @@ function handleTalkRecordingStop(shouldTranscribe, mimeType) {
       logEvent("Uploading Talk mode audio");
     },
     onTranscript: async (text) => {
-      const transcript = text || "";
+      const transcript = (text || "").trim();
+      if (!transcript) {
+        logEvent("Talk mode transcript was empty", "warn");
+        return;
+      }
       let insertion = transcript;
       const needsSpaceBefore = beforeCursor && !/\s$/.test(beforeCursor);
       if (needsSpaceBefore && !/^\s/.test(transcript)) {
@@ -1313,6 +1327,16 @@ function handleTalkRecordingStop(shouldTranscribe, mimeType) {
       input.focus();
       const snippet = getLogSnippet(transcript, 120);
       logEvent(snippet ? `Talk mode transcript: "${snippet}"` : "Talk mode transcript received");
+      const overlayActive = state.talkModeEnabled && selectors.talkOverlay && !selectors.talkOverlay.hidden;
+      if (overlayActive) {
+        if (state.loading) {
+          logEvent("Talk mode transcript ready but waiting for current reply to finish", "warn");
+          return;
+        }
+        selectors.messageInput.value = "";
+        appendLocalMessage("user", transcript);
+        await sendChatMessage(transcript);
+      }
     },
     onError: () => {},
   });
@@ -1416,7 +1440,8 @@ async function startTalkRecognition() {
     }
     updateTalkStatusUi();
   };
-  const finishTalkSpeech = (reason, durationOverride = null) => {
+  const TALK_SPEECH_GRACE_MS = 2000;
+  const finishTalkSpeechNow = (reason, durationOverride = null) => {
     if (state.talkSpeechFinishedLogged) {
       return;
     }
@@ -1441,6 +1466,21 @@ async function startTalkRecognition() {
       state.talkAudioChunks = [];
     }
     updateTalkStatusUi();
+  };
+  const finishTalkSpeech = (reason, durationOverride = null) => {
+    if (state.talkSpeechFinishedLogged) {
+      return;
+    }
+    const useGrace =
+      reason === "speechend" || reason === "soundend" || reason === "audioend" || reason === "recorder stop";
+    if (useGrace && !state.talkGraceTimer) {
+      state.talkGraceTimer = setTimeout(() => {
+        state.talkGraceTimer = null;
+        finishTalkSpeechNow(reason, durationOverride);
+      }, TALK_SPEECH_GRACE_MS);
+      return;
+    }
+    finishTalkSpeechNow(reason, durationOverride);
   };
   recognition.onspeechend = () => finishTalkSpeech("speechend");
   recognition.onsoundend = () => finishTalkSpeech("soundend");
@@ -1509,11 +1549,13 @@ async function interruptAssistantPlayback() {
 }
 
 function isAssistantSpeaking() {
-  return !!(state.ttsSpeaking && state.ttsAudio && !state.ttsAudio.paused);
+  return !!(state.ttsAudio && state.ttsSpeaking);
 }
 
 function maybePauseTalkModeForTts() {
-  if (state.talkModeEnabled && state.speakerModeEnabled && isAssistantSpeaking()) {
+  const shouldPause =
+    state.talkModeEnabled && state.speakerModeEnabled && (isAssistantSpeaking() || state.ttsSpeaking);
+  if (shouldPause) {
     stopTalkRecognition(true);
   } else if (state.talkModeEnabled && !state.talkRecognition && !state.talkPausedForTts) {
     startTalkRecognition();
