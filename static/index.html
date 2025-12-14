@@ -187,19 +187,24 @@
               <span>Activity Log</span>
               <span class="badge bg-secondary" id="activityLogCount">0</span>
             </summary>
-            <div class="activity-log-body">
-              <textarea
-                id="activityLog"
-                class="form-control activity-log-textarea"
-                rows="6"
-                readonly
-                placeholder="Events will appear here when the log is open."
-              ></textarea>
-              <div class="d-flex justify-content-between align-items-center mt-2">
-                <small class="text-muted">Newest events appear at the bottom.</small>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="clearActivityLogBtn">
-                  Clear Log
-                </button>
+              <div class="activity-log-body">
+                <textarea
+                  id="activityLog"
+                  class="form-control activity-log-textarea"
+                  rows="6"
+                  readonly
+                  placeholder="Events will appear here when the log is open."
+                ></textarea>
+              <div class="d-flex justify-content-between align-items-center mt-2 gap-2 flex-wrap">
+                <small class="text-muted mb-0">Newest events appear at the bottom.</small>
+                <div class="d-flex gap-2">
+                  <button type="button" class="btn btn-sm btn-outline-secondary" id="copyActivityLogBtn">
+                    Copy Log
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" id="clearActivityLogBtn">
+                    Clear Log
+                  </button>
+                </div>
               </div>
             </div>
           </details>
@@ -223,11 +228,7 @@
           </div>
           <button type="button" class="btn btn-sm btn-outline-light" id="talkCloseBtn">Close</button>
         </div>
-        <div class="d-flex flex-column gap-3">
-          <div class="form-check form-switch">
-            <input class="form-check-input" type="checkbox" id="talkModeToggle" />
-            <label class="form-check-label" for="talkModeToggle">Enable Talk Mode (hands-free)</label>
-          </div>
+          <div class="d-flex flex-column gap-3">
           <div class="form-check form-switch">
             <input class="form-check-input" type="checkbox" id="talkSpeakerToggle" checked />
             <label class="form-check-label" for="talkSpeakerToggle">Speaker mode (pause VAD during TTS)</label>

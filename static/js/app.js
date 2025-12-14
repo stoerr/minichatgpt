@@ -32,6 +32,7 @@ const state = {
   talkSpeechTimer: null,
   talkForceStopTimer: null,
   talkUserSpeaking: false,
+  talkSpeechFinishedLogged: false,
   talkInterruptionSent: false,
   talkPausedForTts: false,
   activityLogEntries: [],
@@ -82,7 +83,6 @@ const selectors = {
   talkStatus: document.getElementById("talkStatus"),
   talkUserIndicator: document.getElementById("talkUserIndicator"),
   talkSpeakerToggle: document.getElementById("talkSpeakerToggle"),
-  talkModeToggle: document.getElementById("talkModeToggle"),
   talkAssistantIndicator: document.getElementById("talkAssistantIndicator"),
   projectList: document.getElementById("projectList"),
   selectedProjectLabel: document.getElementById("selectedProjectLabel"),
@@ -116,6 +116,7 @@ const selectors = {
   activityLog: document.getElementById("activityLog"),
   activityLogCount: document.getElementById("activityLogCount"),
   clearActivityLogBtn: document.getElementById("clearActivityLogBtn"),
+  copyActivityLogBtn: document.getElementById("copyActivityLogBtn"),
   activityLogPanel: document.getElementById("activityLogPanel"),
 };
 
@@ -191,6 +192,20 @@ function alertAndLogError(error, context = "Unexpected error") {
 function clearActivityLog() {
   state.activityLogEntries = [];
   updateActivityLogUi();
+}
+
+async function copyActivityLog() {
+  const content = selectors.activityLog?.value || state.activityLogEntries.map(formatLogEntry).join("\n");
+  if (!content) {
+    logEvent("Activity log is empty; nothing to copy", "warn");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(content);
+    logEvent("Activity log copied to clipboard", "success");
+  } catch (error) {
+    logError("Failed to copy activity log", error);
+  }
 }
 
 function bindGlobalErrorLogging() {
@@ -1127,17 +1142,11 @@ function setTalkModeEnabled(enabled) {
     (!supportsTalkRecognition() || typeof MediaRecorder === "undefined" || !navigator.mediaDevices)
   ) {
     alert("Talk mode is not supported in this browser.");
-    if (selectors.talkModeToggle) {
-      selectors.talkModeToggle.checked = false;
-    }
     state.talkModeEnabled = false;
     updateTalkStatusUi();
     return;
   }
   state.talkModeEnabled = desired;
-  if (selectors.talkModeToggle) {
-    selectors.talkModeToggle.checked = state.talkModeEnabled;
-  }
   logEvent(state.talkModeEnabled ? "Talk mode enabled" : "Talk mode disabled");
   if (!state.talkModeEnabled) {
     stopTalkRecognition();
@@ -1193,18 +1202,17 @@ function updateTalkStatusUi() {
 function openTalkOverlay() {
   if (!selectors.talkOverlay) return;
   selectors.talkOverlay.hidden = false;
-  if (selectors.talkModeToggle) {
-    selectors.talkModeToggle.checked = state.talkModeEnabled;
-  }
   if (selectors.talkSpeakerToggle) {
     selectors.talkSpeakerToggle.checked = state.speakerModeEnabled;
   }
+  setTalkModeEnabled(true);
   updateTalkStatusUi();
 }
 
 function hideTalkOverlay() {
   if (!selectors.talkOverlay) return;
   selectors.talkOverlay.hidden = true;
+  setTalkModeEnabled(false);
 }
 
 async function ensureTalkStream() {
@@ -1249,19 +1257,23 @@ function stopTalkRecorder() {
   updateTalkStatusUi();
 }
 
-function handleTalkRecordingStop(shouldTranscribe, mimeType) {
-  const chunks = state.talkAudioChunks.slice();
-  state.talkAudioChunks = [];
-  state.talkSpeechStartAt = null;
-  if (state.talkForceStopTimer) {
-    clearTimeout(state.talkForceStopTimer);
-    state.talkForceStopTimer = null;
-  }
-  state.talkUserSpeaking = false;
+function clearTalkSpeechTimers() {
   if (state.talkSpeechTimer) {
     clearTimeout(state.talkSpeechTimer);
     state.talkSpeechTimer = null;
   }
+  if (state.talkForceStopTimer) {
+    clearTimeout(state.talkForceStopTimer);
+    state.talkForceStopTimer = null;
+  }
+}
+
+function handleTalkRecordingStop(shouldTranscribe, mimeType) {
+  const chunks = state.talkAudioChunks.slice();
+  state.talkAudioChunks = [];
+  state.talkSpeechStartAt = null;
+  clearTalkSpeechTimers();
+  state.talkUserSpeaking = false;
   updateTalkStatusUi();
   if (!shouldTranscribe || !chunks.length) {
     return;
@@ -1328,8 +1340,11 @@ async function startTalkRecognition() {
   }
   const Ctor = getSpeechRecognitionCtor();
   const recognition = new Ctor();
-  recognition.continuous = true;
+  recognition.continuous = false;
   recognition.interimResults = false;
+  if (navigator?.language) {
+    recognition.lang = navigator.language;
+  }
   recognition.onstart = () => {
     state.talkPausedForTts = false;
     logEvent("Talk mode listener started");
@@ -1337,6 +1352,8 @@ async function startTalkRecognition() {
   };
   recognition.onend = () => {
     state.talkRecognition = null;
+    clearTalkSpeechTimers();
+    state.talkUserSpeaking = false;
     if (state.talkModeEnabled && !state.talkPausedForTts) {
       setTimeout(startTalkRecognition, 300);
     }
@@ -1347,35 +1364,36 @@ async function startTalkRecognition() {
   };
   recognition.onerror = (event) => {
     logError("Talk mode listener error", event?.error || event);
+    if (state.talkUserSpeaking) {
+      clearTalkSpeechTimers();
+      state.talkUserSpeaking = false;
+    }
     updateTalkStatusUi();
   };
   recognition.onspeechstart = () => {
     state.talkUserSpeaking = true;
     state.talkInterruptionSent = false;
+    state.talkSpeechFinishedLogged = false;
     state.talkSpeechStartAt = Date.now();
     state.talkAudioChunks = [];
     logEvent("Talk mode: speech detected");
-    if (state.talkSpeechTimer) {
-      clearTimeout(state.talkSpeechTimer);
-    }
-    if (state.talkForceStopTimer) {
-      clearTimeout(state.talkForceStopTimer);
-    }
+    clearTalkSpeechTimers();
     state.talkSpeechTimer = setTimeout(() => {
       if (state.talkUserSpeaking) {
         handleTalkInterruptionThreshold();
       }
     }, 2000);
     state.talkForceStopTimer = setTimeout(() => {
-      if (state.talkUserSpeaking && state.talkRecorder) {
-        try {
-          state.talkRecorder.stop();
-        } catch (error) {
-          logError("Talk recorder forced stop failed", error);
+      if (state.talkUserSpeaking) {
+        if (state.talkRecorder) {
+          try {
+            state.talkRecorder.stop();
+          } catch (error) {
+            logError("Talk recorder forced stop failed", error);
+          }
         }
+        finishTalkSpeech("forced timeout");
       }
-      state.talkUserSpeaking = false;
-      updateTalkStatusUi();
     }, 20000);
     try {
       const recorder = new MediaRecorder(state.talkStream);
@@ -1389,6 +1407,7 @@ async function startTalkRecognition() {
         const duration = state.talkSpeechStartAt ? Date.now() - state.talkSpeechStartAt : 0;
         const shouldTranscribe = (duration || 0) >= 2000;
         state.talkRecorder = null;
+        finishTalkSpeech("recorder stop", duration);
         handleTalkRecordingStop(shouldTranscribe, recorder.mimeType);
       };
       recorder.start();
@@ -1397,23 +1416,20 @@ async function startTalkRecognition() {
     }
     updateTalkStatusUi();
   };
-  recognition.onspeechend = () => {
-    state.talkUserSpeaking = false;
-    if (state.talkSpeechTimer) {
-      clearTimeout(state.talkSpeechTimer);
-      state.talkSpeechTimer = null;
+  const finishTalkSpeech = (reason, durationOverride = null) => {
+    if (state.talkSpeechFinishedLogged) {
+      return;
     }
-    if (state.talkForceStopTimer) {
-      clearTimeout(state.talkForceStopTimer);
-      state.talkForceStopTimer = null;
-    }
-    const duration = state.talkSpeechStartAt ? Date.now() - state.talkSpeechStartAt : 0;
+    const duration = durationOverride ?? (state.talkSpeechStartAt ? Date.now() - state.talkSpeechStartAt : 0);
     const shouldTranscribe = duration >= 2000;
     logEvent(
       shouldTranscribe
-        ? `Talk mode speech ended (${(duration / 1000).toFixed(1)}s)`
-        : "Talk mode speech too short; ignored"
+        ? `Talk mode speech ended (${(duration / 1000).toFixed(1)}s)${reason ? ` [${reason}]` : ""}`
+        : `Talk mode speech too short; ignored${reason ? ` [${reason}]` : ""}`
     );
+    state.talkSpeechFinishedLogged = true;
+    clearTalkSpeechTimers();
+    state.talkUserSpeaking = false;
     if (state.talkRecorder) {
       try {
         state.talkRecorder.stop();
@@ -1426,6 +1442,13 @@ async function startTalkRecognition() {
     }
     updateTalkStatusUi();
   };
+  recognition.onspeechend = () => finishTalkSpeech("speechend");
+  recognition.onsoundend = () => finishTalkSpeech("soundend");
+  recognition.onaudioend = () => {
+    if (state.talkUserSpeaking) {
+      finishTalkSpeech("audioend");
+    }
+  };
   state.talkRecognition = recognition;
   try {
     recognition.start();
@@ -1437,14 +1460,7 @@ async function startTalkRecognition() {
 
 function stopTalkRecognition(pausedForTts = false) {
   state.talkPausedForTts = pausedForTts;
-  if (state.talkSpeechTimer) {
-    clearTimeout(state.talkSpeechTimer);
-    state.talkSpeechTimer = null;
-  }
-  if (state.talkForceStopTimer) {
-    clearTimeout(state.talkForceStopTimer);
-    state.talkForceStopTimer = null;
-  }
+  clearTalkSpeechTimers();
   state.talkUserSpeaking = false;
   if (state.talkRecognition) {
     try {
@@ -2378,13 +2394,11 @@ function registerEvents() {
   selectors.voiceExitBtn?.addEventListener("click", hideVoiceOverlay);
   selectors.talkModeBtn?.addEventListener("click", openTalkOverlay);
   selectors.talkCloseBtn?.addEventListener("click", hideTalkOverlay);
-  selectors.talkModeToggle?.addEventListener("change", (event) => {
-    setTalkModeEnabled(event.target.checked);
-  });
   selectors.talkSpeakerToggle?.addEventListener("change", (event) => {
     setSpeakerModeEnabled(event.target.checked);
   });
   selectors.clearActivityLogBtn?.addEventListener("click", clearActivityLog);
+  selectors.copyActivityLogBtn?.addEventListener("click", copyActivityLog);
 }
 
 function bootstrap() {
@@ -2399,13 +2413,7 @@ function bootstrap() {
   if (selectors.talkSpeakerToggle) {
     selectors.talkSpeakerToggle.checked = state.speakerModeEnabled;
   }
-  if (selectors.talkModeToggle) {
-    selectors.talkModeToggle.checked = state.talkModeEnabled;
-  }
   updateTalkStatusUi();
-  if (state.talkModeEnabled) {
-    startTalkRecognition();
-  }
   if (state.token) {
     refreshWorkspace();
   } else {
