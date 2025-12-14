@@ -2,15 +2,14 @@
 
 ## Goal
 
-Add a "Talk mode" that enables hands-free, continuous speech capture using the browser SpeechRecognition API for voice
-activity detection (VAD), while keeping actual transcription with `/api/transcribe`. The existing "Voice mode" (
-push/hold) stays; this is an additional auto-detect mode.
+Add a "Talk mode" that enables hands-free speech capture using the browser SpeechRecognition API for voice activity
+detection (VAD), while keeping actual transcription with `/api/transcribe`. The existing "Voice mode" (push/hold) stays;
+this is an additional auto-detect mode that is active only while its overlay is open.
 
 ## UI/Controls
 
-- Entry point: a toggle to enable/disable Talk mode (e.g., near existing Voice controls).
-- When enabled, the app starts SpeechRecognition in continuous mode, listening only for `speechstart`/`speechend` to
-  infer activity; ignore the recognition text. Take care that it stays on until Talk mode is disabled.
+- Entry point: open the Talk overlay (e.g., beside Voice Mode); Talk mode runs only while the overlay is visible.
+- When active, start SpeechRecognition to listen for `speechstart`/`speechend` for VAD; ignore recognition text.
 - Add a "Speaker mode" switch inside Talk mode:
     - **On** (default for speakers): pause/mute VAD during active TTS playback to avoid feedback loops.
     - **Off** (headphones): keep VAD active during TTS so the user can interrupt by speaking over the assistant.
@@ -19,7 +18,7 @@ push/hold) stays; this is an additional auto-detect mode.
 
 ## Capture & Transcription Flow
 
-1. Talk mode enabled → start SpeechRecognition with continuous listening.
+1. Talk overlay opened → start SpeechRecognition for VAD (non-continuous is acceptable if more reliable).
 2. On `speechstart`, mark `vadActive = true` and start a timer.
 3. On `speechend`, compute total voiced duration; only proceed if > 2 seconds (threshold to avoid false positives and to
    qualify as an interruption signal). If `speechend` does not fire, fire the interruption path 2 seconds after
@@ -30,7 +29,7 @@ push/hold) stays; this is an additional auto-detect mode.
       POST it to `/api/transcribe` (include `conversation_id` and prompt context as today).
     - Insert the transcript into the input or auto-send per current overlay rules (re-use existing
       dictation/push-to-talk callbacks where possible).
-5. Resume recognition after upload completes (unless Talk mode was toggled off).
+5. Resume recognition after upload completes (unless Talk overlay was closed).
 
 ## Interruption Behavior
 
@@ -62,7 +61,8 @@ push/hold) stays; this is an additional auto-detect mode.
 ## Persistence & State
 
 - New state fields:
-    - `talkModeEnabled`, `speakerModeEnabled`, `vadActive`, `vadTimer`, `interruptedAssistantId?`.
+    - `talkModeEnabled` (tied to overlay visibility), `speakerModeEnabled`, `vadActive`, `vadTimer`,
+      `interruptedAssistantId?`.
 - Reuse existing TTS state to know when playback is active.
 - When truncating/removing assistant messages, persist via the existing API path for conversation updates (or add a
   lightweight endpoint if needed).
