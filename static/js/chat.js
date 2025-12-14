@@ -1,0 +1,539 @@
+import { apiRequest } from "./api-client.js";
+import { alertAndLogError, logError, logEvent } from "./activity-log.js";
+import { modalRefs, selectors } from "./selectors.js";
+import { state } from "./state.js";
+import { escapeHtml, getLogSnippet } from "./utils.js";
+import {
+  renderProjectList,
+  showConversationView,
+  updateConversationProjectLabel,
+  updateSelectedProjectLabel,
+} from "./projects.js";
+import { maybeSpeakAssistantReply } from "./voice-controls.js";
+
+function getSearchAgentModal() {
+  if (!selectors.searchAgentModal || !window.bootstrap?.Modal) {
+    return null;
+  }
+  if (!modalRefs.searchAgent) {
+    modalRefs.searchAgent = new window.bootstrap.Modal(selectors.searchAgentModal);
+  }
+  return modalRefs.searchAgent;
+}
+
+function setChatThinking(isThinking) {
+  const spinner = selectors.chatSpinner;
+  if (!spinner) return;
+  if (isThinking) {
+    spinner.classList.remove("d-none");
+  } else {
+    spinner.classList.add("d-none");
+  }
+}
+
+function showSearchAgentResult(question, answer) {
+  const normalizedQuestion = (question || "").trim() || "[No question provided]";
+  const normalizedAnswer = (answer || "").trim() || "[No answer returned]";
+  if (selectors.searchAgentQuestion) {
+    selectors.searchAgentQuestion.textContent = normalizedQuestion;
+  }
+  if (selectors.searchAgentAnswer) {
+    selectors.searchAgentAnswer.textContent = normalizedAnswer;
+  }
+  const modal = getSearchAgentModal();
+  if (modal) {
+    modal.show();
+    return;
+  }
+  alert(`Question:\n${normalizedQuestion}\n\nAnswer:\n${normalizedAnswer}`);
+}
+
+export function updateSearchAgentToggleUi() {
+  if (!selectors.searchToolToggle) return;
+  let displayValue = state.searchAgentEnabled;
+  if (!state.conversationId && state.pendingSearchAgentEnabled !== null) {
+    displayValue = state.pendingSearchAgentEnabled;
+  }
+  selectors.searchToolToggle.checked = !!displayValue;
+  selectors.searchToolToggle.disabled = false;
+  selectors.searchToolToggle.title = state.conversationId ? "" : "Applies when the next reply is sent.";
+}
+
+async function setSearchAgentEnabled(enabled) {
+  if (!selectors.searchToolToggle) return;
+  const desired = !!enabled;
+  const previous = state.searchAgentEnabled;
+  state.searchAgentEnabled = desired;
+  updateSearchAgentToggleUi();
+  if (!state.conversationId) {
+    state.pendingSearchAgentEnabled = desired;
+    logEvent(`Search agent ${desired ? "will be enabled" : "will be disabled"} once the next reply is sent.`);
+    return;
+  }
+  try {
+    const response = await apiRequest(`/conversations/${state.conversationId}/search-agent`, {
+      method: "POST",
+      body: JSON.stringify({ enabled: desired }),
+    });
+    state.searchAgentEnabled = !!response.search_agent_enabled;
+    state.pendingSearchAgentEnabled = null;
+    updateSearchAgentToggleUi();
+    logEvent(`Search agent ${state.searchAgentEnabled ? "enabled" : "disabled"}.`);
+  } catch (error) {
+    state.searchAgentEnabled = previous;
+    updateSearchAgentToggleUi();
+    alertAndLogError(error, "Failed to update search agent availability");
+  }
+}
+
+export function appendLocalMessage(role, content) {
+  const message = {
+    role,
+    content,
+    created_at: new Date().toISOString(),
+    metadata: {},
+  };
+  const existing = Array.isArray(state.currentMessages) ? state.currentMessages.slice() : [];
+  existing.push(message);
+  renderMessages(existing);
+}
+
+// Backward compatibility: some flows/logs referenced appendMessageToLog; keep a safe alias.
+export function appendMessageToLog(message) {
+  if (!message) return;
+  appendLocalMessage(message.role || "user", message.content || "");
+}
+
+export async function sendChatMessage(message) {
+  if (state.loading) {
+    return false;
+  }
+  const trimmed = (message || "").trim();
+  if (!trimmed) {
+    return false;
+  }
+  if (!state.conversationId && !state.selectedProjectId) {
+    alert("Create or select a project before starting a conversation.");
+    return false;
+  }
+  const preview = getLogSnippet(trimmed);
+  logEvent(`Submitting message${preview ? `: \"${preview}\"` : ""}`);
+  state.loading = true;
+  setChatThinking(true);
+  try {
+    const body = {
+      conversation_id: state.conversationId,
+      message: trimmed,
+      search_agent_enabled: state.searchAgentEnabled,
+    };
+    if (state.editingContext && state.editingContext.conversationId === state.conversationId) {
+      body.edit_from_index = state.editingContext.messageIndex;
+    }
+    if (!state.conversationId && state.selectedProjectId) {
+      body.project_id = state.selectedProjectId;
+    }
+    const payload = await apiRequest("/chat", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    state.conversationId = payload.conversation_id;
+    state.conversationProjectId = payload.project_id;
+    state.searchAgentEnabled = !!payload.search_agent_enabled;
+    state.pendingSearchAgentEnabled = null;
+    updateSearchAgentToggleUi();
+    clearEditingContext();
+    if (state.selectedProjectId !== payload.project_id) {
+      state.selectedProjectId = payload.project_id;
+      updateSelectedProjectLabel();
+    }
+    renderMessages(payload.messages);
+    selectors.title.textContent = payload.title;
+    selectors.lastUpdated.textContent = `Updated ${new Date(payload.updated_at).toLocaleString()}`;
+    updateConversationProjectLabel();
+    maybeSpeakAssistantReply(payload.reply, state.overlayVisible);
+    await loadConversations();
+    logEvent(`Assistant response received${payload.title ? ` for \"${payload.title}\"` : ""}`, "success");
+    return true;
+  } catch (error) {
+    alertAndLogError(error, "Chat request failed");
+    return false;
+  } finally {
+    state.loading = false;
+    setChatThinking(false);
+  }
+}
+
+export function clearEditingContext() {
+  state.editingContext = null;
+  if (selectors.editNotice) {
+    selectors.editNotice.classList.add("d-none");
+  }
+}
+
+function updateEditNotice() {
+  if (!selectors.editNotice || !selectors.editNoticeText) {
+    return;
+  }
+  const context = state.editingContext;
+  if (!context || context.conversationId !== state.conversationId) {
+    selectors.editNotice.classList.add("d-none");
+    return;
+  }
+  const target = state.currentMessages[context.messageIndex];
+  if (!target || target.role !== "user") {
+    clearEditingContext();
+    return;
+  }
+  const timestamp = target.created_at ? new Date(target.created_at).toLocaleString() : "previous message";
+  selectors.editNoticeText.textContent = `Editing message from ${timestamp}. Submit to replace it.`;
+  selectors.editNotice.classList.remove("d-none");
+}
+
+function beginEditingMessage(messageIndex) {
+  if (!state.conversationId) return;
+  const target = state.currentMessages[messageIndex];
+  if (!target || target.role !== "user") return;
+  state.editingContext = {
+    conversationId: state.conversationId,
+    messageIndex,
+    createdAt: target.created_at,
+  };
+  selectors.messageInput.value = target.content;
+  selectors.messageInput.focus();
+  try {
+    const end = target.content.length;
+    selectors.messageInput.setSelectionRange(end, end);
+  } catch (_) {
+    // selection can fail on some mobile keyboards; ignore
+  }
+  updateEditNotice();
+}
+
+export function renderMessages(messages = []) {
+  showConversationView();
+  selectors.messageList.innerHTML = "";
+  state.currentMessages = Array.isArray(messages) ? messages.slice() : [];
+  if (state.editingContext && state.editingContext.conversationId !== state.conversationId) {
+    clearEditingContext();
+  }
+  if (!messages.length) {
+    selectors.messageList.innerHTML = '<div class=\"text-muted\">No messages yet.</div>';
+    clearEditingContext();
+    return;
+  }
+  messages.forEach((msg, index) => {
+    const wrapper = document.createElement("div");
+    wrapper.className = `chat-message ${msg.role}`;
+    const timestamp = escapeHtml(new Date(msg.created_at).toLocaleString());
+    const header = document.createElement("div");
+    header.className = "chat-message-header";
+    const roleLabel = document.createElement("div");
+    roleLabel.className = "fw-semibold text-capitalize";
+    roleLabel.textContent = msg.role;
+    const meta = document.createElement("div");
+    meta.className = "chat-message-meta";
+    if (msg.role === "assistant") {
+      const metadata = msg.metadata || {};
+      const searchRuns = Array.isArray(metadata.search_tool_runs) ? metadata.search_tool_runs : [];
+      if (searchRuns.length) {
+        const actions = document.createElement("div");
+        actions.className = "search-tool-actions inline-actions";
+        searchRuns.forEach((run) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "btn btn-outline-secondary btn-xs";
+          button.textContent = "Search agent result";
+          button.addEventListener("click", () => {
+            showSearchAgentResult(run.question, run.answer);
+          });
+          actions.appendChild(button);
+        });
+        meta.appendChild(actions);
+      }
+    }
+    const timeEl = document.createElement("time");
+    timeEl.textContent = timestamp;
+    meta.appendChild(timeEl);
+    if (msg.role === "user") {
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn-link btn-sm p-0 ms-2 edit-message-btn";
+      editBtn.innerHTML = "&#9998;";
+      editBtn.title = "Edit this message";
+      editBtn.addEventListener("click", () => beginEditingMessage(index));
+      meta.appendChild(editBtn);
+    }
+    header.appendChild(roleLabel);
+    header.appendChild(meta);
+
+    const body = document.createElement("div");
+    body.className = "mt-1";
+    body.innerHTML = escapeHtml(msg.content).replace(/\\n/g, "<br>");
+
+    wrapper.appendChild(header);
+    wrapper.appendChild(body);
+    selectors.messageList.appendChild(wrapper);
+  });
+  updateEditNotice();
+  selectors.messageList.scrollTop = selectors.messageList.scrollHeight;
+}
+
+function renderConversationList(conversations = []) {
+  selectors.conversationList.innerHTML = "";
+  if (!state.selectedProjectId) {
+    selectors.conversationList.innerHTML =
+      '<div class=\"text-muted\">Create or select a project to view conversations.</div>';
+    return;
+  }
+  if (!conversations.length) {
+    selectors.conversationList.innerHTML = '<div class=\"text-muted\">No conversations yet.</div>';
+    return;
+  }
+  conversations.forEach((convo) => {
+    const item = document.createElement("button");
+    item.className = "list-group-item list-group-item-action";
+    if (convo.id === state.conversationId) {
+      item.classList.add("active");
+    }
+    item.innerHTML = `
+      <div class=\"d-flex w-100 justify-content-between\">
+        <strong>${escapeHtml(convo.title || "Untitled")}</strong>
+        <small>${new Date(convo.updated_at).toLocaleString()}</small>
+      </div>
+      <div class=\"text-muted\">${convo.id}</div>
+    `;
+    item.onclick = () => selectConversation(convo.id);
+    selectors.conversationList.appendChild(item);
+  });
+}
+
+export async function loadConversations() {
+  if (!state.selectedProjectId) {
+    renderConversationList([]);
+    return;
+  }
+  try {
+    const encodedProject = encodeURIComponent(state.selectedProjectId);
+    const data = await apiRequest(`/conversations?project_id=${encodedProject}`);
+    renderConversationList(data);
+  } catch (error) {
+    console.error(error);
+    logError("Failed to load conversations", error);
+  }
+}
+
+async function selectConversation(conversationId) {
+  try {
+    const convo = await apiRequest(`/conversations/${conversationId}`);
+    if (state.editingContext && state.editingContext.conversationId !== conversationId) {
+      clearEditingContext();
+    }
+    state.conversationId = conversationId;
+    state.conversationProjectId = convo.project_id;
+    state.searchAgentEnabled = !!convo.search_agent_enabled;
+    state.pendingSearchAgentEnabled = null;
+    updateSearchAgentToggleUi();
+    if (state.selectedProjectId !== convo.project_id) {
+      state.selectedProjectId = convo.project_id;
+      updateSelectedProjectLabel();
+    }
+    state.activeProjectId = null;
+    selectors.title.textContent = convo.title;
+    selectors.lastUpdated.textContent = `Updated ${new Date(convo.updated_at).toLocaleString()}`;
+    renderMessages(convo.messages);
+    updateConversationProjectLabel();
+    await loadConversations();
+  } catch (error) {
+    alertAndLogError(error, "Failed to load conversation");
+  }
+}
+
+async function submitMessage() {
+  if (state.loading) return;
+  const message = selectors.messageInput.value;
+  const success = await sendChatMessage(message);
+  if (success) {
+    selectors.messageInput.value = "";
+  }
+}
+
+async function renameConversation() {
+  if (!state.conversationId) {
+    alert("Select a conversation first.");
+    return;
+  }
+  const desired = prompt("New title", selectors.title.textContent || "Conversation");
+  if (!desired) return;
+  try {
+    await apiRequest(`/conversations/${state.conversationId}/rename`, {
+      method: "POST",
+      body: JSON.stringify({ title: desired }),
+    });
+    selectors.title.textContent = desired;
+    await loadConversations();
+  } catch (error) {
+    alertAndLogError(error, "Failed to rename conversation");
+  }
+}
+
+export function prepareNewConversation() {
+  if (!state.selectedProjectId) {
+    alert("Create or select a project first.");
+    return;
+  }
+  clearEditingContext();
+  state.conversationId = null;
+  state.conversationProjectId = state.selectedProjectId;
+  state.pendingSearchAgentEnabled = state.searchAgentEnabled;
+  updateSearchAgentToggleUi();
+  state.activeProjectId = null;
+  selectors.title.textContent = "Start chatting";
+  selectors.lastUpdated.textContent = "New conversation";
+  renderMessages([]);
+  updateConversationProjectLabel();
+}
+
+async function deleteConversation() {
+  if (!state.conversationId) {
+    alert("Select a conversation first.");
+    return;
+  }
+  const confirmDelete = confirm("Delete this conversation permanently?");
+  if (!confirmDelete) {
+    return;
+  }
+  try {
+    await apiRequest(`/conversations/${state.conversationId}`, {
+      method: "DELETE",
+    });
+    prepareNewConversation();
+    await loadConversations();
+  } catch (error) {
+    alertAndLogError(error, "Failed to delete conversation");
+  }
+}
+
+async function compactConversation() {
+  if (!state.conversationId) {
+    alert("Select a conversation first.");
+    return;
+  }
+  const confirmCompact = confirm("This will replace the entire history with a concise summary. Continue?");
+  if (!confirmCompact) {
+    return;
+  }
+  try {
+    const detail = await apiRequest(`/conversations/${state.conversationId}/compact`, {
+      method: "POST",
+    });
+    renderMessages(detail.messages);
+    selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
+    await loadConversations();
+  } catch (error) {
+    alertAndLogError(error, "Failed to compact conversation");
+  }
+}
+
+async function moveConversationToProject() {
+  if (!state.conversationId) {
+    alert("Select a conversation first.");
+    return;
+  }
+  if (!state.projects.length) {
+    alert("Create a project first.");
+    return;
+  }
+  const options = state.projects
+    .map(
+      (project, index) =>
+        `${index + 1}. ${project.name}${project.id === state.conversationProjectId ? " (current)" : ""}`
+    )
+    .join("\\n");
+  const answer = prompt(`Move conversation to which project?\\n${options}\\n(Enter number or project name)`);
+  if (answer === null) {
+    return;
+  }
+  const trimmed = answer.trim();
+  let target = null;
+  const numeric = parseInt(trimmed, 10);
+  if (!Number.isNaN(numeric) && state.projects[numeric - 1]) {
+    target = state.projects[numeric - 1];
+  }
+  if (!target && trimmed) {
+    target = state.projects.find((project) => project.name.toLowerCase() === trimmed.toLowerCase());
+  }
+  if (!target) {
+    alert("Project not found.");
+    return;
+  }
+  if (target.id === state.conversationProjectId) {
+    alert("Conversation is already assigned to that project.");
+    return;
+  }
+  try {
+    const detail = await apiRequest(`/conversations/${state.conversationId}/move`, {
+      method: "POST",
+      body: JSON.stringify({ project_id: target.id }),
+    });
+    state.conversationProjectId = detail.project_id;
+    selectors.title.textContent = detail.title;
+    selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
+    renderMessages(detail.messages);
+    updateConversationProjectLabel();
+    state.selectedProjectId = detail.project_id;
+    updateSelectedProjectLabel();
+    await loadConversations();
+    renderProjectList(state.projects);
+  } catch (error) {
+    alertAndLogError(error, "Failed to move conversation");
+  }
+}
+
+export async function interruptConversation(spokenText) {
+  if (!state.conversationId) {
+    return;
+  }
+  const spoken = (spokenText || "").trim();
+  if (!spoken) {
+    return;
+  }
+  try {
+    const detail = await apiRequest(`/conversations/${state.conversationId}/interrupt`, {
+      method: "POST",
+      body: JSON.stringify({ spoken_text: spoken }),
+    });
+    state.conversationId = detail.id;
+    selectors.title.textContent = detail.title;
+    selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
+    renderMessages(detail.messages);
+    logEvent("Assistant playback interrupted", "info");
+  } catch (error) {
+    logError("Failed to interrupt assistant playback", error);
+  }
+}
+
+export function registerChatEvents() {
+  selectors.newConversationBtn.addEventListener("click", prepareNewConversation);
+  selectors.messageForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitMessage();
+  });
+  selectors.messageInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      submitMessage();
+    }
+  });
+  selectors.cancelEditBtn?.addEventListener("click", () => {
+    clearEditingContext();
+    selectors.messageInput.value = "";
+  });
+  selectors.renameBtn.addEventListener("click", renameConversation);
+  selectors.deleteBtn.addEventListener("click", deleteConversation);
+  selectors.compactBtn.addEventListener("click", compactConversation);
+  selectors.moveConversationBtn?.addEventListener("click", moveConversationToProject);
+  selectors.searchToolToggle?.addEventListener("change", (event) => {
+    setSearchAgentEnabled(event.target.checked);
+  });
+}
+
