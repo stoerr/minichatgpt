@@ -261,7 +261,7 @@ function setSpeakerModeEnabled(enabled) {
 
 function setTalkModeEnabled(enabled) {
   const desired = !!enabled;
-  if (desired && (!supportsTalkRecognition() || typeof MediaRecorder === "undefined" || !navigator.mediaDevices)) {
+  if (desired && !supportsTalkRecognition()) {
     alert("Talk mode is not supported in this browser.");
     state.talkModeEnabled = false;
     updateTalkStatusUi();
@@ -393,6 +393,63 @@ function clearTalkSpeechTimers() {
   }
 }
 
+const TALK_TRANSCRIPT_SETTLE_MS = 450;
+const TALK_DEDUPE_WINDOW_MS = 4000;
+let talkPendingFinal = "";
+let talkPendingTimer = null;
+let talkDedupe = [];
+
+function pruneTalkDedupe() {
+  const now = Date.now();
+  talkDedupe = talkDedupe.filter((item) => now - item.time < TALK_DEDUPE_WINDOW_MS);
+}
+
+function rememberTalkTranscript(text) {
+  pruneTalkDedupe();
+  talkDedupe.push({ text, time: Date.now() });
+}
+
+function seenTalkTranscript(text) {
+  pruneTalkDedupe();
+  return talkDedupe.some((item) => item.text === text);
+}
+
+async function dispatchTalkPendingFinal() {
+  talkPendingTimer = null;
+  const transcript = (talkPendingFinal || "").trim();
+  talkPendingFinal = "";
+  if (!transcript) {
+    return;
+  }
+  if (!state.talkModeEnabled) {
+    return;
+  }
+  if (seenTalkTranscript(transcript)) {
+    const snippet = getLogSnippet(transcript, 120);
+    logEvent(snippet ? `Talk mode duplicate ignored: \"${snippet}\"` : "Talk mode duplicate ignored", "warn");
+    return;
+  }
+  rememberTalkTranscript(transcript);
+  const snippet = getLogSnippet(transcript, 120);
+  logEvent(snippet ? `Talk mode transcript: \"${snippet}\"` : "Talk mode transcript received");
+  if (state.loading) {
+    logEvent("Talk mode transcript ready but waiting for current reply to finish", "warn");
+    if (selectors.messageInput) {
+      selectors.messageInput.value = transcript;
+    }
+    return;
+  }
+  if (!voiceSendHandler) {
+    logError("Voice send handler not configured", new Error("missing handler"));
+    return;
+  }
+  try {
+    await voiceSendHandler(transcript);
+  } catch (error) {
+    logError("Talk mode failed to send transcript", error);
+  }
+}
+
 function handleTalkRecordingStop(shouldTranscribe, mimeType) {
   const chunks = state.talkAudioChunks.slice();
   state.talkAudioChunks = [];
@@ -465,16 +522,6 @@ async function startTalkRecognition() {
     logError("Talk mode unsupported", new Error("SpeechRecognition missing"));
     return;
   }
-  if (typeof MediaRecorder === "undefined") {
-    alert("Talk mode is not supported in this browser (MediaRecorder missing).");
-    logError("Talk mode recorder unsupported", new Error("MediaRecorder missing"));
-    return;
-  }
-  try {
-    await ensureTalkStream();
-  } catch {
-    return;
-  }
   if (state.talkRecognition) {
     return;
   }
@@ -513,9 +560,7 @@ async function startTalkRecognition() {
   recognition.onspeechstart = () => {
     state.talkUserSpeaking = true;
     state.talkInterruptionSent = false;
-    state.talkSpeechFinishedLogged = false;
     state.talkSpeechStartAt = Date.now();
-    state.talkAudioChunks = [];
     logEvent("Talk mode: speech detected");
     clearTalkSpeechTimers();
     state.talkSpeechTimer = setTimeout(() => {
@@ -523,87 +568,32 @@ async function startTalkRecognition() {
         handleTalkInterruptionThreshold();
       }
     }, 2000);
-    state.talkForceStopTimer = setTimeout(() => {
-      if (state.talkUserSpeaking) {
-        if (state.talkRecorder) {
-          try {
-            state.talkRecorder.stop();
-          } catch (error) {
-            logError("Talk recorder forced stop failed", error);
-          }
-        }
-        finishTalkSpeech("forced timeout");
-      }
-    }, 20000);
-    try {
-      const recorder = new MediaRecorder(state.talkStream);
-      state.talkRecorder = recorder;
-      recorder.ondataavailable = (event) => {
-        if (event.data?.size > 0) {
-          state.talkAudioChunks.push(event.data);
-        }
-      };
-      recorder.onstop = () => {
-        const duration = state.talkSpeechStartAt ? Date.now() - state.talkSpeechStartAt : 0;
-        const shouldTranscribe = (duration || 0) >= 2000;
-        state.talkRecorder = null;
-        finishTalkSpeech("recorder stop", duration);
-        handleTalkRecordingStop(shouldTranscribe, recorder.mimeType);
-      };
-      recorder.start();
-    } catch (error) {
-      logError("Talk mode recorder failed", error);
-    }
     updateTalkStatusUi();
   };
-  const TALK_SPEECH_GRACE_MS = 2000;
-  const finishTalkSpeechNow = (reason, durationOverride = null) => {
-    if (state.talkSpeechFinishedLogged) {
-      return;
-    }
-    const duration = durationOverride ?? (state.talkSpeechStartAt ? Date.now() - state.talkSpeechStartAt : 0);
-    const shouldTranscribe = duration >= 2000;
-    logEvent(
-      shouldTranscribe
-        ? `Talk mode speech ended (${(duration / 1000).toFixed(1)}s)${reason ? ` [${reason}]` : ""}`
-        : `Talk mode speech too short; ignored${reason ? ` [${reason}]` : ""}`
-    );
-    state.talkSpeechFinishedLogged = true;
-    clearTalkSpeechTimers();
+  recognition.onspeechend = () => {
     state.talkUserSpeaking = false;
-    if (state.talkRecorder) {
-      try {
-        state.talkRecorder.stop();
-      } catch (error) {
-        logError("Talk recorder stop failed", error);
-      }
-    }
-    if (!shouldTranscribe) {
-      state.talkAudioChunks = [];
-    }
+    clearTalkSpeechTimers();
     updateTalkStatusUi();
   };
-  const finishTalkSpeech = (reason, durationOverride = null) => {
-    if (state.talkSpeechFinishedLogged) {
+  recognition.onresult = (event) => {
+    let finalText = "";
+    for (let i = event.resultIndex; i < event.results.length; i += 1) {
+      const res = event.results[i];
+      if (res?.isFinal && res[0]?.transcript) {
+        finalText += `${res[0].transcript.trim()} `;
+      }
+    }
+    finalText = finalText.trim();
+    if (!finalText) {
       return;
     }
-    const useGrace =
-      reason === "speechend" || reason === "soundend" || reason === "audioend" || reason === "recorder stop";
-    if (useGrace && !state.talkGraceTimer) {
-      state.talkGraceTimer = setTimeout(() => {
-        state.talkGraceTimer = null;
-        finishTalkSpeechNow(reason, durationOverride);
-      }, TALK_SPEECH_GRACE_MS);
-      return;
+    talkPendingFinal = finalText;
+    if (talkPendingTimer) {
+      clearTimeout(talkPendingTimer);
     }
-    finishTalkSpeechNow(reason, durationOverride);
-  };
-  recognition.onspeechend = () => finishTalkSpeech("speechend");
-  recognition.onsoundend = () => finishTalkSpeech("soundend");
-  recognition.onaudioend = () => {
-    if (state.talkUserSpeaking) {
-      finishTalkSpeech("audioend");
-    }
+    talkPendingTimer = setTimeout(() => {
+      dispatchTalkPendingFinal();
+    }, TALK_TRANSCRIPT_SETTLE_MS);
   };
   state.talkRecognition = recognition;
   try {
@@ -618,6 +608,11 @@ function stopTalkRecognition(pausedForTts = false) {
   state.talkPausedForTts = pausedForTts;
   clearTalkSpeechTimers();
   state.talkUserSpeaking = false;
+  talkPendingFinal = "";
+  if (talkPendingTimer) {
+    clearTimeout(talkPendingTimer);
+    talkPendingTimer = null;
+  }
   if (state.talkRecognition) {
     try {
       state.talkRecognition.onend = null;
@@ -998,4 +993,3 @@ export function initializeVoiceUi() {
   }
   updateTalkStatusUi();
 }
-
