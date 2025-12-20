@@ -6,6 +6,16 @@ import { describeCaptureConfig, getLogSnippet, splitTextIntoSentences } from "./
 
 let voiceSendHandler = null;
 let interruptHandler = null;
+const IS_ANDROID =
+  typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent || "");
+const TALK_VAD_SAMPLE_RATE = 16000;
+const TALK_VAD_FRAME_MS = 20;
+const TALK_VAD_FRAME_SIZE = Math.round((TALK_VAD_SAMPLE_RATE * TALK_VAD_FRAME_MS) / 1000);
+const TALK_VAD_SPEECH_FRAMES_TO_START = 2;
+const TALK_VAD_SILENCE_FRAMES_TO_STOP = 8;
+const TALK_VAD_MIN_RECORD_MS = 350;
+const TALK_VAD_SPEAKING_UI_DELAY_MS = 2000;
+const TALK_VAD_SILENCE_TIMEOUT_MS = 1200;
 
 export function setVoiceChatHandlers({ onSendMessage, onInterruptConversation } = {}) {
   voiceSendHandler = typeof onSendMessage === "function" ? onSendMessage : null;
@@ -237,12 +247,301 @@ function hideVoiceOverlay() {
   }
 }
 
+let talkVadModulePromise = null;
+let talkVadModule = null;
+let talkVadHandle = null;
+let talkVadFramePtr = null;
+let talkVadSamples = [];
+let talkVadSampleOffset = 0;
+let talkVadSpeechFrames = 0;
+let talkVadSilenceFrames = 0;
+let talkVadSpeakingUiTimer = null;
+let talkVadStarting = false;
+let talkVadLastSpeechAt = 0;
+let talkVadAudioContext = null;
+let talkVadSource = null;
+let talkVadProcessor = null;
+let talkVadGain = null;
+
+function shouldUseTalkVad() {
+  return IS_ANDROID;
+}
+
+function supportsTalkVad() {
+  const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+  return typeof window !== "undefined" && typeof window.WebRtcVad === "function" && !!AudioContextCtor;
+}
+
 function supportsTalkRecognition() {
   return typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
 }
 
 function getSpeechRecognitionCtor() {
   return window.SpeechRecognition || window.webkitSpeechRecognition;
+}
+
+async function ensureTalkVadModule() {
+  if (!supportsTalkVad()) {
+    throw new Error("WebRTC VAD is not available in this browser.");
+  }
+  if (!talkVadModulePromise) {
+    talkVadModulePromise = window.WebRtcVad();
+  }
+  const module = await talkVadModulePromise;
+  if (!talkVadHandle) {
+    talkVadHandle = module.Create();
+    module.Init(talkVadHandle);
+    module.set_mode(talkVadHandle, 2);
+    talkVadFramePtr = module.malloc(TALK_VAD_FRAME_SIZE * 2);
+  }
+  talkVadModule = module;
+  return module;
+}
+
+function resetTalkVadState() {
+  talkVadSamples = [];
+  talkVadSampleOffset = 0;
+  talkVadSpeechFrames = 0;
+  talkVadSilenceFrames = 0;
+  talkVadLastSpeechAt = 0;
+  if (talkVadSpeakingUiTimer) {
+    clearTimeout(talkVadSpeakingUiTimer);
+    talkVadSpeakingUiTimer = null;
+  }
+  state.talkVadSpeechActive = false;
+}
+
+function downsampleToVadRate(buffer, inputRate) {
+  if (inputRate === TALK_VAD_SAMPLE_RATE) {
+    return buffer;
+  }
+  const ratio = inputRate / TALK_VAD_SAMPLE_RATE;
+  const newLength = Math.max(1, Math.round(buffer.length / ratio));
+  const result = new Float32Array(newLength);
+  let offset = 0;
+  for (let i = 0; i < newLength; i += 1) {
+    const nextOffset = Math.round((i + 1) * ratio);
+    let sum = 0;
+    let count = 0;
+    for (; offset < nextOffset && offset < buffer.length; offset += 1) {
+      sum += buffer[offset];
+      count += 1;
+    }
+    result[i] = count ? sum / count : 0;
+  }
+  return result;
+}
+
+function floatToInt16(buffer) {
+  const result = new Int16Array(buffer.length);
+  for (let i = 0; i < buffer.length; i += 1) {
+    const sample = Math.max(-1, Math.min(1, buffer[i]));
+    result[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+  }
+  return result;
+}
+
+async function startTalkRecorder() {
+  if (state.talkRecorder) return;
+  if (typeof MediaRecorder === "undefined") {
+    alert("Talk mode recording is not supported in this browser.");
+    logError("Talk mode MediaRecorder unsupported", new Error("MediaRecorder missing"));
+    return;
+  }
+  const stream = await ensureTalkStream();
+  const recorder = new MediaRecorder(stream);
+  state.talkAudioChunks = [];
+  state.talkRecorderShouldTranscribe = false;
+  if (!state.talkSpeechStartAt) {
+    state.talkSpeechStartAt = Date.now();
+  }
+  recorder.ondataavailable = (event) => {
+    if (event.data.size > 0) {
+      state.talkAudioChunks.push(event.data);
+    }
+  };
+  recorder.onstop = () => {
+    const startedAt = state.talkSpeechStartAt;
+    const duration = startedAt ? Date.now() - startedAt : 0;
+    const shouldTranscribe = state.talkRecorderShouldTranscribe && duration >= TALK_VAD_MIN_RECORD_MS;
+    state.talkRecorder = null;
+    handleTalkRecordingStop(shouldTranscribe, recorder.mimeType);
+  };
+  recorder.start();
+  state.talkRecorder = recorder;
+  updateTalkStatusUi();
+}
+
+function stopTalkRecorder(shouldTranscribe = false) {
+  const recorder = state.talkRecorder;
+  if (!recorder) {
+    state.talkRecorderShouldTranscribe = false;
+    return;
+  }
+  state.talkVadSpeechActive = false;
+  state.talkRecorderShouldTranscribe = shouldTranscribe;
+  try {
+    recorder.stop();
+  } catch (error) {
+    console.warn("Talk recorder stop failed", error);
+  }
+}
+
+async function startTalkVad() {
+  if (!state.talkModeEnabled || state.talkVadActive) return;
+  if (talkVadStarting) return;
+  talkVadStarting = true;
+  try {
+    await ensureTalkVadModule();
+  } catch (error) {
+    talkVadStarting = false;
+    alert("Talk mode VAD is not available in this browser.");
+    logError("Talk mode VAD unavailable", error);
+    return;
+  }
+  const stream = await ensureTalkStream();
+  const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+  const audioContext = new AudioContextCtor();
+  talkVadAudioContext = audioContext;
+  talkVadSource = audioContext.createMediaStreamSource(stream);
+  talkVadProcessor = audioContext.createScriptProcessor(4096, 1, 1);
+  talkVadGain = audioContext.createGain();
+  talkVadGain.gain.value = 0;
+  talkVadSource.connect(talkVadProcessor);
+  talkVadProcessor.connect(talkVadGain);
+  talkVadGain.connect(audioContext.destination);
+  state.talkVadActive = true;
+  talkVadStarting = false;
+  state.talkPausedForTts = false;
+  resetTalkVadState();
+  talkVadProcessor.onaudioprocess = (event) => {
+    if (!state.talkModeEnabled || state.talkPausedForTts) {
+      return;
+    }
+    if (!talkVadModule || !talkVadHandle || !talkVadFramePtr) {
+      return;
+    }
+    const input = event.inputBuffer.getChannelData(0);
+    const downsampled = downsampleToVadRate(input, event.inputBuffer.sampleRate);
+    const pcm = floatToInt16(downsampled);
+    for (let i = 0; i < pcm.length; i += 1) {
+      talkVadSamples.push(pcm[i]);
+    }
+    while (talkVadSamples.length - talkVadSampleOffset >= TALK_VAD_FRAME_SIZE) {
+      const frame = talkVadSamples.slice(
+        talkVadSampleOffset,
+        talkVadSampleOffset + TALK_VAD_FRAME_SIZE
+      );
+      talkVadSampleOffset += TALK_VAD_FRAME_SIZE;
+      talkVadModule.HEAP16.set(frame, talkVadFramePtr / 2);
+      const result = talkVadModule.Process(
+        talkVadHandle,
+        TALK_VAD_SAMPLE_RATE,
+        talkVadFramePtr,
+        TALK_VAD_FRAME_SIZE
+      );
+      const isSpeech = result > 0;
+      if (isSpeech) {
+        talkVadLastSpeechAt = Date.now();
+        talkVadSpeechFrames += 1;
+        talkVadSilenceFrames = 0;
+      } else {
+        talkVadSilenceFrames += 1;
+        talkVadSpeechFrames = Math.max(0, talkVadSpeechFrames - 1);
+      }
+      if (talkVadSpeechFrames >= TALK_VAD_SPEECH_FRAMES_TO_START) {
+        if (!state.talkVadSpeechActive) {
+          state.talkVadSpeechActive = true;
+          state.talkInterruptionSent = false;
+          state.talkSpeechStartAt = Date.now();
+          clearTalkSpeechTimers();
+          state.talkSpeechTimer = setTimeout(() => {
+            if (state.talkVadSpeechActive) {
+              handleTalkInterruptionThreshold();
+            }
+          }, TALK_VAD_SPEAKING_UI_DELAY_MS);
+          if (!talkVadSpeakingUiTimer) {
+            talkVadSpeakingUiTimer = setTimeout(() => {
+              if (state.talkVadSpeechActive) {
+                state.talkUserSpeaking = true;
+                updateTalkStatusUi();
+              }
+              talkVadSpeakingUiTimer = null;
+            }, TALK_VAD_SPEAKING_UI_DELAY_MS);
+          }
+        }
+        if (!state.talkRecorder) {
+          startTalkRecorder();
+        }
+      } else if (talkVadSilenceFrames >= TALK_VAD_SILENCE_FRAMES_TO_STOP) {
+        if (state.talkRecorder) {
+          stopTalkRecorder(true);
+        }
+        if (state.talkVadSpeechActive || state.talkUserSpeaking) {
+          state.talkVadSpeechActive = false;
+          state.talkUserSpeaking = false;
+          clearTalkSpeechTimers();
+          if (talkVadSpeakingUiTimer) {
+            clearTimeout(talkVadSpeakingUiTimer);
+            talkVadSpeakingUiTimer = null;
+          }
+        }
+        talkVadSpeechFrames = 0;
+      }
+    }
+    if (
+      state.talkVadSpeechActive &&
+      talkVadLastSpeechAt &&
+      Date.now() - talkVadLastSpeechAt > TALK_VAD_SILENCE_TIMEOUT_MS
+    ) {
+      if (state.talkRecorder) {
+        stopTalkRecorder(true);
+      }
+      state.talkVadSpeechActive = false;
+      state.talkUserSpeaking = false;
+      clearTalkSpeechTimers();
+      if (talkVadSpeakingUiTimer) {
+        clearTimeout(talkVadSpeakingUiTimer);
+        talkVadSpeakingUiTimer = null;
+      }
+    }
+    if (talkVadSampleOffset > 4096) {
+      talkVadSamples = talkVadSamples.slice(talkVadSampleOffset);
+      talkVadSampleOffset = 0;
+    }
+    updateTalkStatusUi();
+  };
+  audioContext.resume().catch(() => {});
+  logEvent("Talk mode VAD started");
+  updateTalkStatusUi();
+}
+
+function stopTalkVad(pausedForTts = false) {
+  state.talkPausedForTts = pausedForTts;
+  talkVadStarting = false;
+  if (talkVadProcessor) {
+    talkVadProcessor.disconnect();
+    talkVadProcessor.onaudioprocess = null;
+  }
+  if (talkVadSource) {
+    talkVadSource.disconnect();
+  }
+  if (talkVadGain) {
+    talkVadGain.disconnect();
+  }
+  if (talkVadAudioContext) {
+    talkVadAudioContext.close().catch(() => {});
+  }
+  talkVadAudioContext = null;
+  talkVadProcessor = null;
+  talkVadSource = null;
+  talkVadGain = null;
+  resetTalkVadState();
+  clearTalkSpeechTimers();
+  stopTalkRecorder(false);
+  state.talkUserSpeaking = false;
+  state.talkVadActive = false;
+  updateTalkStatusUi();
 }
 
 function setSpeakerModeEnabled(enabled) {
@@ -261,20 +560,36 @@ function setSpeakerModeEnabled(enabled) {
 
 function setTalkModeEnabled(enabled) {
   const desired = !!enabled;
-  if (desired && !supportsTalkRecognition()) {
-    alert("Talk mode is not supported in this browser.");
-    state.talkModeEnabled = false;
-    updateTalkStatusUi();
-    return;
+  const useVad = shouldUseTalkVad();
+  if (desired) {
+    if (useVad && !supportsTalkVad()) {
+      alert("Talk mode VAD is not supported in this browser.");
+      state.talkModeEnabled = false;
+      updateTalkStatusUi();
+      return;
+    }
+    if (!useVad && !supportsTalkRecognition()) {
+      alert("Talk mode is not supported in this browser.");
+      state.talkModeEnabled = false;
+      updateTalkStatusUi();
+      return;
+    }
   }
   state.talkModeEnabled = desired;
   logEvent(state.talkModeEnabled ? "Talk mode enabled" : "Talk mode disabled");
   if (!state.talkModeEnabled) {
-    stopTalkRecognition();
-    stopTalkRecorder();
+    if (useVad) {
+      stopTalkVad();
+    } else {
+      stopTalkRecognition();
+    }
     stopTalkStream();
   } else {
-    startTalkRecognition();
+    if (useVad) {
+      startTalkVad();
+    } else {
+      startTalkRecognition();
+    }
   }
   maybePauseTalkModeForTts();
   updateTalkStatusUi();
@@ -288,7 +603,7 @@ function updateTalkIndicators({ listening, userSpeaking, assistantSpeaking, paus
     } else if (userSpeaking) {
       status = "User speaking…";
     } else if (pausedForTts) {
-      status = "Paused (speaker mode during TTS)";
+      status = "Paused (TTS playback)";
     } else if (listening) {
       status = "Listening";
     } else {
@@ -309,7 +624,10 @@ function updateTalkIndicators({ listening, userSpeaking, assistantSpeaking, paus
 }
 
 function updateTalkStatusUi() {
-  const listening = !!state.talkRecognition && state.talkModeEnabled && !state.talkPausedForTts;
+  const listening =
+    state.talkModeEnabled &&
+    !state.talkPausedForTts &&
+    (!!state.talkRecognition || state.talkVadActive);
   const userSpeaking = !!state.talkUserSpeaking;
   const assistantSpeaking = isAssistantSpeaking();
   updateTalkIndicators({
@@ -356,26 +674,6 @@ function stopTalkStream() {
     state.talkStream.getTracks().forEach((track) => track.stop());
     state.talkStream = null;
   }
-}
-
-function stopTalkRecorder() {
-  const recorder = state.talkRecorder;
-  if (recorder) {
-    try {
-      recorder.stop();
-    } catch (error) {
-      console.warn("Talk recorder stop failed", error);
-    }
-  }
-  state.talkRecorder = null;
-  state.talkAudioChunks = [];
-  state.talkSpeechStartAt = null;
-  if (state.talkForceStopTimer) {
-    clearTimeout(state.talkForceStopTimer);
-    state.talkForceStopTimer = null;
-  }
-  state.talkUserSpeaking = false;
-  updateTalkStatusUi();
 }
 
 function clearTalkSpeechTimers() {
@@ -451,6 +749,8 @@ async function dispatchTalkPendingFinal() {
 }
 
 function handleTalkRecordingStop(shouldTranscribe, mimeType) {
+  state.talkRecorderShouldTranscribe = false;
+  state.talkVadSpeechActive = false;
   const chunks = state.talkAudioChunks.slice();
   state.talkAudioChunks = [];
   state.talkSpeechStartAt = null;
@@ -608,6 +908,7 @@ function stopTalkRecognition(pausedForTts = false) {
   state.talkPausedForTts = pausedForTts;
   clearTalkSpeechTimers();
   state.talkUserSpeaking = false;
+  state.talkVadSpeechActive = false;
   talkPendingFinal = "";
   if (talkPendingTimer) {
     clearTimeout(talkPendingTimer);
@@ -653,11 +954,24 @@ function isAssistantSpeaking() {
 }
 
 function maybePauseTalkModeForTts() {
-  const shouldPause = state.talkModeEnabled && state.speakerModeEnabled && (isAssistantSpeaking() || state.ttsSpeaking);
+  const shouldPause =
+    state.talkModeEnabled &&
+    (state.speakerModeEnabled || shouldUseTalkVad()) &&
+    (isAssistantSpeaking() || state.ttsSpeaking);
   if (shouldPause) {
-    stopTalkRecognition(true);
-  } else if (state.talkModeEnabled && !state.talkRecognition && !state.talkPausedForTts) {
-    startTalkRecognition();
+    if (shouldUseTalkVad()) {
+      stopTalkVad(true);
+    } else {
+      stopTalkRecognition(true);
+    }
+  } else if (state.talkModeEnabled && !state.talkPausedForTts) {
+    if (shouldUseTalkVad()) {
+      if (!state.talkVadActive) {
+        startTalkVad();
+      }
+    } else if (!state.talkRecognition) {
+      startTalkRecognition();
+    }
   }
   updateTalkStatusUi();
 }
@@ -665,7 +979,11 @@ function maybePauseTalkModeForTts() {
 function resumeTalkModeAfterTts() {
   if (state.talkModeEnabled && state.talkPausedForTts) {
     state.talkPausedForTts = false;
-    startTalkRecognition();
+    if (shouldUseTalkVad()) {
+      startTalkVad();
+    } else {
+      startTalkRecognition();
+    }
   }
   updateTalkStatusUi();
 }

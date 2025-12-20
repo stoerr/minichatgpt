@@ -24,6 +24,8 @@
     <div class="row">
       <button id="startBtn">Start Listening</button>
       <button id="stopBtn">Stop Listening</button>
+      <button id="startVadBtn">Start VAD</button>
+      <button id="stopVadBtn">Stop VAD</button>
       <label><input type="checkbox" id="speakCheckbox" /> Speak reply via /api/tts</label>
       <label><input type="checkbox" id="processLocally" /> Use processLocally (if supported)</label>
     </div>
@@ -49,6 +51,7 @@
     <div id="log"></div>
   </section>
 
+  <script src="/static/js/vendor/webrtcvad.js"></script>
   <script>
     const logEl = document.getElementById("log");
     const statusEl = document.getElementById("status");
@@ -62,6 +65,8 @@
     const clearLogBtn = document.getElementById("clearLogBtn");
     const tokenInput = document.getElementById("tokenInput");
     const saveTokenBtn = document.getElementById("saveTokenBtn");
+    const startVadBtn = document.getElementById("startVadBtn");
+    const stopVadBtn = document.getElementById("stopVadBtn");
 
     let recognition = null;
     let listening = false;
@@ -73,6 +78,32 @@
     const HISTORY_WINDOW_MS = 4000;
     const SETTLE_MS = 450;
     let dedupe = [];
+    const VAD_SAMPLE_RATE = 16000;
+    const VAD_FRAME_MS = 20;
+    const VAD_FRAME_SIZE = Math.round((VAD_SAMPLE_RATE * VAD_FRAME_MS) / 1000);
+    const VAD_SPEECH_FRAMES_TO_START = 2;
+    const VAD_SILENCE_FRAMES_TO_STOP = 8;
+    const VAD_MIN_RECORD_MS = 350;
+    const VAD_SILENCE_TIMEOUT_MS = 1200;
+
+    let vadActive = false;
+    let vadModule = null;
+    let vadHandle = null;
+    let vadFramePtr = null;
+    let vadSamples = [];
+    let vadSampleOffset = 0;
+    let vadSpeechFrames = 0;
+    let vadSilenceFrames = 0;
+    let vadSpeechActive = false;
+    let vadLastSpeechAt = 0;
+    let vadAudioContext = null;
+    let vadSource = null;
+    let vadProcessor = null;
+    let vadGain = null;
+    let vadStream = null;
+    let vadRecorder = null;
+    let vadChunks = [];
+    let vadSpeechStartAt = null;
 
     function getToken() {
       return tokenInput.value || localStorage.getItem("minichatgpt_token") || "";
@@ -292,6 +323,224 @@
       return rec;
     }
 
+    async function ensureVadModule() {
+      if (!window.WebRtcVad) {
+        throw new Error("WebRtcVad not available");
+      }
+      if (!vadModule) {
+        vadModule = await window.WebRtcVad();
+        vadHandle = vadModule.Create();
+        vadModule.Init(vadHandle);
+        vadModule.set_mode(vadHandle, 2);
+        vadFramePtr = vadModule.malloc(VAD_FRAME_SIZE * 2);
+      }
+      return vadModule;
+    }
+
+    function resetVadState() {
+      vadSamples = [];
+      vadSampleOffset = 0;
+      vadSpeechFrames = 0;
+      vadSilenceFrames = 0;
+      vadSpeechActive = false;
+      vadLastSpeechAt = 0;
+    }
+
+    function downsampleToVadRate(buffer, inputRate) {
+      if (inputRate === VAD_SAMPLE_RATE) return buffer;
+      const ratio = inputRate / VAD_SAMPLE_RATE;
+      const newLength = Math.max(1, Math.round(buffer.length / ratio));
+      const result = new Float32Array(newLength);
+      let offset = 0;
+      for (let i = 0; i < newLength; i += 1) {
+        const nextOffset = Math.round((i + 1) * ratio);
+        let sum = 0;
+        let count = 0;
+        for (; offset < nextOffset && offset < buffer.length; offset += 1) {
+          sum += buffer[offset];
+          count += 1;
+        }
+        result[i] = count ? sum / count : 0;
+      }
+      return result;
+    }
+
+    function floatToInt16(buffer) {
+      const result = new Int16Array(buffer.length);
+      for (let i = 0; i < buffer.length; i += 1) {
+        const sample = Math.max(-1, Math.min(1, buffer[i]));
+        result[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+      }
+      return result;
+    }
+
+    async function uploadVadRecording(blob) {
+      if (!blob || !blob.size) {
+        log("VAD recording was empty", "warn");
+        return;
+      }
+      try {
+        const formData = new FormData();
+        formData.append("file", blob, "speech.webm");
+        const response = await fetch("/api/transcribe", {
+          method: "POST",
+          headers: { "X-APP-TOKEN": getToken() },
+          body: formData,
+        });
+        if (!response.ok) {
+          throw new Error(`Transcribe failed: ${response.status}`);
+        }
+        const payload = await response.json();
+        const transcript = (payload.transcript || "").trim();
+        if (transcript) {
+          log(`VAD transcript: "${transcript}"`, "success");
+        } else {
+          log("VAD transcript empty", "warn");
+        }
+      } catch (err) {
+        log(`VAD transcribe error: ${err?.message || err}`, "error");
+      }
+    }
+
+    async function startVadRecorder() {
+      if (vadRecorder) return;
+      if (typeof MediaRecorder === "undefined") {
+        log("MediaRecorder not supported for VAD", "error");
+        return;
+      }
+      if (!vadStream) return;
+      vadSpeechStartAt = Date.now();
+      vadChunks = [];
+      vadRecorder = new MediaRecorder(vadStream);
+      vadRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) vadChunks.push(event.data);
+      };
+      vadRecorder.onstop = () => {
+        const duration = vadSpeechStartAt ? Date.now() - vadSpeechStartAt : 0;
+        const shouldSend = duration >= VAD_MIN_RECORD_MS;
+        const chunks = vadChunks.slice();
+        vadChunks = [];
+        vadRecorder = null;
+        vadSpeechStartAt = null;
+        if (!shouldSend) {
+          log("VAD recording too short, skipping upload", "warn");
+          return;
+        }
+        const blob = new Blob(chunks, { type: "audio/webm" });
+        uploadVadRecording(blob);
+      };
+      vadRecorder.start();
+      log("VAD recording started", "info");
+    }
+
+    function stopVadRecorder(shouldUpload) {
+      if (!vadRecorder) return;
+      if (!shouldUpload) {
+        vadChunks = [];
+      }
+      try { vadRecorder.stop(); } catch (_) {}
+    }
+
+    async function startVad() {
+      if (vadActive) return;
+      try {
+        await ensureVadModule();
+        vadStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (err) {
+        log(`VAD start failed: ${err?.message || err}`, "error");
+        return;
+      }
+      const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextCtor) {
+        log("AudioContext not available for VAD", "error");
+        return;
+      }
+      vadAudioContext = new AudioContextCtor();
+      vadSource = vadAudioContext.createMediaStreamSource(vadStream);
+      vadProcessor = vadAudioContext.createScriptProcessor(4096, 1, 1);
+      vadGain = vadAudioContext.createGain();
+      vadGain.gain.value = 0;
+      vadSource.connect(vadProcessor);
+      vadProcessor.connect(vadGain);
+      vadGain.connect(vadAudioContext.destination);
+      vadActive = true;
+      resetVadState();
+      vadProcessor.onaudioprocess = (event) => {
+        if (!vadActive) return;
+        const input = event.inputBuffer.getChannelData(0);
+        const downsampled = downsampleToVadRate(input, event.inputBuffer.sampleRate);
+        const pcm = floatToInt16(downsampled);
+        for (let i = 0; i < pcm.length; i += 1) {
+          vadSamples.push(pcm[i]);
+        }
+        while (vadSamples.length - vadSampleOffset >= VAD_FRAME_SIZE) {
+          const frame = vadSamples.slice(vadSampleOffset, vadSampleOffset + VAD_FRAME_SIZE);
+          vadSampleOffset += VAD_FRAME_SIZE;
+          vadModule.HEAP16.set(frame, vadFramePtr / 2);
+          const result = vadModule.Process(vadHandle, VAD_SAMPLE_RATE, vadFramePtr, VAD_FRAME_SIZE);
+          const isSpeech = result > 0;
+          if (isSpeech) {
+            vadLastSpeechAt = Date.now();
+            vadSpeechFrames += 1;
+            vadSilenceFrames = 0;
+          } else {
+            vadSilenceFrames += 1;
+            vadSpeechFrames = Math.max(0, vadSpeechFrames - 1);
+          }
+          if (vadSpeechFrames >= VAD_SPEECH_FRAMES_TO_START) {
+            if (!vadSpeechActive) {
+              vadSpeechActive = true;
+              log("VAD speech start", "info");
+              startVadRecorder();
+            }
+          } else if (vadSilenceFrames >= VAD_SILENCE_FRAMES_TO_STOP) {
+            if (vadSpeechActive) {
+              vadSpeechActive = false;
+              log("VAD speech end", "info");
+              stopVadRecorder(true);
+            }
+            vadSpeechFrames = 0;
+          }
+        }
+        if (vadSampleOffset > 4096) {
+          vadSamples = vadSamples.slice(vadSampleOffset);
+          vadSampleOffset = 0;
+        }
+        if (vadSpeechActive && vadLastSpeechAt && Date.now() - vadLastSpeechAt > VAD_SILENCE_TIMEOUT_MS) {
+          vadSpeechActive = false;
+          log("VAD speech timeout", "warn");
+          stopVadRecorder(true);
+        }
+      };
+      vadAudioContext.resume().catch(() => {});
+      setStatus("VAD Listening...");
+      log("VAD started", "info");
+    }
+
+    function stopVad() {
+      if (!vadActive) return;
+      vadActive = false;
+      if (vadProcessor) {
+        vadProcessor.disconnect();
+        vadProcessor.onaudioprocess = null;
+      }
+      if (vadSource) vadSource.disconnect();
+      if (vadGain) vadGain.disconnect();
+      if (vadAudioContext) vadAudioContext.close().catch(() => {});
+      if (vadStream) {
+        vadStream.getTracks().forEach((track) => track.stop());
+      }
+      vadProcessor = null;
+      vadSource = null;
+      vadGain = null;
+      vadAudioContext = null;
+      vadStream = null;
+      resetVadState();
+      stopVadRecorder(false);
+      setStatus("VAD Stopped");
+      log("VAD stopped", "info");
+    }
+
     startBtn.onclick = () => {
       shouldListen = true;
       if (recognition) {
@@ -313,6 +562,18 @@
       }
       setStatus("Stopped");
       log("Recognition stopped by user", "info");
+    };
+
+    startVadBtn.onclick = () => {
+      if (recognition) {
+        try { recognition.stop(); } catch (_) {}
+      }
+      shouldListen = false;
+      startVad();
+    };
+
+    stopVadBtn.onclick = () => {
+      stopVad();
     };
 
     speakBtn.onclick = () => speakText(speakInput.value);
