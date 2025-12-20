@@ -964,6 +964,15 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             system_messages.append(
                 {"role": "system", "content": system_prompt, "created_at": project["updated_at"]}
             )
+        speech_system_prompt = (request_payload.speech_system_prompt or "").strip()
+        if speech_system_prompt:
+            system_messages.append(
+                {
+                    "role": "system",
+                    "content": speech_system_prompt,
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                }
+            )
         tool_definitions: list[dict] = []
         tool_handlers: dict[str, Callable[[dict], str]] = {}
         search_runs: list[dict[str, str]] = []

@@ -67,11 +67,16 @@ export const selectors = {
   clearActivityLogBtn: document.getElementById("clearActivityLogBtn"),
   copyActivityLogBtn: document.getElementById("copyActivityLogBtn"),
   activityLogPanel: document.getElementById("activityLogPanel"),
+  settingsBtn: document.getElementById("settingsBtn"),
+  settingsModal: document.getElementById("settingsModal"),
+  settingsForm: document.getElementById("settingsForm"),
+  speechSystemPromptInput: document.getElementById("speechSystemPromptInput"),
+  saveSettingsBtn: document.getElementById("saveSettingsBtn"),
 };
 
 export const modalRefs = {
   documentPreview: null,
   documentChunks: null,
   searchAgent: null,
+  settings: null,
 };
-

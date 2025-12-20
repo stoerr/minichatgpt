@@ -20,6 +20,7 @@ import {
   setWorkspaceRefreshHandler,
 } from "./projects.js";
 import { initializeVoiceUi, registerVoiceEvents, setVoiceChatHandlers } from "./voice-controls.js";
+import { initializeSettingsUi, registerSettingsEvents } from "./settings.js";
 
 async function refreshWorkspace() {
   state.documentsByProject.clear();
@@ -54,12 +55,14 @@ function bootstrap() {
   });
 
   initializeVoiceUi();
+  initializeSettingsUi();
   bindGlobalErrorLogging();
   updateActivityLogUi();
   registerActivityLogEvents();
   registerProjectEvents();
   registerChatEvents();
   registerVoiceEvents();
+  registerSettingsEvents();
   updateSearchAgentToggleUi();
 
   selectors.changeTokenBtn.addEventListener("click", () => {

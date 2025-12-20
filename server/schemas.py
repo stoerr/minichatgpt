@@ -42,6 +42,11 @@ class ChatRequest(BaseModel):
         None,
         description="Optional flag to enable or disable the search agent for this conversation",
     )
+    speech_system_prompt: Optional[str] = Field(
+        None,
+        description="Optional system prompt fragment to apply when speech output is enabled",
+        max_length=4000,
+    )
 
 
 class ChatResponse(BaseModel):

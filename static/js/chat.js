@@ -9,6 +9,7 @@ import {
   updateConversationProjectLabel,
   updateSelectedProjectLabel,
 } from "./projects.js";
+import { getSpeechSystemPromptForRequest } from "./settings.js";
 import { maybeSpeakAssistantReply } from "./voice-controls.js";
 
 function getSearchAgentModal() {
@@ -126,6 +127,10 @@ export async function sendChatMessage(message) {
       message: trimmed,
       search_agent_enabled: state.searchAgentEnabled,
     };
+    const speechPrompt = getSpeechSystemPromptForRequest();
+    if (speechPrompt) {
+      body.speech_system_prompt = speechPrompt;
+    }
     if (state.editingContext && state.editingContext.conversationId === state.conversationId) {
       body.edit_from_index = state.editingContext.messageIndex;
     }
@@ -536,4 +541,3 @@ export function registerChatEvents() {
     setSearchAgentEnabled(event.target.checked);
   });
 }
-

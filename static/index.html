@@ -17,7 +17,10 @@
     <nav class="navbar navbar-dark bg-dark shadow">
       <div class="container-fluid">
         <span class="navbar-brand">MiniChatGPT</span>
-        <span class="text-muted small">FastAPI · SQLite · OpenAI</span>
+        <div class="d-flex align-items-center gap-3 ms-auto">
+          <span class="text-muted small">FastAPI · SQLite · OpenAI</span>
+          <button type="button" class="btn btn-sm btn-outline-light" id="settingsBtn">Settings</button>
+        </div>
       </div>
     </nav>
 
@@ -211,6 +214,38 @@
         </div>
       </div>
     </main>
+
+    <div class="modal fade" id="settingsModal" tabindex="-1" aria-labelledby="settingsModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="settingsModalLabel">Global Settings</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <form id="settingsForm">
+            <div class="modal-body">
+              <div class="mb-3">
+                <label for="speechSystemPromptInput" class="form-label">Speech system prompt</label>
+                <textarea
+                  class="form-control"
+                  id="speechSystemPromptInput"
+                  rows="4"
+                  placeholder="Add extra guidance to apply whenever speech playback is active."
+                ></textarea>
+                <small class="text-muted"
+                  >When TTS is enabled or Talk Mode is active, this text is appended to the system prompt for the
+                  conversation.</small
+                >
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+              <button type="submit" class="btn btn-primary" id="saveSettingsBtn">Save</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
 
     <div class="voice-overlay" id="voiceOverlay" hidden>
       <div class="voice-overlay-content">

@@ -18,6 +18,7 @@ export const state = {
   ttsSessionId: null,
   ttsSpeaking: false,
   ttsSpokenPrefix: "",
+  speechSystemPrompt: localStorage.getItem("minichatgpt_speech_system_prompt") || "",
   searchAgentEnabled: false,
   pendingSearchAgentEnabled: null,
   captureConfig: null,
@@ -40,4 +41,3 @@ export const state = {
   editingContext: null,
   currentMessages: [],
 };
-
