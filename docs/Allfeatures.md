@@ -1,0 +1,45 @@
+# MiniChatGPT - Funktionsueberblick (Nutzersicht)
+
+Diese App ist eine schlanke Weboberflaeche fuer Chat-Projekte, in der du
+Gespräche organisierst, Dokumente anhaengst und optionale Sprachfunktionen nutzt.
+Sie richtet sich an Nutzer, die mehrere Themen sauber trennen und Gespräche
+spaeter wiederfinden moechten.
+
+## Start und Zugang
+- Beim Start wirst du nach einem Zugriffstoken gefragt.
+- Das Token wird lokal gespeichert, damit der Login beim naechsten Start schneller ist.
+
+## Projekte und Konversationen
+- Du legst Projekte an, um Themenbereiche zu trennen.
+- In jedem Projekt kannst du mehrere Konversationen starten, um einzelne Chat-Verlaeufe zu verwalten.
+- Du kannst Konversationen umbenennen, loeschen, verschieben oder verdichten (Compact).
+- Das Projekt, das zu einer Konversation gehoert, wird im Chatkopf angezeigt.
+
+## Chatten und Verlauf
+- Im Chatfenster siehst du Nachrichten in chronologischer Reihenfolge.
+- Du kannst neue Nachrichten senden und bestehende Verlaeufe weiterfuehren.
+- Ein Such-Agent kann optional zugeschaltet werden (Schalter im Eingabebereich).
+
+## Dokumente pro Projekt
+- Du kannst Text- oder Markdown-Dateien in ein Projekt hochladen.
+- Die Dokumente sind projektbezogen und dienen als Kontext fuer spaetere Chats.
+
+## Sprachfunktionen
+- Speech: einzelnes Sprechen und Transkribieren zum Absenden.
+- Push-to-talk: kurze Aufnahmen per Knopfdruck.
+- Voice Mode: Overlay fuer laengere sprachbasierte Bedienung.
+- Talk Mode: Freihand-Dialog, bei dem Transkription und TTS zusammenarbeiten.
+- TTS (Text-to-Speech) kann aktiviert werden, um Antworten vorlesen zu lassen.
+
+## UI und Bedienung
+- Sidebar und Chatbereich sind getrennt; die Trennlinie ist mit der Maus verschiebbar.
+- Die Sidebar kann ein- und ausgeklappt werden.
+- Breite und Status der Sidebar werden lokal gespeichert.
+- Ein Aktivitaets-Log zeigt Ereignisse und kann kopiert oder geloescht werden.
+
+## Einstellungen
+- Ein Settings-Dialog erlaubt die Anpassung von Optionen wie dem Speech-System-Prompt.
+
+## Hinweis zur Weiterentwicklung
+Die App ist modular aufgebaut (Projekte, Chats, Dokumente, Sprache).
+Neue Ideen koennen pro Modul getestet werden, ohne den Rest stark zu beeinflussen.
