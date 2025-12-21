@@ -37,6 +37,8 @@ from .document_processing import chunk_document
 from .schemas import (
     ChatRequest,
     ChatResponse,
+    CanvasState,
+    CanvasUpdateRequest,
     ConversationDetail,
     ConversationSummary,
     DocumentSummary,
@@ -186,7 +188,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             project_id=conversation["project_id"],
             created_at=conversation["created_at"],
             updated_at=conversation["updated_at"],
-             search_agent_enabled=bool(conversation.get("search_agent_enabled")),
+            search_agent_enabled=bool(conversation.get("search_agent_enabled")),
         )
 
     def serialize_detail(conversation: dict) -> ConversationDetail:
@@ -199,6 +201,9 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             updated_at=summary.updated_at,
             search_agent_enabled=summary.search_agent_enabled,
             messages=[MessagePayload(**msg.to_dict()) for msg in conversation["messages"]],
+            canvas_markdown=conversation.get("canvas_markdown", ""),
+            canvas_updated_at=conversation.get("canvas_updated_at"),
+            canvas_updated_by=conversation.get("canvas_updated_by"),
         )
 
     def serialize_project(project: dict) -> ProjectPayload:
@@ -299,6 +304,27 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         if not conversation:
             raise HTTPException(status_code=404, detail="Conversation not found")
         return serialize_detail(conversation)
+
+    @app.put(
+        "/api/conversations/{conversation_id}/canvas",
+        response_model=CanvasState,
+        dependencies=[Depends(require_auth)],
+    )
+    def update_canvas(
+        conversation_id: str, payload: CanvasUpdateRequest, db: Database = Depends(get_db)
+    ) -> CanvasState:
+        conversation = db.get_conversation(conversation_id)
+        if not conversation:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        db.update_canvas(conversation_id, payload.canvas_markdown, updated_by="user")
+        updated = db.get_conversation(conversation_id)
+        if not updated:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        return CanvasState(
+            canvas_markdown=updated.get("canvas_markdown", ""),
+            canvas_updated_at=updated.get("canvas_updated_at"),
+            canvas_updated_by=updated.get("canvas_updated_by"),
+        )
 
     @app.get(
         "/api/projects",
@@ -956,6 +982,12 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         if not project:
             raise HTTPException(status_code=404, detail="Project not found")
 
+        if request_payload.canvas_markdown is not None:
+            db.update_canvas(conversation_id, request_payload.canvas_markdown, updated_by="user")
+            conversation = db.get_conversation(conversation_id)
+            if conversation is None:
+                raise HTTPException(status_code=404, detail="Conversation not found")
+
         desired_search_agent = request_payload.search_agent_enabled
         if desired_search_agent is not None:
             db.set_search_agent_enabled(conversation_id, bool(desired_search_agent))
@@ -983,18 +1015,19 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         tool_definitions: list[dict] = []
         tool_handlers: dict[str, Callable[[dict], str]] = {}
         search_runs: list[dict[str, str]] = []
+        canvas_updated_by_reply: str | None = None
 
         tool_definitions.append(
-                {
-                    "type": "function",
-                    "function": {
-                        "name": "current_datetime",
-                        "description": "Return the current date and time in ISO 8601 format (system timezone).",
-                        "parameters": {
-                            "type": "object",
-                            "properties": {},
-                            "additionalProperties": False,
-                        },
+            {
+                "type": "function",
+                "function": {
+                    "name": "current_datetime",
+                    "description": "Return the current date and time in ISO 8601 format (system timezone).",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": False,
+                    },
                 },
             }
         )
@@ -1072,6 +1105,48 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
 
             tool_handlers["search_documentstore"] = search_documents
 
+        if request_payload.canvas_enabled is not False and request_payload.canvas_ai_edit_enabled:
+            tool_definitions.append(
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "update_canvas",
+                        "description": (
+                            "Update the shared markdown canvas for this conversation. "
+                            "Use when the user asks for edits or you need to restructure the document."
+                        ),
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "markdown": {
+                                    "type": "string",
+                                    "description": "Full updated markdown content for the canvas.",
+                                },
+                                "summary": {
+                                    "type": "string",
+                                    "description": "Short summary of what changed.",
+                                },
+                            },
+                            "required": ["markdown"],
+                            "additionalProperties": False,
+                        },
+                    },
+                }
+            )
+
+            def update_canvas(arguments: dict) -> str:
+                nonlocal canvas_updated_by_reply
+                markdown = (arguments.get("markdown") or "").strip("\n")
+                summary = (arguments.get("summary") or "").strip()
+                db.update_canvas(conversation_id, markdown, updated_by="assistant")
+                canvas_updated_by_reply = "assistant"
+                payload = {"status": "ok"}
+                if summary:
+                    payload["summary"] = summary
+                return json.dumps(payload)
+
+            tool_handlers["update_canvas"] = update_canvas
+
         conversation_has_search_agent = bool(history.get("search_agent_enabled"))
         if conversation_has_search_agent and search_agent:
             tool_definitions.append(
@@ -1133,6 +1208,10 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             tool_instruction_chunks.append(
                 "ask_search_agent(query): run a live web search with detailed instructions about what information to extract. The query can specify the topic, required data points, preferred source types, and context to ensure precise results."
             )
+        if "update_canvas" in tool_handlers:
+            tool_instruction_chunks.append(
+                "update_canvas(markdown, summary?): update the shared markdown canvas if the user asks you to edit or restructure it."
+            )
         if tool_instruction_chunks:
             system_messages.append(
                 {
@@ -1144,6 +1223,30 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                         + "\nAlways prefer tool results over speculation."
                     ),
                     "created_at": project["updated_at"],
+                }
+            )
+
+        canvas_markdown = conversation.get("canvas_markdown", "") if conversation else ""
+        if request_payload.canvas_enabled is not False and request_payload.canvas_ai_edit_enabled:
+            system_messages.append(
+                {
+                    "role": "system",
+                    "content": (
+                        "If you update the canvas, call update_canvas with the full markdown. "
+                        "Afterwards, summarize the changes in your reply."
+                    ),
+                    "created_at": project["updated_at"],
+                }
+            )
+        if request_payload.canvas_enabled is not False and canvas_markdown:
+            system_messages.append(
+                {
+                    "role": "system",
+                    "content": (
+                        "Canvas (markdown). You can reference this document and update it via update_canvas if allowed:\n\n"
+                        + canvas_markdown
+                    ),
+                    "created_at": conversation.get("updated_at", project["updated_at"]),
                 }
             )
 
@@ -1170,6 +1273,8 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             reply=reply,
             messages=detail.messages,
             search_agent_enabled=detail.search_agent_enabled,
+            canvas_markdown=detail.canvas_markdown,
+            canvas_updated_by=canvas_updated_by_reply,
         )
 
     @app.post(

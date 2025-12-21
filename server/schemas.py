@@ -25,6 +25,9 @@ class ConversationSummary(BaseModel):
 
 class ConversationDetail(ConversationSummary):
     messages: List[MessagePayload]
+    canvas_markdown: str = ""
+    canvas_updated_at: Optional[str] = None
+    canvas_updated_by: Optional[str] = None
 
 
 class ChatRequest(BaseModel):
@@ -47,6 +50,19 @@ class ChatRequest(BaseModel):
         description="Optional system prompt fragment to apply when speech output is enabled",
         max_length=4000,
     )
+    canvas_markdown: Optional[str] = Field(
+        None,
+        description="Optional canvas markdown to store and include with the chat prompt.",
+        max_length=200000,
+    )
+    canvas_enabled: Optional[bool] = Field(
+        None,
+        description="Whether the canvas should be included in the chat prompt for this request.",
+    )
+    canvas_ai_edit_enabled: Optional[bool] = Field(
+        None,
+        description="Whether the assistant is allowed to update the canvas during this request.",
+    )
 
 
 class ChatResponse(BaseModel):
@@ -57,6 +73,18 @@ class ChatResponse(BaseModel):
     reply: str
     messages: List[MessagePayload]
     search_agent_enabled: bool
+    canvas_markdown: str = ""
+    canvas_updated_by: Optional[str] = None
+
+
+class CanvasUpdateRequest(BaseModel):
+    canvas_markdown: str = Field("", max_length=200000)
+
+
+class CanvasState(BaseModel):
+    canvas_markdown: str = ""
+    canvas_updated_at: Optional[str] = None
+    canvas_updated_by: Optional[str] = None
 
 
 class RenameConversation(BaseModel):
