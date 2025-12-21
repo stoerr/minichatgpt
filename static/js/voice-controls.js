@@ -16,6 +16,7 @@ const TALK_VAD_SILENCE_FRAMES_TO_STOP = 8;
 const TALK_VAD_MIN_RECORD_MS = 350;
 const TALK_VAD_SPEAKING_UI_DELAY_MS = 2000;
 const TALK_VAD_SILENCE_TIMEOUT_MS = 1200;
+const TALK_TTS_COOLDOWN_MS = 800;
 
 export function setVoiceChatHandlers({ onSendMessage, onInterruptConversation } = {}) {
   voiceSendHandler = typeof onSendMessage === "function" ? onSendMessage : null;
@@ -43,6 +44,11 @@ function stopTtsPlayback(preserveSpokenPrefix = false) {
   state.ttsAudioUrl = null;
   state.ttsSessionId = null;
   state.ttsSpeaking = false;
+  talkTtsCooldownUntil = Date.now() + TALK_TTS_COOLDOWN_MS;
+  if (talkTtsResumeTimer) {
+    clearTimeout(talkTtsResumeTimer);
+    talkTtsResumeTimer = null;
+  }
   if (!preserveSpokenPrefix) {
     state.ttsSpokenPrefix = "";
   }
@@ -258,6 +264,8 @@ let talkVadSilenceFrames = 0;
 let talkVadSpeakingUiTimer = null;
 let talkVadStarting = false;
 let talkVadLastSpeechAt = 0;
+let talkTtsCooldownUntil = 0;
+let talkTtsResumeTimer = null;
 let talkVadAudioContext = null;
 let talkVadSource = null;
 let talkVadProcessor = null;
@@ -352,6 +360,7 @@ async function startTalkRecorder() {
   const recorder = new MediaRecorder(stream);
   state.talkAudioChunks = [];
   state.talkRecorderShouldTranscribe = false;
+  state.talkRecorderDiscard = !!state.ttsSpeaking;
   if (!state.talkSpeechStartAt) {
     state.talkSpeechStartAt = Date.now();
   }
@@ -363,7 +372,12 @@ async function startTalkRecorder() {
   recorder.onstop = () => {
     const startedAt = state.talkSpeechStartAt;
     const duration = startedAt ? Date.now() - startedAt : 0;
-    const shouldTranscribe = state.talkRecorderShouldTranscribe && duration >= TALK_VAD_MIN_RECORD_MS;
+    const shouldTranscribe =
+      state.talkRecorderShouldTranscribe &&
+      !state.talkRecorderDiscard &&
+      duration >= TALK_VAD_MIN_RECORD_MS &&
+      !state.ttsSpeaking &&
+      Date.now() >= talkTtsCooldownUntil;
     state.talkRecorder = null;
     handleTalkRecordingStop(shouldTranscribe, recorder.mimeType);
   };
@@ -391,6 +405,11 @@ async function startTalkVad() {
   if (!state.talkModeEnabled || state.talkVadActive) return;
   if (talkVadStarting) return;
   talkVadStarting = true;
+  if (Date.now() < talkTtsCooldownUntil) {
+    talkVadStarting = false;
+    talkTtsResumeTimer = setTimeout(startTalkVad, talkTtsCooldownUntil - Date.now());
+    return;
+  }
   try {
     await ensureTalkVadModule();
   } catch (error) {
@@ -416,6 +435,16 @@ async function startTalkVad() {
   resetTalkVadState();
   talkVadProcessor.onaudioprocess = (event) => {
     if (!state.talkModeEnabled || state.talkPausedForTts) {
+      return;
+    }
+    if (state.ttsSpeaking || Date.now() < talkTtsCooldownUntil) {
+      if (state.talkRecorder) {
+        state.talkRecorderDiscard = true;
+        stopTalkRecorder(false);
+      }
+      state.talkVadSpeechActive = false;
+      state.talkUserSpeaking = false;
+      clearTalkSpeechTimers();
       return;
     }
     if (!talkVadModule || !talkVadHandle || !talkVadFramePtr) {
@@ -519,6 +548,10 @@ async function startTalkVad() {
 function stopTalkVad(pausedForTts = false) {
   state.talkPausedForTts = pausedForTts;
   talkVadStarting = false;
+  if (talkTtsResumeTimer) {
+    clearTimeout(talkTtsResumeTimer);
+    talkTtsResumeTimer = null;
+  }
   if (talkVadProcessor) {
     talkVadProcessor.disconnect();
     talkVadProcessor.onaudioprocess = null;
@@ -751,6 +784,14 @@ async function dispatchTalkPendingFinal() {
 function handleTalkRecordingStop(shouldTranscribe, mimeType) {
   state.talkRecorderShouldTranscribe = false;
   state.talkVadSpeechActive = false;
+  if (state.talkRecorderDiscard || state.ttsSpeaking || Date.now() < talkTtsCooldownUntil) {
+    state.talkRecorderDiscard = false;
+    state.talkAudioChunks = [];
+    state.talkSpeechStartAt = null;
+    logEvent("Talk mode recording discarded during TTS", "warn");
+    return;
+  }
+  state.talkRecorderDiscard = false;
   const chunks = state.talkAudioChunks.slice();
   state.talkAudioChunks = [];
   state.talkSpeechStartAt = null;
@@ -960,6 +1001,7 @@ function maybePauseTalkModeForTts() {
     (isAssistantSpeaking() || state.ttsSpeaking);
   if (shouldPause) {
     if (shouldUseTalkVad()) {
+      talkTtsCooldownUntil = Date.now() + TALK_TTS_COOLDOWN_MS;
       stopTalkVad(true);
     } else {
       stopTalkRecognition(true);
@@ -980,7 +1022,14 @@ function resumeTalkModeAfterTts() {
   if (state.talkModeEnabled && state.talkPausedForTts) {
     state.talkPausedForTts = false;
     if (shouldUseTalkVad()) {
-      startTalkVad();
+      if (Date.now() < talkTtsCooldownUntil) {
+        if (talkTtsResumeTimer) {
+          clearTimeout(talkTtsResumeTimer);
+        }
+        talkTtsResumeTimer = setTimeout(startTalkVad, talkTtsCooldownUntil - Date.now());
+      } else {
+        startTalkVad();
+      }
     } else {
       startTalkRecognition();
     }
