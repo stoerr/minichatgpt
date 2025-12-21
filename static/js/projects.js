@@ -87,6 +87,7 @@ export function showProjectView(projectId) {
 function populateProjectForm(project) {
   selectors.projectNameInput.value = project?.name || "";
   selectors.projectDescriptionInput.value = project?.description || "";
+  selectors.projectNotesInput.value = project?.notes || "";
   selectors.projectPromptInput.value = project?.system_prompt || "";
   if (!project) {
     if (selectors.projectViewHint) {
@@ -98,6 +99,7 @@ function populateProjectForm(project) {
 export function clearProjectForm() {
   selectors.projectNameInput.value = "";
   selectors.projectDescriptionInput.value = "";
+  selectors.projectNotesInput.value = "";
   selectors.projectPromptInput.value = "";
   if (selectors.projectViewHint) {
     selectors.projectViewHint.textContent = "Select a project to edit its details.";
@@ -475,6 +477,7 @@ export async function handleProjectFormSubmit(event) {
   const payload = {
     name,
     description: selectors.projectDescriptionInput.value.trim(),
+    notes: selectors.projectNotesInput.value.trim(),
     system_prompt: selectors.projectPromptInput.value.trim(),
   };
   try {
@@ -510,7 +513,7 @@ export async function createProject() {
   try {
     const created = await apiRequest("/projects", {
       method: "POST",
-      body: JSON.stringify({ name, description: "", system_prompt: "" }),
+      body: JSON.stringify({ name, description: "", notes: "", system_prompt: "" }),
     });
     await loadProjects();
     handleProjectSelection(created.id);
@@ -567,4 +570,3 @@ export function registerProjectEvents() {
     showConversationView();
   });
 }
-
