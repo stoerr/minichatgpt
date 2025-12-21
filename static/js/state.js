@@ -31,6 +31,7 @@ export const state = {
   talkAudioChunks: [],
   talkSpeechStartAt: null,
   talkRecorderShouldTranscribe: false,
+  talkRecorderDiscard: false,
   talkVadActive: false,
   talkVadSpeechActive: false,
   talkSpeechTimer: null,
