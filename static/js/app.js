@@ -21,6 +21,7 @@ import {
 } from "./projects.js";
 import { initializeVoiceUi, registerVoiceEvents, setVoiceChatHandlers } from "./voice-controls.js";
 import { initializeSettingsUi, registerSettingsEvents } from "./settings.js";
+import { initializeSidebarLayout } from "./layout.js";
 
 async function refreshWorkspace() {
   state.documentsByProject.clear();
@@ -56,6 +57,7 @@ function bootstrap() {
 
   initializeVoiceUi();
   initializeSettingsUi();
+  initializeSidebarLayout();
   bindGlobalErrorLogging();
   updateActivityLogUi();
   registerActivityLogEvents();

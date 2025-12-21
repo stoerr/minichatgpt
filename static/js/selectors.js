@@ -1,4 +1,9 @@
 export const selectors = {
+  chatLayout: document.getElementById("chatLayout"),
+  chatSidebar: document.getElementById("chatSidebar"),
+  chatMain: document.getElementById("chatMain"),
+  sidebarHandle: document.getElementById("sidebarHandle"),
+  toggleSidebarBtn: document.getElementById("toggleSidebarBtn"),
   conversationList: document.getElementById("conversationList"),
   newConversationBtn: document.getElementById("newConversationBtn"),
   newProjectBtn: document.getElementById("newProjectBtn"),
