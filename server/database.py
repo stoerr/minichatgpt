@@ -72,6 +72,9 @@ class Database:
                     title TEXT NOT NULL,
                     project_id TEXT NOT NULL,
                     search_agent_enabled INTEGER NOT NULL DEFAULT 0,
+                    canvas_markdown TEXT NOT NULL DEFAULT '',
+                    canvas_updated_at TEXT,
+                    canvas_updated_by TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE RESTRICT
@@ -151,6 +154,7 @@ class Database:
         self._ensure_default_project()
         self._ensure_project_column()
         self._ensure_search_agent_column()
+        self._ensure_canvas_columns()
         self._ensure_message_metadata_column()
         self._ensure_document_summary_column()
         self._ensure_chunk_table()
@@ -211,6 +215,21 @@ class Database:
             self._conn.execute(
                 "ALTER TABLE conversations ADD COLUMN search_agent_enabled INTEGER NOT NULL DEFAULT 0"
             )
+            self._conn.commit()
+
+    def _ensure_canvas_columns(self) -> None:
+        cursor = self._conn.execute("PRAGMA table_info(conversations)")
+        columns = {row["name"] for row in cursor.fetchall()}
+        if "canvas_markdown" not in columns:
+            self._conn.execute(
+                "ALTER TABLE conversations ADD COLUMN canvas_markdown TEXT NOT NULL DEFAULT ''"
+            )
+            self._conn.commit()
+        if "canvas_updated_at" not in columns:
+            self._conn.execute("ALTER TABLE conversations ADD COLUMN canvas_updated_at TEXT")
+            self._conn.commit()
+        if "canvas_updated_by" not in columns:
+            self._conn.execute("ALTER TABLE conversations ADD COLUMN canvas_updated_by TEXT")
             self._conn.commit()
 
     def _ensure_message_metadata_column(self) -> None:
@@ -329,7 +348,8 @@ class Database:
     def get_conversation(self, conversation_id: str) -> dict | None:
         convo_cur = self._conn.execute(
             """
-            SELECT id, title, created_at, updated_at, project_id, search_agent_enabled
+            SELECT id, title, created_at, updated_at, project_id, search_agent_enabled,
+                   canvas_markdown, canvas_updated_at, canvas_updated_by
             FROM conversations
             WHERE id = ?
             """,
@@ -377,6 +397,17 @@ class Database:
             (conversation_id, title, project_id, now, now),
         )
         return conversation_id
+
+    def update_canvas(self, conversation_id: str, markdown: str, updated_by: str) -> None:
+        now = self._now()
+        self._execute(
+            """
+            UPDATE conversations
+            SET canvas_markdown = ?, canvas_updated_at = ?, canvas_updated_by = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (markdown, now, updated_by, now, conversation_id),
+        )
 
     def update_title(self, conversation_id: str, title: str) -> None:
         now = self._now()

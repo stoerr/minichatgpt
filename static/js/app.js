@@ -22,6 +22,7 @@ import {
 import { initializeVoiceUi, registerVoiceEvents, setVoiceChatHandlers } from "./voice-controls.js";
 import { initializeSettingsUi, registerSettingsEvents } from "./settings.js";
 import { initializeSidebarLayout } from "./layout.js";
+import { initializeCanvasUi, resetCanvasForNewConversation } from "./canvas.js";
 
 async function refreshWorkspace() {
   state.documentsByProject.clear();
@@ -41,7 +42,10 @@ function bootstrap() {
   });
 
   setWorkspaceRefreshHandler(refreshWorkspace);
-  setConversationClearedHandler(() => renderMessages([]));
+  setConversationClearedHandler(() => {
+    renderMessages([]);
+    resetCanvasForNewConversation();
+  });
   setProjectSelectionHandler(() => {
     updateSearchAgentToggleUi();
     loadConversations();
@@ -58,6 +62,7 @@ function bootstrap() {
   initializeVoiceUi();
   initializeSettingsUi();
   initializeSidebarLayout();
+  initializeCanvasUi();
   bindGlobalErrorLogging();
   updateActivityLogUi();
   registerActivityLogEvents();

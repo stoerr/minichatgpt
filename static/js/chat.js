@@ -11,6 +11,7 @@ import {
 } from "./projects.js";
 import { getSpeechSystemPromptForRequest } from "./settings.js";
 import { maybeSpeakAssistantReply } from "./voice-controls.js";
+import { applyCanvasFromChatResponse, loadCanvasFromConversation, resetCanvasForNewConversation } from "./canvas.js";
 
 function getSearchAgentModal() {
   if (!selectors.searchAgentModal || !window.bootstrap?.Modal) {
@@ -126,6 +127,9 @@ export async function sendChatMessage(message) {
       conversation_id: state.conversationId,
       message: trimmed,
       search_agent_enabled: state.searchAgentEnabled,
+      canvas_markdown: state.canvasMarkdown,
+      canvas_enabled: state.canvasEnabled,
+      canvas_ai_edit_enabled: state.canvasEnabled && state.canvasAiEditEnabled,
     };
     const speechPrompt = getSpeechSystemPromptForRequest();
     if (speechPrompt) {
@@ -155,6 +159,7 @@ export async function sendChatMessage(message) {
     selectors.title.textContent = payload.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(payload.updated_at).toLocaleString()}`;
     updateConversationProjectLabel();
+    applyCanvasFromChatResponse(payload);
     maybeSpeakAssistantReply(payload.reply, state.overlayVisible);
     await loadConversations();
     logEvent(`Assistant response received${payload.title ? ` for \"${payload.title}\"` : ""}`, "success");
@@ -346,6 +351,7 @@ async function selectConversation(conversationId) {
     selectors.title.textContent = convo.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(convo.updated_at).toLocaleString()}`;
     renderMessages(convo.messages);
+    loadCanvasFromConversation(convo);
     updateConversationProjectLabel();
     await loadConversations();
   } catch (error) {
@@ -395,6 +401,7 @@ export function prepareNewConversation() {
   selectors.title.textContent = "Start chatting";
   selectors.lastUpdated.textContent = "New conversation";
   renderMessages([]);
+  resetCanvasForNewConversation();
   updateConversationProjectLabel();
 }
 

@@ -32,6 +32,45 @@ body {
   width: 100%;
 }
 
+.canvas-toolbar .form-check-label {
+  font-size: 0.85rem;
+}
+
+.canvas-chat-layout {
+  display: flex;
+  gap: 1rem;
+  align-items: stretch;
+  min-height: 60vh;
+}
+
+.canvas-panel,
+.chat-panel {
+  flex: 1 1 0;
+  min-width: 260px;
+  display: flex;
+  flex-direction: column;
+}
+
+.canvas-editor {
+  flex: 1 1 auto;
+  min-height: 60vh;
+  font-family: "Menlo", "Monaco", "Courier New", monospace;
+  font-size: 0.9rem;
+}
+
+.canvas-disabled .canvas-panel {
+  display: none;
+}
+
+.canvas-disabled .chat-panel {
+  flex: 1 1 auto;
+}
+
+.canvas-chat-layout .chat-log {
+  height: 60vh;
+  flex: 1 1 auto;
+}
+
 .sidebar-handle {
   width: 6px;
   border-radius: 999px;
@@ -81,6 +120,10 @@ body {
 
   .sidebar-handle {
     display: none;
+  }
+
+  .canvas-chat-layout {
+    flex-direction: column;
   }
 }
 

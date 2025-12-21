@@ -1042,23 +1042,24 @@ function buildDictationConfig(options = {}) {
   const afterCursor = options.afterCursor ?? "";
   const selectionStart = typeof options.selectionStart === "number" ? options.selectionStart : beforeCursor.length;
   const promptContext = options.promptContext || "";
+  const targetInput = options.targetInput || selectors.messageInput;
+  const statusButton = options.statusButton || selectors.speechBtn;
+  const buttonLabel = options.buttonLabel || "🎤 Speech";
   return {
     mode: "dictation",
     context: "dictation",
     promptContext,
     onRecordingStart: () => {
-      selectors.speechBtn.textContent = "Stop";
-      selectors.speechBtn.classList.add("btn-danger");
+      setDictationButtonState(statusButton, { text: "Stop", danger: true });
     },
     onRecordingStop: () => {
-      selectors.speechBtn.textContent = "Processing...";
-      selectors.speechBtn.disabled = true;
+      setDictationButtonState(statusButton, { text: "Processing...", disabled: true });
     },
     onUploadStart: () => {
-      selectors.speechBtn.textContent = "Transcribing...";
+      setDictationButtonState(statusButton, { text: "Transcribing..." });
     },
     onUploadEnd: () => {
-      resetSpeechButton();
+      resetSpeechButton(statusButton, buttonLabel);
     },
     onTranscript: async (text) => {
       const transcript = text || "";
@@ -1067,7 +1068,7 @@ function buildDictationConfig(options = {}) {
       if (needsSpaceBefore && !/^\\s/.test(transcript)) {
         insertion = ` ${transcript}`;
       }
-      const input = selectors.messageInput;
+      const input = targetInput;
       const updatedValue = `${beforeCursor}${insertion}${afterCursor}`;
       input.value = updatedValue;
       const caret = selectionStart + insertion.length;
@@ -1079,7 +1080,7 @@ function buildDictationConfig(options = {}) {
       input.focus();
     },
     onError: () => {
-      resetSpeechButton();
+      resetSpeechButton(statusButton, buttonLabel);
     },
   };
 }
@@ -1246,16 +1247,29 @@ async function uploadTranscript(blob, config) {
   }
 }
 
-function resetSpeechButton() {
-  selectors.speechBtn.disabled = false;
-  selectors.speechBtn.textContent = "🎤 Speech";
-  selectors.speechBtn.classList.remove("btn-danger");
+function resetSpeechButton(button = selectors.speechBtn, label = "🎤 Speech") {
+  if (!button) return;
+  button.disabled = false;
+  button.textContent = label;
+  button.classList.remove("btn-danger");
+}
+
+function setDictationButtonState(button, { text, disabled, danger }) {
+  if (!button) return;
+  if (typeof disabled === "boolean") {
+    button.disabled = disabled;
+  }
+  if (typeof text === "string") {
+    button.textContent = text;
+  }
+  if (typeof danger === "boolean") {
+    button.classList.toggle("btn-danger", danger);
+  }
 }
 
 async function handleSpeechButton() {
   if (state.captureConfig?.context === "dictation" && state.recording) {
-    selectors.speechBtn.textContent = "Processing...";
-    selectors.speechBtn.disabled = true;
+    setDictationButtonState(selectors.speechBtn, { text: "Processing...", disabled: true });
     stopRecordingSession();
     return;
   }
@@ -1275,7 +1289,40 @@ async function handleSpeechButton() {
     })
   );
   if (!started) {
-    resetSpeechButton();
+    resetSpeechButton(selectors.speechBtn, "🎤 Speech");
+  }
+}
+
+export async function startDictationForTarget({ input, button }) {
+  if (state.captureConfig?.context === "dictation" && state.recording) {
+    setDictationButtonState(button, { text: "Processing...", disabled: true });
+    stopRecordingSession();
+    return;
+  }
+  const targetInput = input || selectors.messageInput;
+  if (!targetInput) {
+    return;
+  }
+  const existingValue = targetInput.value || "";
+  const selectionStart =
+    typeof targetInput.selectionStart === "number" ? targetInput.selectionStart : existingValue.length;
+  const selectionEnd = typeof targetInput.selectionEnd === "number" ? targetInput.selectionEnd : selectionStart;
+  const beforeCursor = existingValue.slice(0, selectionStart);
+  const afterCursor = existingValue.slice(selectionEnd);
+  const promptContext = beforeCursor ? beforeCursor.slice(-500) : "";
+  const started = await startRecordingSession(
+    buildDictationConfig({
+      beforeCursor,
+      afterCursor,
+      selectionStart,
+      promptContext,
+      targetInput,
+      statusButton: button,
+      buttonLabel: button?.textContent || "🎤 Dictate",
+    })
+  );
+  if (!started) {
+    resetSpeechButton(button, button?.textContent || "🎤 Dictate");
   }
 }
 

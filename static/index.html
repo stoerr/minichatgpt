@@ -108,12 +108,72 @@
             </div>
             <div class="card-body">
               <div id="conversationView">
-                <div class="chat-log" id="messageList" data-role="message-list">
-                  <div class="text-muted">No messages yet.</div>
+                <div class="canvas-toolbar d-flex flex-wrap align-items-center gap-2 mb-3">
+                  <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" role="switch" id="canvasToggle" />
+                    <label class="form-check-label" for="canvasToggle">Canvas</label>
+                  </div>
+                  <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" role="switch" id="canvasAiToggle" />
+                    <label class="form-check-label" for="canvasAiToggle">AI edits Canvas</label>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" id="canvasUndoBtn">
+                    Undo AI
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline-primary" id="canvasDictateBtn">
+                    🎤 Dictate
+                  </button>
                 </div>
-                <div id="chatSpinner" class="text-center py-3 d-none">
-                  <div class="spinner-border text-secondary" role="status" aria-hidden="true"></div>
-                  <p class="text-muted small mb-0 mt-2">Generating reply...</p>
+                <div class="canvas-chat-layout" id="canvasChatLayout">
+                  <div class="canvas-panel" id="canvasPanel">
+                    <label class="form-label small text-muted" for="canvasEditor">Canvas (Markdown)</label>
+                    <textarea
+                      class="form-control canvas-editor"
+                      id="canvasEditor"
+                      rows="18"
+                      placeholder="Start your canvas here..."
+                    ></textarea>
+                  </div>
+                  <div class="chat-panel" id="chatPanel">
+                    <div class="chat-log" id="messageList" data-role="message-list">
+                      <div class="text-muted">No messages yet.</div>
+                    </div>
+                    <div id="chatSpinner" class="text-center py-3 d-none">
+                      <div class="spinner-border text-secondary" role="status" aria-hidden="true"></div>
+                      <p class="text-muted small mb-0 mt-2">Generating reply...</p>
+                    </div>
+                    <div class="card-footer" id="conversationFooter">
+                      <form id="messageForm" class="d-flex flex-column gap-2">
+                        <div class="alert alert-warning py-2 px-3 d-none" id="editNotice">
+                          <div class="d-flex align-items-center justify-content-between gap-2">
+                            <div class="small mb-0" id="editNoticeText">Editing previous message.</div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="cancelEditBtn">
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                        <textarea
+                          class="form-control"
+                          rows="3"
+                          placeholder="Ask me anything..."
+                          id="messageInput"
+                        ></textarea>
+                        <div class="d-flex gap-2 justify-content-end flex-wrap align-items-center">
+                          <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="searchToolToggle" />
+                            <label class="form-check-label" for="searchToolToggle">Search Agent</label>
+                          </div>
+                          <div class="form-check form-switch mb-0 me-auto">
+                            <input class="form-check-input" type="checkbox" role="switch" id="ttsToggle" />
+                            <label class="form-check-label" for="ttsToggle">TTS</label>
+                          </div>
+                          <button type="button" class="btn btn-outline-primary" id="speechBtn">🎤 Speech</button>
+                          <button type="button" class="btn btn-outline-info" id="pushToTalkBtn">Push To Talk</button>
+                          <button type="submit" class="btn btn-success">Send</button>
+                        </div>
+                      </form>
+                    </div>
+                  </div>
                 </div>
               </div>
               <div id="projectView" class="d-none">
@@ -180,32 +240,6 @@
                   </ul>
                 </div>
               </div>
-            </div>
-            <div class="card-footer" id="conversationFooter">
-              <form id="messageForm" class="d-flex flex-column gap-2">
-                <div class="alert alert-warning py-2 px-3 d-none" id="editNotice">
-                  <div class="d-flex align-items-center justify-content-between gap-2">
-                    <div class="small mb-0" id="editNoticeText">Editing previous message.</div>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="cancelEditBtn">
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-                <textarea class="form-control" rows="3" placeholder="Ask me anything..." id="messageInput"></textarea>
-                <div class="d-flex gap-2 justify-content-end flex-wrap align-items-center">
-                  <div class="form-check form-switch mb-0">
-                    <input class="form-check-input" type="checkbox" role="switch" id="searchToolToggle" />
-                    <label class="form-check-label" for="searchToolToggle">Search Agent</label>
-                  </div>
-                  <div class="form-check form-switch mb-0 me-auto">
-                    <input class="form-check-input" type="checkbox" role="switch" id="ttsToggle" />
-                    <label class="form-check-label" for="ttsToggle">TTS</label>
-                  </div>
-                  <button type="button" class="btn btn-outline-primary" id="speechBtn">🎤 Speech</button>
-                  <button type="button" class="btn btn-outline-info" id="pushToTalkBtn">Push To Talk</button>
-                  <button type="submit" class="btn btn-success">Send</button>
-                </div>
-              </form>
             </div>
           </div>
         </div>
