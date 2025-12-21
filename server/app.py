@@ -206,6 +206,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             id=project["id"],
             name=project["name"],
             description=project["description"],
+            notes=project.get("notes", ""),
             system_prompt=project["system_prompt"],
             is_default=project["is_default"],
             created_at=project["created_at"],
@@ -317,7 +318,12 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         name = payload.name.strip()
         if not name:
             raise HTTPException(status_code=400, detail="Project name cannot be empty")
-        project_id = db.create_project(name, payload.description or "", payload.system_prompt or "")
+        project_id = db.create_project(
+            name,
+            payload.description or "",
+            payload.notes or "",
+            payload.system_prompt or "",
+        )
         project = db.get_project(project_id)
         if not project:
             raise HTTPException(status_code=500, detail="Unable to load created project")
@@ -799,6 +805,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             project_id,
             name=name,
             description=payload.description or "",
+            notes=payload.notes or "",
             system_prompt=payload.system_prompt or "",
         )
         project = db.get_project(project_id)

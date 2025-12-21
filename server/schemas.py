@@ -71,6 +71,7 @@ class ProjectPayload(BaseModel):
     id: str
     name: str
     description: str
+    notes: str
     system_prompt: str
     is_default: bool
     created_at: str
@@ -80,6 +81,7 @@ class ProjectPayload(BaseModel):
 class ProjectUpsert(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     description: str = Field("", max_length=2000)
+    notes: str = Field("", max_length=4000)
     system_prompt: str = Field("", max_length=4000)
 
 

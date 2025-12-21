@@ -321,20 +321,32 @@ def test_project_management_and_move(client: TestClient) -> None:
     create = client.post(
         "/api/projects",
         headers=auth_headers(),
-        json={"name": "Research", "description": "R&D plans", "system_prompt": "Be concise."},
+        json={
+            "name": "Research",
+            "description": "R&D plans",
+            "notes": "Initial notes",
+            "system_prompt": "Be concise.",
+        },
     )
     assert create.status_code == 201
     new_project = create.json()
     assert new_project["name"] == "Research"
+    assert new_project["notes"] == "Initial notes"
 
     # update project
     updated = client.put(
         f"/api/projects/{new_project['id']}",
         headers=auth_headers(),
-        json={"name": "Research Hub", "description": "Updated", "system_prompt": "Use bullets."},
+        json={
+            "name": "Research Hub",
+            "description": "Updated",
+            "notes": "Refined notes",
+            "system_prompt": "Use bullets.",
+        },
     )
     assert updated.status_code == 200
     assert updated.json()["name"] == "Research Hub"
+    assert updated.json()["notes"] == "Refined notes"
 
     # Create a chat and move it
     convo = client.post(

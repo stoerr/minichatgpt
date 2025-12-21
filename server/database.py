@@ -61,6 +61,7 @@ class Database:
                     id TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
                     description TEXT NOT NULL DEFAULT '',
+                    notes TEXT NOT NULL DEFAULT '',
                     system_prompt TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
@@ -146,6 +147,7 @@ class Database:
                     ON kb_files(project_id);
                 """
             )
+        self._ensure_project_notes_column()
         self._ensure_default_project()
         self._ensure_project_column()
         self._ensure_search_agent_column()
@@ -171,11 +173,18 @@ class Database:
         now = self._now()
         self._execute(
             """
-            INSERT OR IGNORE INTO projects (id, name, description, system_prompt, created_at, updated_at)
-            VALUES (?, 'Default', '', '', ?, ?)
+            INSERT OR IGNORE INTO projects (id, name, description, notes, system_prompt, created_at, updated_at)
+            VALUES (?, 'Default', '', '', '', ?, ?)
             """,
             (DEFAULT_PROJECT_ID, now, now),
         )
+
+    def _ensure_project_notes_column(self) -> None:
+        cursor = self._conn.execute("PRAGMA table_info(projects)")
+        columns = {row["name"] for row in cursor.fetchall()}
+        if "notes" not in columns:
+            self._conn.execute("ALTER TABLE projects ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+            self._conn.commit()
 
     def _ensure_project_column(self) -> None:
         """Ensure existing installations add the project_id column."""
@@ -254,7 +263,7 @@ class Database:
     # Project helpers
     def list_projects(self) -> List[dict]:
         cursor = self._conn.execute(
-            "SELECT id, name, description, system_prompt, created_at, updated_at FROM projects ORDER BY name COLLATE NOCASE"
+            "SELECT id, name, description, notes, system_prompt, created_at, updated_at FROM projects ORDER BY name COLLATE NOCASE"
         )
         rows = []
         for row in cursor.fetchall():
@@ -265,7 +274,7 @@ class Database:
 
     def get_project(self, project_id: str) -> Optional[dict]:
         cursor = self._conn.execute(
-            "SELECT id, name, description, system_prompt, created_at, updated_at FROM projects WHERE id = ?",
+            "SELECT id, name, description, notes, system_prompt, created_at, updated_at FROM projects WHERE id = ?",
             (project_id,),
         )
         row = cursor.fetchone()
@@ -275,27 +284,29 @@ class Database:
         payload["is_default"] = payload["id"] == DEFAULT_PROJECT_ID
         return payload
 
-    def create_project(self, name: str, description: str, system_prompt: str) -> str:
+    def create_project(self, name: str, description: str, notes: str, system_prompt: str) -> str:
         project_id = uuid.uuid4().hex
         now = self._now()
         self._execute(
             """
-            INSERT INTO projects (id, name, description, system_prompt, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO projects (id, name, description, notes, system_prompt, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (project_id, name, description, system_prompt, now, now),
+            (project_id, name, description, notes, system_prompt, now, now),
         )
         return project_id
 
-    def update_project(self, project_id: str, *, name: str, description: str, system_prompt: str) -> None:
+    def update_project(
+        self, project_id: str, *, name: str, description: str, notes: str, system_prompt: str
+    ) -> None:
         now = self._now()
         self._execute(
             """
             UPDATE projects
-            SET name = ?, description = ?, system_prompt = ?, updated_at = ?
+            SET name = ?, description = ?, notes = ?, system_prompt = ?, updated_at = ?
             WHERE id = ?
             """,
-            (name, description, system_prompt, now, project_id),
+            (name, description, notes, system_prompt, now, project_id),
         )
 
     def list_conversations(self, project_id: str | None = None) -> List[dict]:
