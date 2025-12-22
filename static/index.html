@@ -82,13 +82,27 @@
                   <small class="text-muted d-block" id="lastUpdated">Select or start a conversation</small>
                   <span class="badge bg-secondary mt-2" id="conversationProjectLabel">No project</span>
                 </div>
-                <div class="btn-group btn-group-sm flex-wrap" role="group">
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                  <div class="btn-group btn-group-sm flex-wrap canvas-controls" role="group" id="canvasControls">
+                    <button type="button" class="btn btn-outline-secondary" id="canvasToggle">Canvas</button>
+                    <button type="button" class="btn btn-outline-secondary canvas-dependent" id="canvasAiToggle">
+                      AI edits
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary canvas-dependent" id="canvasUndoBtn">
+                      Undo AI
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary canvas-dependent" id="canvasDictateBtn">
+                      🎤 Dictate
+                    </button>
+                  </div>
+                  <div class="btn-group btn-group-sm flex-wrap" role="group">
                   <button class="btn btn-outline-secondary" id="renameBtn">Rename</button>
                   <button class="btn btn-outline-warning" id="compactBtn">Compact</button>
                   <button class="btn btn-outline-secondary" id="moveConversationBtn">Move</button>
                   <button class="btn btn-outline-danger" id="deleteBtn">Delete</button>
                   <button class="btn btn-outline-info" id="voiceModeBtn">Voice Mode</button>
                   <button class="btn btn-outline-success" id="talkModeBtn">Talk Mode</button>
+                  </div>
                 </div>
               </div>
               <div
@@ -108,22 +122,6 @@
             </div>
             <div class="card-body">
               <div id="conversationView">
-                <div class="canvas-toolbar d-flex flex-wrap align-items-center gap-2 mb-3">
-                  <div class="form-check form-switch mb-0">
-                    <input class="form-check-input" type="checkbox" role="switch" id="canvasToggle" />
-                    <label class="form-check-label" for="canvasToggle">Canvas</label>
-                  </div>
-                  <div class="form-check form-switch mb-0">
-                    <input class="form-check-input" type="checkbox" role="switch" id="canvasAiToggle" />
-                    <label class="form-check-label" for="canvasAiToggle">AI edits Canvas</label>
-                  </div>
-                  <button type="button" class="btn btn-sm btn-outline-secondary" id="canvasUndoBtn">
-                    Undo AI
-                  </button>
-                  <button type="button" class="btn btn-sm btn-outline-primary" id="canvasDictateBtn">
-                    🎤 Dictate
-                  </button>
-                </div>
                 <div class="canvas-chat-layout" id="canvasChatLayout">
                   <div class="canvas-panel" id="canvasPanel">
                     <label class="form-label small text-muted" for="canvasEditor">Canvas (Markdown)</label>

@@ -25,11 +25,21 @@ function updateCanvasLayout() {
 
 function updateCanvasToggles() {
   if (selectors.canvasToggle) {
-    selectors.canvasToggle.checked = !!state.canvasEnabled;
+    selectors.canvasToggle.classList.toggle("active", !!state.canvasEnabled);
+    selectors.canvasToggle.setAttribute("aria-pressed", state.canvasEnabled ? "true" : "false");
   }
   if (selectors.canvasAiToggle) {
-    selectors.canvasAiToggle.checked = !!state.canvasAiEditEnabled;
+    selectors.canvasAiToggle.classList.toggle("active", !!state.canvasAiEditEnabled);
+    selectors.canvasAiToggle.setAttribute("aria-pressed", state.canvasAiEditEnabled ? "true" : "false");
   }
+  const dependentButtons = [
+    selectors.canvasAiToggle,
+    selectors.canvasUndoBtn,
+    selectors.canvasDictateBtn,
+  ].filter(Boolean);
+  dependentButtons.forEach((button) => {
+    button.classList.toggle("is-hidden", !state.canvasEnabled);
+  });
 }
 
 function setCanvasEnabled(enabled, { persist = true } = {}) {
@@ -91,12 +101,15 @@ function handleCanvasInput() {
 }
 
 function handleCanvasToggle(event) {
-  setCanvasEnabled(!!event.target.checked);
+  event.preventDefault();
+  setCanvasEnabled(!state.canvasEnabled);
 }
 
 function handleCanvasAiToggle(event) {
-  state.canvasAiEditEnabled = !!event.target.checked;
+  event.preventDefault();
+  state.canvasAiEditEnabled = !state.canvasAiEditEnabled;
   localStorage.setItem(CANVAS_AI_EDIT_KEY, state.canvasAiEditEnabled ? "true" : "false");
+  updateCanvasToggles();
 }
 
 async function handleCanvasUndo() {
@@ -121,12 +134,15 @@ async function handleCanvasDictation() {
 }
 
 export function initializeCanvasUi() {
+  if (!state.conversationId && !state.canvasMarkdown) {
+    setCanvasEnabled(false, { persist: false });
+  }
   updateCanvasLayout();
   updateCanvasToggles();
   updateUndoButton();
 
-  selectors.canvasToggle?.addEventListener("change", handleCanvasToggle);
-  selectors.canvasAiToggle?.addEventListener("change", handleCanvasAiToggle);
+  selectors.canvasToggle?.addEventListener("click", handleCanvasToggle);
+  selectors.canvasAiToggle?.addEventListener("click", handleCanvasAiToggle);
   selectors.canvasUndoBtn?.addEventListener("click", handleCanvasUndo);
   selectors.canvasEditor?.addEventListener("input", handleCanvasInput);
   selectors.canvasDictateBtn?.addEventListener("click", handleCanvasDictation);
