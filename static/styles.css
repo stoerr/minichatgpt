@@ -36,6 +36,19 @@ body {
   font-size: 0.85rem;
 }
 
+.canvas-controls {
+  margin-right: 0.5rem;
+}
+
+.canvas-controls .btn.active:hover {
+  background-color: #5a6268;
+  border-color: #545b62;
+}
+
+.canvas-dependent.is-hidden {
+  display: none;
+}
+
 .canvas-chat-layout {
   display: flex;
   gap: 1rem;
