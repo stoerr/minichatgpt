@@ -1233,7 +1233,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                     "role": "system",
                     "content": (
                         "If you update the canvas, call update_canvas with the full markdown. "
-                        "Afterwards, summarize the changes in your reply."
+                        "Afterwards, summarize the changes briefly (1-3 bullets) and do not restate the canvas."
                     ),
                     "created_at": project["updated_at"],
                 }
@@ -1243,7 +1243,8 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                 {
                     "role": "system",
                     "content": (
-                        "Canvas (markdown). You can reference this document and update it via update_canvas if allowed:\n\n"
+                        "Canvas (markdown). You can reference this document and update it via update_canvas if allowed. "
+                        "Do not repeat the canvas content unless the user asks for it:\n\n"
                         + canvas_markdown
                     ),
                     "created_at": conversation.get("updated_at", project["updated_at"]),
