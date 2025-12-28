@@ -278,7 +278,61 @@ export function renderMessages(messages = []) {
 
     const body = document.createElement("div");
     body.className = "mt-1";
-    body.innerHTML = escapeHtml(msg.content).replace(/\\n/g, "<br>");
+    // If the message content is wrapped in triple-backtick fences (optionally with "markdown"),
+    // remove those fences so the inner markdown renders correctly.
+    let content = msg.content || "";
+    // Normalize CRLF -> LF
+    content = content.replace(/\r\n/g, "\n");
+    // Convert escaped literal backslash-n sequences into real newlines (server sometimes sends "\\n")
+    content = content.replace(/\\n/g, "\n");
+    // If the assistant accidentally concatenated a section separator and a heading on the same line like
+    // "--- ## Heading" turn that into a proper newline so the heading is recognized by markdown parsers.
+    content = content.replace(/---\s*##/g, "\n\n##");
+    // Optional debug: set window.DEBUG_CHAT_RENDERING = true in browser console to see raw content
+    if (window.DEBUG_CHAT_RENDERING) {
+      console.debug("[chat.renderMessages] raw content:", content);
+    }
+    const fenceMatch = content.match(/^```(?:markdown)?\n([\s\S]*?)\n```$/i);
+    if (fenceMatch) {
+      content = fenceMatch[1];
+    } else {
+      // Also handle the case where the content starts with ``` and ends with ``` (no newline after fences)
+      const altFenceMatch = content.match(/^```(?:markdown)?([\s\S]*?)```$/i);
+      if (altFenceMatch) {
+        content = altFenceMatch[1];
+      }
+    }
+
+    // Robustly detect `marked` (may be a function or an object with `parse`) and DOMPurify
+    const hasMarked = (typeof window.marked === "function") || (window.marked && typeof window.marked.parse === "function");
+    const hasPurify = window.DOMPurify && (typeof window.DOMPurify.sanitize === "function" || (window.DOMPurify.default && typeof window.DOMPurify.default.sanitize === "function"));
+    if (hasMarked) {
+      try {
+        const rawHtml = typeof window.marked === "function" ? window.marked(content || "") : window.marked.parse(content || "");
+        let safe = rawHtml;
+        if (hasPurify) {
+          const purify = window.DOMPurify.sanitize ? window.DOMPurify : window.DOMPurify.default;
+          safe = purify.sanitize(rawHtml);
+        }
+        body.innerHTML = safe;
+      } catch (e) {
+        // Fallback to escaped plain text on error
+        body.innerHTML = escapeHtml(content).replace(/\n/g, "<br>");
+      }
+    } else {
+      // No marked available: use the small fallback renderer and sanitize if possible
+      try {
+        const rawHtml = simpleMarkdownToHtml(content || "");
+        let safe = rawHtml;
+        if (hasPurify) {
+          const purify = window.DOMPurify.sanitize ? window.DOMPurify : window.DOMPurify.default;
+          safe = purify.sanitize(rawHtml);
+        }
+        body.innerHTML = safe;
+      } catch (e) {
+        body.innerHTML = escapeHtml(content).replace(/\n/g, "<br>");
+      }
+    }
 
     wrapper.appendChild(header);
     wrapper.appendChild(body);
@@ -522,6 +576,80 @@ export async function interruptConversation(spokenText) {
   } catch (error) {
     logError("Failed to interrupt assistant playback", error);
   }
+}
+
+// Lightweight fallback Markdown -> HTML (very small subset). Used if a full parser like `marked` isn't available.
+function simpleMarkdownToHtml(md) {
+  if (!md) return "";
+  // Normalize line endings
+  const lines = md.replace(/\r\n/g, "\n").split("\n");
+  let inList = false;
+  let inCodeBlock = false;
+  let codeBlockLang = "";
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i];
+    // Code fence
+    const fence = line.match(/^```\s*(\S*)\s*$/);
+    if (fence) {
+      if (!inCodeBlock) {
+        inCodeBlock = true;
+        codeBlockLang = fence[1] || "";
+        out.push(`<pre><code class="language-${escapeHtml(codeBlockLang)}">`);
+      } else {
+        inCodeBlock = false;
+        out.push(`</code></pre>`);
+      }
+      continue;
+    }
+    if (inCodeBlock) {
+      out.push(escapeHtml(line) + "\n");
+      continue;
+    }
+    // Horizontal rule
+    if (/^\s*-{3,}\s*$/.test(line)) {
+      out.push("<hr>");
+      continue;
+    }
+    // Headings
+    const heading = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
+    if (heading) {
+      const level = heading[1].length;
+      const text = heading[2];
+      out.push(`<h${level}>${escapeHtml(text)}</h${level}>`);
+      continue;
+    }
+    // Unordered list
+    const ul = line.match(/^\s*[-*+]\s+(.*)$/);
+    if (ul) {
+      if (!inList) {
+        inList = true;
+        out.push("<ul>");
+      }
+      out.push(`<li>${escapeHtml(ul[1])}</li>`);
+      // If next line is not a list item, close the list
+      const next = lines[i + 1] || "";
+      if (!/^\s*[-*+]\s+/.test(next)) {
+        inList = false;
+        out.push("</ul>");
+      }
+      continue;
+    }
+    // Paragraph or blank
+    if (line.trim() === "") {
+      out.push("");
+    } else {
+      // Inline code `code`
+      let txt = escapeHtml(line)
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        // Bold **text**
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        // Italic *text*
+        .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+      out.push(`<p>${txt}</p>`);
+    }
+  }
+  return out.join("\n");
 }
 
 export function registerChatEvents() {
