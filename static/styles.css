@@ -226,14 +226,51 @@ body {
   height: 1.25rem;
 }
 
-.edit-message-btn {
+.edit-message-btn,
+.copy-message-btn {
   color: #6c757d;
   text-decoration: none;
 }
 
-.edit-message-btn:hover {
+.edit-message-btn:hover,
+.copy-message-btn:hover {
   color: #0d6efd;
   text-decoration: none;
+}
+
+.chat-message h1,
+.chat-message h2,
+.chat-message h3,
+.chat-message h4,
+.chat-message h5,
+.chat-message h6 {
+  line-height: 1.3;
+  margin-top: 0.6rem;
+  margin-bottom: 0.35rem;
+}
+
+.chat-message h1 {
+  font-size: 1.5rem;
+}
+
+.chat-message h2 {
+  font-size: 1.3rem;
+}
+
+.chat-message h3 {
+  font-size: 1.2rem;
+}
+
+.chat-message h4 {
+  font-size: 1.1rem;
+}
+
+.chat-message h5 {
+  font-size: 1.05rem;
+}
+
+.chat-message h6 {
+  font-size: 1rem;
 }
 
 .search-tool-actions.inline-actions {
