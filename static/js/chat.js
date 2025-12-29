@@ -219,6 +219,42 @@ function beginEditingMessage(messageIndex) {
   updateEditNotice();
 }
 
+async function copyMessageToClipboard(text, button) {
+  if (!text) return;
+  let copied = false;
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch (_) {
+      copied = false;
+    }
+  }
+  if (!copied) {
+    try {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.top = "-9999px";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      copied = document.execCommand("copy");
+      document.body.removeChild(textarea);
+    } catch (_) {
+      copied = false;
+    }
+  }
+  if (button) {
+    const originalTitle = button.title || "Copy to clipboard";
+    button.title = copied ? "Copied!" : "Copy failed";
+    window.setTimeout(() => {
+      button.title = originalTitle;
+    }, 1200);
+  }
+}
+
 export function renderMessages(messages = []) {
   showConversationView();
   selectors.messageList.innerHTML = "";
@@ -301,6 +337,16 @@ export function renderMessages(messages = []) {
       if (altFenceMatch) {
         content = altFenceMatch[1];
       }
+    }
+
+    if (msg.role === "assistant") {
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "btn btn-link btn-sm p-0 ms-2 copy-message-btn";
+      copyBtn.innerHTML = "&#128203;";
+      copyBtn.title = "Copy to clipboard";
+      copyBtn.addEventListener("click", () => copyMessageToClipboard(content, copyBtn));
+      meta.appendChild(copyBtn);
     }
 
     // Robustly detect `marked` (may be a function or an object with `parse`) and DOMPurify
