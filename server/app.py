@@ -1078,7 +1078,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                             "properties": {
                                 "query": {
                                     "type": "string",
-                                    "description": "Question or keywords that should be answered with live search.",
+                                    "description": "A comprehensive search instruction that can include: (1) the question or topic to research, (2) specific information you want extracted from websites (e.g., dates, statistics, technical specifications, quotes, comparisons), (3) the type of sources preferred (e.g., official documentation, news articles, academic papers), and (4) any context that helps narrow the search. Be as detailed as needed to get precise, relevant information.",
                                 }
                             },
                             "required": ["query"],
@@ -1124,7 +1124,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             )
         if "ask_search_agent" in tool_handlers:
             tool_instruction_chunks.append(
-                "ask_search_agent(query): run a single live-search query for up-to-date information when the user asks about current events or facts you are unsure about."
+                "ask_search_agent(query): run a live web search with detailed instructions about what information to extract. The query can specify the topic, required data points, preferred source types, and context to ensure precise results."
             )
         if tool_instruction_chunks:
             system_messages.append(
