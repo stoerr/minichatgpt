@@ -9,6 +9,12 @@ FastAPI + SQLite chatbot with per-project knowledge, voice features, and a synca
 - Voice & speech: push-to-talk, Voice Mode overlay, browser Web Speech API integration, TTS toggle (GPT-4o mini TTS)
 - Auth & config: static UI token (prompt), dedicated sync token, file size limits, project ID copy-to-clipboard
 
+<div align="center">
+  <a href="docs/img/minichatgptscreenshot.png">
+    <img src="docs/img/minichatgptscreenshot.png" alt="MiniChatGPT screenshot" width="50%">
+  </a>
+</div>
+
 ## Quickstart
 ```bash
 uv sync          # install backend deps
