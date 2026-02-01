@@ -153,10 +153,11 @@ class EchoChatModel:
         tool_executor: ToolExecutor | None = None,
     ) -> str:
         if tools and tool_executor:
-            tool_executor(
-                tools[0]["function"]["name"],
-                {"query": messages[-1]["content"], "top_k": 5},
-            )
+            tool_name = tools[0]["function"]["name"]
+            arguments = {"query": messages[-1]["content"], "top_k": 5}
+            if tool_name == "ask_search_agent":
+                arguments = {"search_task": messages[-1]["content"]}
+            tool_executor(tool_name, arguments)
         if not messages:
             return "Hello! Add a message to begin the chat."
         content = messages[-1]["content"]

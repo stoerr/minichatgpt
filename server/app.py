@@ -1154,16 +1154,16 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                     "type": "function",
                     "function": {
                         "name": "ask_search_agent",
-                        "description": "Use when you need current information from the web. Sends your query to the search agent and returns its answer.",
+                        "description": "Use when you need current information from the web. Send a detailed task to the search agent and return its answer.",
                         "parameters": {
                             "type": "object",
                             "properties": {
-                                "query": {
+                                "search_task": {
                                     "type": "string",
-                                    "description": "A comprehensive search instruction that can include: (1) the question or topic to research, (2) specific information you want extracted from websites (e.g., dates, statistics, technical specifications, quotes, comparisons), (3) the type of sources preferred (e.g., official documentation, news articles, academic papers), and (4) any context that helps narrow the search. Be as detailed as needed to get precise, relevant information.",
+                                    "description": "Detailed task/instructions for the search subagent. Include the topic or question, the exact facts or data points to extract, any constraints (time range, region, depth), and preferred source types (official docs, academic papers, news, etc.). This is not a short search query; provide clear, actionable instructions.",
                                 }
                             },
-                            "required": ["query"],
+                            "required": ["search_task"],
                             "additionalProperties": False,
                         },
                     },
@@ -1171,15 +1171,15 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             )
 
             def run_search(arguments: dict) -> str:
-                query = (arguments.get("query") or "").strip()
-                if not query:
-                    return json.dumps({"error": "Query is required"})
+                search_task = (arguments.get("search_task") or "").strip()
+                if not search_task:
+                    return json.dumps({"error": "search_task is required"})
                 try:
-                    response_text = search_agent(query).strip()
+                    response_text = search_agent(search_task).strip()
                 except Exception as exc:  # pragma: no cover - defensive logging
                     logger.exception("Search agent failed")
                     response_text = f"Search agent error: {exc}"
-                search_runs.append({"question": query, "answer": response_text})
+                search_runs.append({"search_task": search_task, "answer": response_text})
                 return response_text
 
             tool_handlers["ask_search_agent"] = run_search
@@ -1206,7 +1206,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             )
         if "ask_search_agent" in tool_handlers:
             tool_instruction_chunks.append(
-                "ask_search_agent(query): run a live web search with detailed instructions about what information to extract. The query can specify the topic, required data points, preferred source types, and context to ensure precise results."
+                "ask_search_agent(search_task): run a live web search. The search_task should be a clear instruction for the subagent, specifying the topic, required data points, constraints, and preferred source types."
             )
         if "update_canvas" in tool_handlers:
             tool_instruction_chunks.append(
