@@ -209,7 +209,8 @@ body {
   align-items: center;
   gap: 0.35rem;
   margin-left: auto;
-  height: 1.25rem;
+  height: auto;
+  flex-wrap: wrap;
 }
 
 .chat-message-meta > * {
@@ -277,6 +278,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
+  flex-wrap: wrap;
 }
 
 .search-tool-actions.inline-actions .btn {
@@ -286,6 +288,7 @@ body {
   font-size: 0.7rem;
   line-height: 1;
   height: 1.25rem;
+  pointer-events: auto;
 }
 
 .voice-overlay {
