@@ -41,7 +41,12 @@ class DummyModel:
         outputs: list[str] = []
         query_payload = last_content if isinstance(last_content, str) else ""
         for tool in selected_tools:
-            payload = tool_executor(tool["function"]["name"], {"query": query_payload})
+            tool_name = tool["function"]["name"]
+            if tool_name == "ask_search_agent":
+                arguments = {"search_task": query_payload}
+            else:
+                arguments = {"query": query_payload}
+            payload = tool_executor(tool_name, arguments)
             self.tool_payloads.append(payload)
             outputs.append(payload)
         return " | ".join(outputs)

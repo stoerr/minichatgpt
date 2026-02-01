@@ -305,7 +305,7 @@ def test_search_agent_toggle_and_metadata(client: TestClient) -> None:
     assistant_message = conversation["messages"][-1]
     runs = assistant_message["metadata"].get("search_tool_runs", [])
     assert len(runs) == 1
-    assert runs[0]["question"] == "latest updates"
+    assert runs[0]["search_task"] == "latest updates"
     assert runs[0]["answer"].startswith("search-results:latest updates")
 
 

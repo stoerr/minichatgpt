@@ -33,8 +33,8 @@ function setChatThinking(isThinking) {
   }
 }
 
-function showSearchAgentResult(question, answer) {
-  const normalizedQuestion = (question || "").trim() || "[No question provided]";
+function showSearchAgentResult(searchTask, answer) {
+  const normalizedQuestion = (searchTask || "").trim() || "[No search task provided]";
   const normalizedAnswer = (answer || "").trim() || "[No answer returned]";
   if (selectors.searchAgentQuestion) {
     selectors.searchAgentQuestion.textContent = normalizedQuestion;
@@ -47,7 +47,7 @@ function showSearchAgentResult(question, answer) {
     modal.show();
     return;
   }
-  alert(`Question:\n${normalizedQuestion}\n\nAnswer:\n${normalizedAnswer}`);
+  alert(`Search task:\n${normalizedQuestion}\n\nAnswer:\n${normalizedAnswer}`);
 }
 
 export function updateSearchAgentToggleUi() {
@@ -290,7 +290,7 @@ export function renderMessages(messages = []) {
           button.className = "btn btn-outline-secondary btn-xs";
           button.textContent = "Search agent result";
           button.addEventListener("click", () => {
-            showSearchAgentResult(run.question, run.answer);
+            showSearchAgentResult(run.search_task || run.question, run.answer);
           });
           actions.appendChild(button);
         });
