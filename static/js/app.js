@@ -72,11 +72,6 @@ function bootstrap() {
   registerSettingsEvents();
   updateSearchAgentToggleUi();
 
-  selectors.changeTokenBtn.addEventListener("click", () => {
-    setToken("");
-    promptForToken(true);
-  });
-
   if (state.token) {
     refreshWorkspace();
   } else {
