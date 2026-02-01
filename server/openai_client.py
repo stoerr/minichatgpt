@@ -303,6 +303,12 @@ def run_search_agent(config: AppConfig, prompt: str) -> str:
     response = client.chat.completions.create(
         model="gpt-4o-search-preview",
         messages=[
+            {"role": "system", "content": """
+            You are a focused web-search subagent.
+            When given a search task, run a short, targeted web investigation and return concise, factual answers with explicit source attributions when possible.
+            Output should be markdown.
+            Prefer official documentation and reputable sources; if the required data is not findable, say so clearly and do not invent facts.
+            When the task asks for data points, return them in a compact list."""},
             {"role": "user", "content": normalized},
         ],
     )
