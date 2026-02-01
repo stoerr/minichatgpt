@@ -385,7 +385,32 @@ export function renderMessages(messages = []) {
     selectors.messageList.appendChild(wrapper);
   });
   updateEditNotice();
-  selectors.messageList.scrollTop = selectors.messageList.scrollHeight;
+
+  // Scroll behavior: if the last assistant message exists and the message list is scrollable,
+  // align the start of that assistant message with the top of the message window and
+  // also ensure the page scrolls so the message is visible at the top of the viewport.
+  try {
+    const assistantMessages = selectors.messageList.querySelectorAll(".chat-message.assistant");
+    if (assistantMessages && assistantMessages.length) {
+      const lastAssistant = assistantMessages[assistantMessages.length - 1];
+      const container = selectors.messageList;
+      if (container.scrollHeight > container.clientHeight) {
+        // position the container so the assistant message starts at the top
+        container.scrollTop = lastAssistant.offsetTop;
+        // also scroll the page so the message is at the top of the viewport
+        // use scrollIntoView to let the browser pick the best scrollable ancestor
+        lastAssistant.scrollIntoView({ behavior: "auto", block: "start" });
+      } else {
+        // fallback to bottom when not scrollable
+        container.scrollTop = container.scrollHeight;
+      }
+    } else {
+      selectors.messageList.scrollTop = selectors.messageList.scrollHeight;
+    }
+  } catch (e) {
+    // best-effort: if anything fails, fall back to scrolling to bottom
+    selectors.messageList.scrollTop = selectors.messageList.scrollHeight;
+  }
 }
 
 function renderConversationList(conversations = []) {
