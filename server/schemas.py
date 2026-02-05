@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Optional
 
 
 class MessagePayload(BaseModel):
+    id: int
     role: str
     content: str
     created_at: str
@@ -12,6 +13,10 @@ class MessagePayload(BaseModel):
     tool_calls: Optional[List[Dict[str, Any]]] = None
     tool_call_id: Optional[str] = None
     name: Optional[str] = None
+    branch_index: Optional[int] = None
+    branch_count: Optional[int] = None
+    branch_prev_id: Optional[int] = None
+    branch_next_id: Optional[int] = None
 
 
 class ConversationSummary(BaseModel):
@@ -39,7 +44,12 @@ class ChatRequest(BaseModel):
     edit_from_index: Optional[int] = Field(
         None,
         ge=0,
-        description="If set, trim the conversation from this message index (inclusive) before sending the new message",
+        description="If set, create a new branch by editing the user message at this index.",
+    )
+    edit_message_id: Optional[int] = Field(
+        None,
+        ge=1,
+        description="If set, create a new branch by editing the user message with this id.",
     )
     search_agent_enabled: Optional[bool] = Field(
         None,
@@ -178,3 +188,7 @@ class SyncFileUpdate(BaseModel):
 
 class InterruptAssistantRequest(BaseModel):
     spoken_text: str = Field("", description="Text already spoken by the assistant during TTS playback")
+
+
+class MessageBranchSelect(BaseModel):
+    message_id: int = Field(..., ge=1)

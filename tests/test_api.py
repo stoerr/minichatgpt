@@ -78,7 +78,7 @@ def test_chat_flow_creates_conversation(client: TestClient) -> None:
     assert other_listing.json() == []
 
 
-def test_edit_user_message_trims_on_submit(client: TestClient) -> None:
+def test_edit_user_message_creates_branch_on_submit(client: TestClient) -> None:
     first = client.post(
         "/api/chat",
         json={"message": "First draft"},
@@ -95,12 +95,13 @@ def test_edit_user_message_trims_on_submit(client: TestClient) -> None:
     before = client.get(f"/api/conversations/{conversation_id}", headers=auth_headers()).json()
     assert len(before["messages"]) == 6
 
+    original_user = before["messages"][2]
     edited = client.post(
         "/api/chat",
         json={
             "conversation_id": conversation_id,
             "message": "First draft updated",
-            "edit_from_index": 2,
+            "edit_message_id": original_user["id"],
         },
         headers=auth_headers(),
     )
@@ -109,6 +110,7 @@ def test_edit_user_message_trims_on_submit(client: TestClient) -> None:
     assert len(payload["messages"]) == 4
     assert payload["messages"][2]["content"] == "First draft updated"
     assert payload["messages"][3]["content"] == "echo: First draft updated"
+    assert payload["messages"][2]["branch_count"] == 2
     user_messages = [
         msg["content"] for msg in client.dummy_model.last_messages if msg["role"] == "user"
     ]
@@ -118,6 +120,16 @@ def test_edit_user_message_trims_on_submit(client: TestClient) -> None:
     assert len(after["messages"]) == 4
     assert after["messages"][2]["content"] == "First draft updated"
     assert after["messages"][3]["content"] == "echo: First draft updated"
+
+    switched = client.post(
+        f"/api/conversations/{conversation_id}/select-message",
+        json={"message_id": original_user["id"]},
+        headers=auth_headers(),
+    )
+    assert switched.status_code == 200
+    switched_payload = switched.json()
+    assert len(switched_payload["messages"]) == 6
+    assert switched_payload["messages"][2]["content"] == "First draft"
 
 
 def test_rename_conversation(client: TestClient) -> None:

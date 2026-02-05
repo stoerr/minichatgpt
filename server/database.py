@@ -17,6 +17,8 @@ DEFAULT_PROJECT_ID = "default"
 
 @dataclass(frozen=True)
 class Message:
+    id: int
+    parent_id: int | None
     role: str
     content: str
     created_at: str
@@ -24,8 +26,12 @@ class Message:
     tool_calls: list[dict] | None = None
     tool_call_id: str | None = None
     name: str | None = None
+    branch_index: int | None = None
+    branch_count: int | None = None
+    branch_prev_id: int | None = None
+    branch_next_id: int | None = None
 
-    def to_dict(self) -> dict:
+    def to_dict(self, *, include_branch: bool = True) -> dict:
         payload = {
             "role": self.role,
             "content": self.content,
@@ -38,6 +44,12 @@ class Message:
             payload["tool_call_id"] = self.tool_call_id
         if self.name:
             payload["name"] = self.name
+        if include_branch:
+            payload["id"] = self.id
+            payload["branch_index"] = self.branch_index
+            payload["branch_count"] = self.branch_count
+            payload["branch_prev_id"] = self.branch_prev_id
+            payload["branch_next_id"] = self.branch_next_id
         return payload
 
 
@@ -75,6 +87,7 @@ class Database:
                     canvas_markdown TEXT NOT NULL DEFAULT '',
                     canvas_updated_at TEXT,
                     canvas_updated_by TEXT,
+                    root_message_id INTEGER,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE RESTRICT
@@ -83,6 +96,8 @@ class Database:
                 CREATE TABLE IF NOT EXISTS messages (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     conversation_id TEXT NOT NULL,
+                    parent_id INTEGER,
+                    active_child_id INTEGER,
                     role TEXT NOT NULL,
                     content TEXT NOT NULL,
                     created_at TEXT NOT NULL,
@@ -156,6 +171,7 @@ class Database:
         self._ensure_search_agent_column()
         self._ensure_canvas_columns()
         self._ensure_message_metadata_column()
+        self._ensure_message_tree_columns()
         self._ensure_document_summary_column()
         self._ensure_chunk_table()
         self._ensure_kb_tables()
@@ -240,6 +256,91 @@ class Database:
                 "ALTER TABLE messages ADD COLUMN metadata TEXT NOT NULL DEFAULT '{}'"
             )
             self._conn.commit()
+
+    def _ensure_message_tree_columns(self) -> None:
+        msg_cursor = self._conn.execute("PRAGMA table_info(messages)")
+        msg_columns = {row["name"] for row in msg_cursor.fetchall()}
+        added_tree_column = False
+        if "parent_id" not in msg_columns:
+            self._conn.execute("ALTER TABLE messages ADD COLUMN parent_id INTEGER")
+            added_tree_column = True
+        if "active_child_id" not in msg_columns:
+            self._conn.execute("ALTER TABLE messages ADD COLUMN active_child_id INTEGER")
+            added_tree_column = True
+        convo_cursor = self._conn.execute("PRAGMA table_info(conversations)")
+        convo_columns = {row["name"] for row in convo_cursor.fetchall()}
+        added_root_column = False
+        if "root_message_id" not in convo_columns:
+            self._conn.execute("ALTER TABLE conversations ADD COLUMN root_message_id INTEGER")
+            added_root_column = True
+        if added_tree_column or added_root_column:
+            self._conn.commit()
+            self._backfill_message_tree()
+        else:
+            self._ensure_root_message_ids()
+
+    def _ensure_root_message_ids(self) -> None:
+        conversations = self._conn.execute(
+            "SELECT id FROM conversations WHERE root_message_id IS NULL"
+        ).fetchall()
+        if not conversations:
+            return
+        with self._lock:
+            for row in conversations:
+                convo_id = row["id"]
+                cursor = self._conn.execute(
+                    "SELECT id FROM messages WHERE conversation_id = ? ORDER BY id LIMIT 1",
+                    (convo_id,),
+                )
+                message_row = cursor.fetchone()
+                if message_row:
+                    self._conn.execute(
+                        "UPDATE conversations SET root_message_id = ? WHERE id = ?",
+                        (message_row["id"], convo_id),
+                    )
+            self._conn.commit()
+
+    def _backfill_message_tree(self) -> None:
+        conversations = self._conn.execute("SELECT id FROM conversations").fetchall()
+        with self._lock:
+            for convo in conversations:
+                convo_id = convo["id"]
+                rows = self._conn.execute(
+                    "SELECT id FROM messages WHERE conversation_id = ? ORDER BY id",
+                    (convo_id,),
+                ).fetchall()
+                if not rows:
+                    continue
+                root_id = rows[0]["id"]
+                self._conn.execute(
+                    "UPDATE conversations SET root_message_id = ? WHERE id = ? AND root_message_id IS NULL",
+                    (root_id, convo_id),
+                )
+                for idx, row in enumerate(rows):
+                    parent_id = rows[idx - 1]["id"] if idx > 0 else None
+                    active_child_id = rows[idx + 1]["id"] if idx + 1 < len(rows) else None
+                    self._conn.execute(
+                        """
+                        UPDATE messages
+                        SET parent_id = ?, active_child_id = ?
+                        WHERE id = ? AND (parent_id IS NULL AND active_child_id IS NULL)
+                        """,
+                        (parent_id, active_child_id, row["id"]),
+                    )
+            self._conn.commit()
+
+    def _set_root_message_id(self, conversation_id: str, message_id: int) -> None:
+        now = self._now()
+        self._execute(
+            "UPDATE conversations SET root_message_id = ?, updated_at = ? WHERE id = ?",
+            (message_id, now, conversation_id),
+        )
+
+    def _set_active_child_id(self, parent_id: int, child_id: int) -> None:
+        self._execute(
+            "UPDATE messages SET active_child_id = ? WHERE id = ?",
+            (child_id, parent_id),
+        )
 
     def _ensure_document_summary_column(self) -> None:
         cursor = self._conn.execute("PRAGMA table_info(documents)")
@@ -349,7 +450,7 @@ class Database:
         convo_cur = self._conn.execute(
             """
             SELECT id, title, created_at, updated_at, project_id, search_agent_enabled,
-                   canvas_markdown, canvas_updated_at, canvas_updated_by
+                   canvas_markdown, canvas_updated_at, canvas_updated_by, root_message_id
             FROM conversations
             WHERE id = ?
             """,
@@ -359,11 +460,40 @@ class Database:
         if not row:
             return None
         messages_cur = self._conn.execute(
-            "SELECT role, content, created_at, metadata FROM messages WHERE conversation_id = ? ORDER BY id",
+            """
+            SELECT id, parent_id, active_child_id, role, content, created_at, metadata
+            FROM messages
+            WHERE conversation_id = ?
+            ORDER BY id
+            """,
             (conversation_id,),
         )
-        messages = []
-        for msg_row in messages_cur.fetchall():
+        message_rows = messages_cur.fetchall()
+        if not message_rows:
+            payload = dict(row)
+            payload["messages"] = []
+            return payload
+        root_message_id = row["root_message_id"] if "root_message_id" in row.keys() else None
+        if not root_message_id:
+            root_message_id = message_rows[0]["id"]
+            self._set_root_message_id(conversation_id, root_message_id)
+        messages_by_id: Dict[int, sqlite3.Row] = {msg_row["id"]: msg_row for msg_row in message_rows}
+        children_by_parent: Dict[int, List[int]] = {}
+        user_children_by_parent: Dict[int | None, List[int]] = {}
+        for msg_row in message_rows:
+            parent_id = msg_row["parent_id"]
+            if parent_id is not None:
+                children_by_parent.setdefault(parent_id, []).append(msg_row["id"])
+            if msg_row["role"] == "user":
+                user_children_by_parent.setdefault(parent_id, []).append(msg_row["id"])
+        messages: List[Message] = []
+        visited: set[int] = set()
+        current_id: int | None = root_message_id
+        while current_id is not None and current_id not in visited:
+            msg_row = messages_by_id.get(current_id)
+            if not msg_row:
+                break
+            visited.add(current_id)
             metadata = msg_row["metadata"]
             parsed: Dict[str, Any] = {}
             if metadata:
@@ -374,8 +504,23 @@ class Database:
             tool_calls = parsed.pop("tool_calls", None)
             tool_call_id = parsed.pop("tool_call_id", None)
             tool_name = parsed.pop("name", None)
+            branch_index = None
+            branch_count = None
+            branch_prev_id = None
+            branch_next_id = None
+            if msg_row["role"] == "user":
+                siblings = user_children_by_parent.get(msg_row["parent_id"], [])
+                if siblings:
+                    branch_count = len(siblings)
+                    branch_index = siblings.index(current_id) + 1
+                    if branch_index > 1:
+                        branch_prev_id = siblings[branch_index - 2]
+                    if branch_index < branch_count:
+                        branch_next_id = siblings[branch_index]
             messages.append(
                 Message(
+                    id=msg_row["id"],
+                    parent_id=msg_row["parent_id"],
                     role=msg_row["role"],
                     content=msg_row["content"],
                     created_at=msg_row["created_at"],
@@ -383,8 +528,18 @@ class Database:
                     tool_calls=tool_calls,
                     tool_call_id=tool_call_id,
                     name=tool_name,
+                    branch_index=branch_index,
+                    branch_count=branch_count,
+                    branch_prev_id=branch_prev_id,
+                    branch_next_id=branch_next_id,
                 )
             )
+            next_id = msg_row["active_child_id"]
+            if next_id is None:
+                children = children_by_parent.get(current_id, [])
+                if children:
+                    next_id = children[-1]
+            current_id = next_id
         payload = dict(row)
         payload["messages"] = messages
         return payload
@@ -429,23 +584,32 @@ class Database:
     def replace_with_compact_message(self, conversation_id: str, content: str) -> None:
         now = self._now()
         compact_prompt = "What did we talk about?"
-        messages = [
-            ("user", compact_prompt, now, {}),
-            ("assistant", content, self._now(), {}),
-        ]
         with self._lock:
             self._conn.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
-            for role, message_content, created_at, metadata in messages:
-                self._conn.execute(
-                    """
-                    INSERT INTO messages (conversation_id, role, content, created_at, metadata)
-                    VALUES (?, ?, ?, ?, ?)
-                    """,
-                    (conversation_id, role, message_content, created_at, json.dumps(metadata)),
-                )
             self._conn.execute(
-                "UPDATE conversations SET updated_at = ? WHERE id = ?",
-                (now, conversation_id),
+                """
+                INSERT INTO messages (conversation_id, parent_id, active_child_id, role, content, created_at, metadata)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (conversation_id, None, None, "user", compact_prompt, now, json.dumps({})),
+            )
+            root_id = self._conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            assistant_created_at = self._now()
+            self._conn.execute(
+                """
+                INSERT INTO messages (conversation_id, parent_id, active_child_id, role, content, created_at, metadata)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (conversation_id, root_id, None, "assistant", content, assistant_created_at, json.dumps({})),
+            )
+            assistant_id = self._conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            self._conn.execute(
+                "UPDATE messages SET active_child_id = ? WHERE id = ?",
+                (assistant_id, root_id),
+            )
+            self._conn.execute(
+                "UPDATE conversations SET root_message_id = ?, updated_at = ? WHERE id = ?",
+                (root_id, now, conversation_id),
             )
             self._conn.commit()
 
@@ -455,23 +619,38 @@ class Database:
         role: str,
         content: str,
         *,
+        parent_id: int | None = None,
+        activate: bool = True,
         metadata: Dict[str, Any] | None = None,
-    ) -> None:
+    ) -> int:
         now = self._now()
         metadata_json = json.dumps(metadata or {})
         with self._lock:
             self._conn.execute(
                 """
-                INSERT INTO messages (conversation_id, role, content, created_at, metadata)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO messages (conversation_id, parent_id, active_child_id, role, content, created_at, metadata)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                (conversation_id, role, content, now, metadata_json),
+                (conversation_id, parent_id, None, role, content, now, metadata_json),
             )
+            message_id = self._conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            if activate:
+                if parent_id is None:
+                    self._conn.execute(
+                        "UPDATE conversations SET root_message_id = ?, updated_at = ? WHERE id = ?",
+                        (message_id, now, conversation_id),
+                    )
+                else:
+                    self._conn.execute(
+                        "UPDATE messages SET active_child_id = ? WHERE id = ?",
+                        (message_id, parent_id),
+                    )
             self._conn.execute(
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",
                 (now, conversation_id),
             )
             self._conn.commit()
+            return message_id
 
     def trim_messages_from_index(self, conversation_id: str, message_index: int) -> None:
         if message_index < 0:
@@ -511,27 +690,30 @@ class Database:
     def interrupt_last_assistant(self, conversation_id: str, spoken_text: str) -> None:
         """Truncate or remove the last assistant message after an interruption."""
         normalized = (spoken_text or "").strip()
+        conversation = self.get_conversation(conversation_id)
+        if not conversation:
+            raise ValueError("Conversation not found")
+        target = next(
+            (msg for msg in reversed(conversation["messages"]) if msg.role == "assistant"),
+            None,
+        )
+        if not target:
+            raise ValueError("No assistant message to interrupt")
+        message_id = target.id
+        parent_id = target.parent_id
+        word_count = len(normalized.split())
+        now = self._now()
         with self._lock:
-            cursor = self._conn.execute(
-                """
-                SELECT id, content FROM messages
-                WHERE conversation_id = ? AND role = 'assistant'
-                ORDER BY id DESC
-                LIMIT 1
-                """,
-                (conversation_id,),
-            )
-            row = cursor.fetchone()
-            if not row:
-                raise ValueError("No assistant message to interrupt")
-            message_id = row["id"]
-            word_count = len(normalized.split())
-            now = self._now()
             if word_count < 5:
                 self._conn.execute(
                     "DELETE FROM messages WHERE id = ? AND conversation_id = ?",
                     (message_id, conversation_id),
                 )
+                if parent_id is not None:
+                    self._conn.execute(
+                        "UPDATE messages SET active_child_id = NULL WHERE id = ?",
+                        (parent_id,),
+                    )
             else:
                 truncated = f"{normalized}..."
                 self._conn.execute(
@@ -542,6 +724,37 @@ class Database:
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",
                 (now, conversation_id),
             )
+            self._conn.commit()
+
+    def select_user_message(self, conversation_id: str, message_id: int) -> None:
+        row = self._conn.execute(
+            """
+            SELECT id, parent_id, role
+            FROM messages
+            WHERE id = ? AND conversation_id = ?
+            """,
+            (message_id, conversation_id),
+        ).fetchone()
+        if not row:
+            raise ValueError("Message not found")
+        if row["role"] != "user":
+            raise ValueError("Only user messages can be selected")
+        now = self._now()
+        with self._lock:
+            if row["parent_id"] is None:
+                self._conn.execute(
+                    "UPDATE conversations SET root_message_id = ?, updated_at = ? WHERE id = ?",
+                    (message_id, now, conversation_id),
+                )
+            else:
+                self._conn.execute(
+                    "UPDATE messages SET active_child_id = ? WHERE id = ?",
+                    (message_id, row["parent_id"]),
+                )
+                self._conn.execute(
+                    "UPDATE conversations SET updated_at = ? WHERE id = ?",
+                    (now, conversation_id),
+                )
             self._conn.commit()
 
     # Document helpers

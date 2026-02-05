@@ -7,6 +7,7 @@ export const selectors = {
   canvasToggle: document.getElementById("canvasToggle"),
   canvasAiToggle: document.getElementById("canvasAiToggle"),
   canvasUndoBtn: document.getElementById("canvasUndoBtn"),
+  canvasSaveBtn: document.getElementById("canvasSaveBtn"),
   canvasDictateBtn: document.getElementById("canvasDictateBtn"),
   canvasChatLayout: document.getElementById("canvasChatLayout"),
   canvasPanel: document.getElementById("canvasPanel"),

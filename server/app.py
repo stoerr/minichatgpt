@@ -32,6 +32,7 @@ from .openai_client import (
     run_search_agent,
     synthesize_speech,
     transcribe_audio,
+    OpenAIChatModel,
 )
 from .document_processing import chunk_document
 from .schemas import (
@@ -50,6 +51,7 @@ from .schemas import (
     SyncFileUpdate,
     MoveConversation,
     MessagePayload,
+    MessageBranchSelect,
     ProjectPayload,
     ProjectUpsert,
     RenameConversation,
@@ -248,11 +250,12 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                 }
             ]
         }
-        db.append_message(conversation_id, "assistant", "", metadata=tool_metadata)
+        assistant_id = db.append_message(conversation_id, "assistant", "", metadata=tool_metadata)
         db.append_message(
             conversation_id,
             "tool",
             current_datetime_string(),
+            parent_id=assistant_id,
             metadata={"tool_call_id": tool_call_id, "name": "current_datetime"},
         )
 
@@ -931,6 +934,27 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         return serialize_detail(updated)
 
     @app.post(
+        "/api/conversations/{conversation_id}/select-message",
+        response_model=ConversationDetail,
+        dependencies=[Depends(require_auth)],
+    )
+    def select_message_branch(
+        conversation_id: str,
+        payload: MessageBranchSelect,
+        db: Database = Depends(get_db),
+    ) -> ConversationDetail:
+        if not db.get_conversation(conversation_id):
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        try:
+            db.select_user_message(conversation_id, payload.message_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        updated = db.get_conversation(conversation_id)
+        if not updated:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        return serialize_detail(updated)
+
+    @app.post(
         "/api/chat",
         response_model=ChatResponse,
         dependencies=[Depends(require_auth)],
@@ -946,7 +970,10 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         conversation = None
         project_id = request_payload.project_id or DEFAULT_PROJECT_ID
         edit_from_index = request_payload.edit_from_index
-        if edit_from_index is not None and conversation_id is None:
+        edit_message_id = request_payload.edit_message_id
+        if edit_message_id is not None:
+            edit_from_index = None
+        if (edit_from_index is not None or edit_message_id is not None) and conversation_id is None:
             raise HTTPException(status_code=400, detail="Cannot edit a message in a new conversation")
         if conversation_id:
             conversation = db.get_conversation(conversation_id)
@@ -959,24 +986,48 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             if not project:
                 raise HTTPException(status_code=404, detail="Project not found")
             conversation_id = db.create_conversation(title or "Untitled conversation", project_id)
+            # Generate a concise conversation title (up to 5 words) using a low-grade model if available.
+            try:
+                if config.openai.api_key and config.openai.summarizer_model:
+                    gen_model = OpenAIChatModel(api_key=config.openai.api_key, model=config.openai.summarizer_model)
+                    # Prompt the model to return a short title (<=5 words); be strict about format.
+                    prompt_messages = [
+                        {"role": "system", "content": "You are a concise title generator. Produce a short, descriptive title of no more than five words (preferably 2-4). Return ONLY the title text, no surrounding punctuation or explanation."},
+                        {"role": "user", "content": title or request_payload.message},
+                    ]
+                    generated = gen_model.generate_reply(prompt_messages).strip()
+                    # Normalize and limit to 5 words
+                    if generated:
+                        cleaned = generated.replace('\n', ' ').strip()
+                        words = cleaned.split()
+                        short_title = ' '.join(words[:5])
+                        if short_title:
+                            db.update_title(conversation_id, short_title)
+            except Exception:
+                logger.exception("Failed to generate conversation title")
             seed_datetime_tool_call(db, conversation_id)
             conversation = db.get_conversation(conversation_id)
 
-        if edit_from_index is not None:
+        parent_id: int | None = None
+        if edit_from_index is not None or edit_message_id is not None:
             if conversation is None:
                 raise HTTPException(status_code=400, detail="Conversation not found")
-            if edit_from_index >= len(conversation["messages"]):
-                raise HTTPException(status_code=400, detail="Edit target is out of range")
-            target_message = conversation["messages"][edit_from_index]
+            if edit_message_id is not None:
+                target_message = next(
+                    (msg for msg in conversation["messages"] if msg.id == edit_message_id),
+                    None,
+                )
+                if target_message is None:
+                    raise HTTPException(status_code=400, detail="Edit target not found")
+            else:
+                if edit_from_index >= len(conversation["messages"]):
+                    raise HTTPException(status_code=400, detail="Edit target is out of range")
+                target_message = conversation["messages"][edit_from_index]
             if target_message.role != "user":
                 raise HTTPException(status_code=400, detail="Only user messages can be edited")
-            try:
-                db.trim_messages_from_index(conversation_id, edit_from_index)
-                conversation = db.get_conversation(conversation_id)
-            except ValueError as exc:
-                raise HTTPException(status_code=400, detail=str(exc))
-            if conversation is None:
-                raise HTTPException(status_code=400, detail="Conversation not found")
+            parent_id = target_message.parent_id
+        elif conversation and conversation["messages"]:
+            parent_id = conversation["messages"][-1].id
 
         project = db.get_project(project_id)
         if not project:
@@ -992,11 +1043,16 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         if desired_search_agent is not None:
             db.set_search_agent_enabled(conversation_id, bool(desired_search_agent))
 
-        db.append_message(conversation_id, "user", request_payload.message)
+        user_message_id = db.append_message(
+            conversation_id,
+            "user",
+            request_payload.message,
+            parent_id=parent_id,
+        )
         history = db.get_conversation(conversation_id)
         if history is None:
             raise HTTPException(status_code=404, detail="Conversation not found")
-        serialized_messages = [msg.to_dict() for msg in history["messages"]]
+        serialized_messages = [msg.to_dict(include_branch=False) for msg in history["messages"]]
         system_prompt = (project.get("system_prompt") or "").strip()
         system_messages: list[dict] = []
         if system_prompt:
@@ -1261,7 +1317,13 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         metadata: dict[str, list[dict[str, str]]] = {}
         if search_runs:
             metadata["search_tool_runs"] = search_runs
-        db.append_message(conversation_id, "assistant", reply, metadata=metadata or None)
+        db.append_message(
+            conversation_id,
+            "assistant",
+            reply,
+            parent_id=user_message_id,
+            metadata=metadata or None,
+        )
         updated = db.get_conversation(conversation_id)
         if updated is None:
             raise HTTPException(status_code=404, detail="Conversation not found")
@@ -1344,7 +1406,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         conversation = db.get_conversation(conversation_id)
         if not conversation:
             raise HTTPException(status_code=404, detail="Conversation not found")
-        serialized = [msg.to_dict() for msg in conversation["messages"]]
+        serialized = [msg.to_dict(include_branch=False) for msg in conversation["messages"]]
         summary_text = summarize_messages(serialized, model)
         db.replace_with_compact_message(conversation_id, summary_text)
         updated = db.get_conversation(conversation_id)
