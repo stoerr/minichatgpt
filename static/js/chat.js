@@ -136,7 +136,11 @@ export async function sendChatMessage(message) {
       body.speech_system_prompt = speechPrompt;
     }
     if (state.editingContext && state.editingContext.conversationId === state.conversationId) {
-      body.edit_from_index = state.editingContext.messageIndex;
+      if (state.editingContext.messageId) {
+        body.edit_message_id = state.editingContext.messageId;
+      } else {
+        body.edit_from_index = state.editingContext.messageIndex;
+      }
     }
     if (!state.conversationId && state.selectedProjectId) {
       body.project_id = state.selectedProjectId;
@@ -155,7 +159,7 @@ export async function sendChatMessage(message) {
       state.selectedProjectId = payload.project_id;
       updateSelectedProjectLabel();
     }
-    renderMessages(payload.messages);
+    renderMessages(payload.messages, { preserveScroll: true });
     selectors.title.textContent = payload.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(payload.updated_at).toLocaleString()}`;
     updateConversationProjectLabel();
@@ -189,13 +193,15 @@ function updateEditNotice() {
     selectors.editNotice.classList.add("d-none");
     return;
   }
-  const target = state.currentMessages[context.messageIndex];
+  const target = context.messageId
+    ? state.currentMessages.find((msg) => msg.id === context.messageId)
+    : state.currentMessages[context.messageIndex];
   if (!target || target.role !== "user") {
     clearEditingContext();
     return;
   }
   const timestamp = target.created_at ? new Date(target.created_at).toLocaleString() : "previous message";
-  selectors.editNoticeText.textContent = `Editing message from ${timestamp}. Submit to replace it.`;
+  selectors.editNoticeText.textContent = `Editing message from ${timestamp}. Submit to create a new branch.`;
   selectors.editNotice.classList.remove("d-none");
 }
 
@@ -206,6 +212,7 @@ function beginEditingMessage(messageIndex) {
   state.editingContext = {
     conversationId: state.conversationId,
     messageIndex,
+    messageId: target.id,
     createdAt: target.created_at,
   };
   selectors.messageInput.value = target.content;
@@ -255,8 +262,47 @@ async function copyMessageToClipboard(text, button) {
   }
 }
 
-export function renderMessages(messages = []) {
+async function selectMessageVersion(messageId) {
+  if (!state.conversationId || !messageId) return;
+  const previousMessageScroll = selectors.messageList ? selectors.messageList.scrollTop : 0;
+  try {
+    const payload = await apiRequest(`/conversations/${state.conversationId}/select-message`, {
+      method: "POST",
+      body: JSON.stringify({ message_id: messageId }),
+    });
+    state.searchAgentEnabled = !!payload.search_agent_enabled;
+    state.pendingSearchAgentEnabled = null;
+    updateSearchAgentToggleUi();
+    clearEditingContext();
+    renderMessages(payload.messages);
+    selectors.title.textContent = payload.title;
+    selectors.lastUpdated.textContent = `Updated ${new Date(payload.updated_at).toLocaleString()}`;
+    updateConversationProjectLabel();
+    await loadConversations();
+    restoreMessageScroll(previousMessageScroll);
+  } catch (error) {
+    alertAndLogError(error, "Failed to switch message version");
+  }
+}
+
+function restoreMessageScroll(scrollTop) {
+  const container = selectors.messageList;
+  if (!container) return;
+  const clampScroll = () => {
+    const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+    container.scrollTop = Math.min(scrollTop, maxScroll);
+  };
+  window.requestAnimationFrame(() => {
+    clampScroll();
+    window.setTimeout(clampScroll, 0);
+  });
+}
+
+export function renderMessages(messages = [], options = {}) {
   showConversationView();
+  const { preserveScroll = false } = options || {};
+  const container = selectors.messageList;
+  const previousScrollTop = preserveScroll ? container.scrollTop : 0;
   selectors.messageList.innerHTML = "";
   state.currentMessages = Array.isArray(messages) ? messages.slice() : [];
   if (state.editingContext && state.editingContext.conversationId !== state.conversationId) {
@@ -301,6 +347,32 @@ export function renderMessages(messages = []) {
     timeEl.textContent = timestamp;
     meta.appendChild(timeEl);
     if (msg.role === "user") {
+      if (Number.isInteger(msg.branch_count) && msg.branch_count > 1) {
+        const switcher = document.createElement("div");
+        switcher.className = "message-version-switcher";
+        const prevBtn = document.createElement("button");
+        prevBtn.type = "button";
+        prevBtn.className = "btn btn-link btn-xs p-0 message-version-btn";
+        prevBtn.innerHTML = "&lsaquo;";
+        prevBtn.title = "Previous version";
+        prevBtn.disabled = !msg.branch_prev_id;
+        prevBtn.addEventListener("click", () => selectMessageVersion(msg.branch_prev_id));
+        const label = document.createElement("span");
+        label.className = "message-version-label";
+        const index = msg.branch_index || 1;
+        label.textContent = `v${index}/${msg.branch_count}`;
+        const nextBtn = document.createElement("button");
+        nextBtn.type = "button";
+        nextBtn.className = "btn btn-link btn-xs p-0 message-version-btn";
+        nextBtn.innerHTML = "&rsaquo;";
+        nextBtn.title = "Next version";
+        nextBtn.disabled = !msg.branch_next_id;
+        nextBtn.addEventListener("click", () => selectMessageVersion(msg.branch_next_id));
+        switcher.appendChild(prevBtn);
+        switcher.appendChild(label);
+        switcher.appendChild(nextBtn);
+        meta.appendChild(switcher);
+      }
       const editBtn = document.createElement("button");
       editBtn.type = "button";
       editBtn.className = "btn btn-link btn-sm p-0 ms-2 edit-message-btn";
@@ -390,10 +462,14 @@ export function renderMessages(messages = []) {
   // align the start of that assistant message with the top of the message window and
   // also ensure the page scrolls so the message is visible at the top of the viewport.
   try {
+    if (preserveScroll) {
+      const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+      container.scrollTop = Math.min(previousScrollTop, maxScroll);
+      return;
+    }
     const assistantMessages = selectors.messageList.querySelectorAll(".chat-message.assistant");
     if (assistantMessages && assistantMessages.length) {
       const lastAssistant = assistantMessages[assistantMessages.length - 1];
-      const container = selectors.messageList;
       if (container.scrollHeight > container.clientHeight) {
         // position the container so the assistant message starts at the top
         container.scrollTop = lastAssistant.offsetTop;

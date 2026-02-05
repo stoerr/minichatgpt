@@ -18,6 +18,9 @@ function updateCanvasLayout() {
   if (selectors.canvasEditor) {
     selectors.canvasEditor.disabled = !state.canvasEnabled;
   }
+  if (selectors.canvasSaveBtn) {
+    selectors.canvasSaveBtn.disabled = !state.canvasEnabled || !state.conversationId;
+  }
   if (selectors.canvasDictateBtn) {
     selectors.canvasDictateBtn.disabled = !state.canvasEnabled;
   }
@@ -34,12 +37,18 @@ function updateCanvasToggles() {
   }
   const dependentButtons = [
     selectors.canvasAiToggle,
-    selectors.canvasUndoBtn,
+    selectors.canvasSaveBtn,
     selectors.canvasDictateBtn,
   ].filter(Boolean);
   dependentButtons.forEach((button) => {
     button.classList.toggle("is-hidden", !state.canvasEnabled);
   });
+  if (selectors.canvasUndoBtn) {
+    selectors.canvasUndoBtn.classList.toggle(
+      "is-hidden",
+      !state.canvasEnabled || !state.canvasAiEditEnabled
+    );
+  }
 }
 
 function setCanvasEnabled(enabled, { persist = true } = {}) {
@@ -133,6 +142,14 @@ async function handleCanvasDictation() {
   });
 }
 
+async function handleCanvasSave(event) {
+  event.preventDefault();
+  if (selectors.canvasEditor) {
+    state.canvasMarkdown = selectors.canvasEditor.value;
+  }
+  await saveCanvasNow();
+}
+
 export function initializeCanvasUi() {
   if (!state.conversationId && !state.canvasMarkdown) {
     setCanvasEnabled(false, { persist: false });
@@ -144,6 +161,7 @@ export function initializeCanvasUi() {
   selectors.canvasToggle?.addEventListener("click", handleCanvasToggle);
   selectors.canvasAiToggle?.addEventListener("click", handleCanvasAiToggle);
   selectors.canvasUndoBtn?.addEventListener("click", handleCanvasUndo);
+  selectors.canvasSaveBtn?.addEventListener("click", handleCanvasSave);
   selectors.canvasEditor?.addEventListener("input", handleCanvasInput);
   selectors.canvasDictateBtn?.addEventListener("click", handleCanvasDictation);
 }

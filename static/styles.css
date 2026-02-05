@@ -2,6 +2,107 @@ body {
   min-height: 100vh;
 }
 
+/* Night mode styles: bright text on dark background */
+:root.night-mode {
+  --bg: #0b0f14;
+  --panel-bg: #0f1720;
+  --muted: #9aa6b2;
+  --text: #e6eef6;
+  --accent: #7aa2ff;
+  --border: #1e2933;
+}
+
+/* Apply when night-mode is active on the root element */
+.night-mode body,
+.night-mode .chat-main,
+.night-mode .chat-sidebar,
+.night-mode .card {
+  background-color: var(--bg) !important;
+  color: var(--text) !important;
+}
+
+.night-mode .chat-message.user { background-color: #10242e; border-color: #16313c; }
+.night-mode .chat-message.assistant { background-color: #081219; border-color: #12202a; }
+.night-mode .chat-message h1, .night-mode .chat-message h2, .night-mode .chat-message h3, .night-mode .chat-message h4, .night-mode .chat-message h5, .night-mode .chat-message h6 { color: var(--text); }
+.night-mode .chat-message time { color: var(--muted); }
+.night-mode .message-version-switcher { background: #162530; }
+.night-mode .message-version-label { color: var(--muted); }
+.night-mode .btn { color: var(--text); }
+.night-mode .btn-outline-secondary { color: var(--text); border-color: var(--border); }
+.night-mode .search-agent-question, .night-mode .search-agent-answer { background-color: #071018; border-color: #11202a; color: var(--text); }
+
+/* Make form controls (inputs, selects, textareas) readable in night mode */
+.night-mode .form-control,
+.night-mode input[type="text"],
+.night-mode input[type="password"],
+.night-mode input[type="search"],
+.night-mode input[type="email"],
+.night-mode textarea,
+.night-mode select,
+.night-mode .canvas-editor,
+.night-mode .activity-log-textarea {
+  background-color: #071018 !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+}
+
+.night-mode .form-control::placeholder,
+.night-mode input::placeholder,
+.night-mode textarea::placeholder {
+  color: rgba(230, 238, 246, 0.6) !important;
+}
+
+.night-mode .form-control:focus,
+.night-mode textarea:focus,
+.night-mode input:focus,
+.night-mode .canvas-editor:focus {
+  outline: none;
+  box-shadow: 0 0 0 0.2rem rgba(122, 162, 255, 0.12);
+  border-color: var(--accent) !important;
+}
+
+/* Ensure empty-state text and list-group items match night mode */
+.night-mode .chat-panel .text-muted,
+.night-mode .chat-log .text-muted,
+.night-mode .text-muted {
+  color: var(--muted) !important;
+}
+
+.night-mode .list-group-item {
+  background-color: transparent !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+.night-mode .list-group-item-action {
+  background-color: transparent !important;
+  color: var(--text) !important;
+}
+
+.night-mode .list-group-item-action:hover,
+.night-mode .list-group-item-action:focus,
+.night-mode .list-group-item-action.active {
+  background-color: rgba(122,162,255,0.06) !important;
+  color: var(--text) !important;
+}
+
+/* Ensure chat-log panel background and empty-state show correctly in night mode */
+.night-mode .chat-log {
+  background-color: var(--panel-bg) !important;
+}
+
+.night-mode .chat-log .text-muted,
+.night-mode .chat-panel .text-muted {
+  color: var(--muted) !important;
+}
+
+.night-mode .card-body {
+  background-color: var(--panel-bg) !important;
+  color: var(--text) !important;
+}
+
+
+
 .chat-layout {
   display: flex;
   align-items: stretch;
@@ -38,6 +139,19 @@ body {
 
 .canvas-controls {
   margin-right: 0.5rem;
+}
+
+.canvas-header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  background-color: #ffffff;
+  padding: 0.25rem 0 0.5rem;
 }
 
 .canvas-controls .btn.active:hover {
@@ -77,6 +191,10 @@ body {
 
 .canvas-disabled .chat-panel {
   flex: 1 1 auto;
+}
+
+.night-mode .canvas-header {
+  background-color: var(--panel-bg);
 }
 
 .canvas-chat-layout .chat-log {
@@ -217,6 +335,11 @@ body {
   align-self: center;
 }
 
+.btn-xs {
+  padding: 0.05rem 0.25rem;
+  font-size: 0.7rem;
+}
+
 .chat-message time {
   white-space: nowrap;
   font-size: 0.75rem;
@@ -225,6 +348,37 @@ body {
   display: inline-flex;
   align-items: center;
   height: 1.25rem;
+}
+
+.message-version-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  background: #eef2f6;
+  font-size: 0.75rem;
+  line-height: 1.1;
+}
+
+.message-version-btn {
+  color: #6c757d;
+  line-height: 1;
+  font-size: 0.9rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.message-version-btn:hover {
+  color: #0d6efd;
+}
+
+.message-version-label {
+  color: #6c757d;
+  font-variant-numeric: tabular-nums;
 }
 
 .edit-message-btn,
