@@ -9,6 +9,14 @@ const CANVAS_AI_EDIT_KEY = "minichatgpt_canvas_ai_edit";
 const CANVAS_SAVE_DELAY_MS = 600;
 
 let saveTimer = null;
+let canvasPanelVisible = true;
+let canvasVisibilityObserver = null;
+
+function updateCanvasStickyState() {
+  if (!selectors.canvasHeader) return;
+  const shouldStick = state.canvasEnabled && canvasPanelVisible;
+  selectors.canvasHeader.classList.toggle("is-sticky", shouldStick);
+}
 
 function updateCanvasLayout() {
   if (!selectors.canvasChatLayout) {
@@ -24,6 +32,7 @@ function updateCanvasLayout() {
   if (selectors.canvasDictateBtn) {
     selectors.canvasDictateBtn.disabled = !state.canvasEnabled;
   }
+  updateCanvasStickyState();
 }
 
 function updateCanvasToggles() {
@@ -157,6 +166,25 @@ export function initializeCanvasUi() {
   updateCanvasLayout();
   updateCanvasToggles();
   updateUndoButton();
+  updateCanvasStickyState();
+
+  if (canvasVisibilityObserver) {
+    canvasVisibilityObserver.disconnect();
+    canvasVisibilityObserver = null;
+  }
+  if ("IntersectionObserver" in window && selectors.canvasPanel && selectors.canvasHeader) {
+    canvasVisibilityObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        canvasPanelVisible = !!entry?.isIntersecting;
+        updateCanvasStickyState();
+      },
+      { root: null, threshold: 0 }
+    );
+    canvasVisibilityObserver.observe(selectors.canvasPanel);
+  } else {
+    canvasPanelVisible = true;
+  }
 
   selectors.canvasToggle?.addEventListener("click", handleCanvasToggle);
   selectors.canvasAiToggle?.addEventListener("click", handleCanvasAiToggle);
