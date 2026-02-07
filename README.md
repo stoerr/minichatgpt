@@ -3,11 +3,12 @@
 FastAPI + SQLite chatbot with per-project knowledge, voice features, and a syncable document store. Frontend is vanilla JS + Bootstrap; backend uses OpenAI for chat, embeddings, and TTS (when configured).
 
 ## Features
-- Projects & conversations: per-project chats with search-agent toggle, move/rename/compact flows, activity log
-- Retrieval & documents: uploads (text/Markdown) chunked + embedded; preview, chunk viewer, delete; search tool auto-added when docs exist
-- Syncable doc store: REST `/files` + `tools/synctool` (md5 diff, rename-aware) and UI uploads share the same store
-- Voice & speech: push-to-talk, Voice Mode overlay, browser Web Speech API integration, TTS toggle (GPT-4o mini TTS)
-- Auth & config: static UI token (prompt), dedicated sync token, file size limits, project ID copy-to-clipboard
+- Projects & conversations: per-project chats with rename/move/delete/compact flows, search-agent toggle, and activity log
+- Canvas workspace: per-conversation Markdown canvas with autosave, AI edit toggle, undo last AI edit, and dictation
+- Retrieval & documents: text/Markdown uploads are chunked + embedded, with preview/chunk viewer/delete and auto-enabled search tool when docs exist
+- Syncable doc store: REST `/files` + `tools/synctool` (md5 diff, rename-aware); UI uploads and sync share the same backing store
+- Voice & speech: speech input, push-to-talk, Voice Mode overlay, Talk Mode (hands-free VAD + interruption), TTS toggle, custom speech prompt
+- Auth & config: static UI token prompt, dedicated sync token, file size limits, and project ID copy-to-clipboard
 
 <div align="center">
   <a href="docs/img/minichatgptscreenshot.png">
