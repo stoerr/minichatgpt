@@ -114,6 +114,137 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             response.headers["Expires"] = "0"
         return response
 
+    # Request / Response logger middleware
+    import asyncio
+
+    def _redact_headers(headers: dict) -> dict:
+        redacted: dict = {}
+        for k, v in headers.items():
+            lk = k.lower()
+            if lk in ("authorization", "x-app-token", "cookie", "set-cookie"):
+                redacted[k] = "<REDACTED>"
+            else:
+                redacted[k] = v
+        return redacted
+
+    def _is_text_content(content_type: str | None) -> bool:
+        if not content_type:
+            return True
+        ct = content_type.split(";", 1)[0].strip().lower()
+        return ct.startswith("text/") or ct in (
+            "application/json",
+            "application/javascript",
+            "application/x-www-form-urlencoded",
+        )
+
+    def _make_log_bytes(meta: dict, body: bytes, content_type: str | None) -> bytes:
+        """Return a pretty-printed JSON bytes payload for the log file.
+
+        The JSON contains metadata (timestamp, id, method, path, query, status/content_type)
+        and either `body` (decoded UTF-8 with replacement on errors) for text content or
+        `body_base64` for binary content. Headers are intentionally omitted.
+        """
+        payload = dict(meta)  # copy
+        payload["content_length"] = len(body)
+        if _is_text_content(content_type):
+            try:
+                text = body.decode("utf-8")
+            except Exception:
+                text = body.decode("utf-8", errors="replace")
+            payload["body"] = text
+        else:
+            payload["body_base64"] = base64.b64encode(body).decode("ascii")
+
+        return (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+    @app.middleware("http")
+    async def request_response_logger(request: Request, call_next: Callable) -> Response:
+        log_dir_env = os.getenv("REQUEST_LOG_DIR")
+        if not log_dir_env:
+            return await call_next(request)
+
+        log_dir = Path(log_dir_env)
+        try:
+            log_dir.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            logger.exception("Unable to create request log directory: %s", log_dir)
+            return await call_next(request)
+
+        # timestamp + short id to avoid collisions
+        ts = datetime.now(timezone.utc).astimezone().strftime("%Y%m%dT%H%M%S")
+        rid = uuid.uuid4().hex[:8]
+        base = f"{ts}-{rid}"
+        req_path = log_dir / f"{base}-req.json"
+        resp_path = log_dir / f"{base}-resp.json"
+
+        # capture request body
+        try:
+            body_bytes = await request.body()
+        except Exception:
+            body_bytes = b""
+
+        # recreate request for downstream
+        async def receive() -> dict:
+            return {"type": "http.request", "body": body_bytes, "more_body": False}
+
+        wrapped_request = Request(request.scope, receive)
+
+        # call downstream and capture response body
+        try:
+            response = await call_next(wrapped_request)
+        except Exception:
+            # ensure we still log the request even if handler raises
+            response = Response(status_code=500, content=b"Internal Server Error")
+
+        # collect response body from iterator
+        resp_bytes = b""
+        try:
+            # response.body_iterator may be an async iterator
+            async for chunk in response.body_iterator:  # type: ignore[attr-defined]
+                resp_bytes += chunk
+        except Exception:
+            # fallback: try to read .body if present
+            try:
+                resp_bytes = getattr(response, "body", b"") or b""
+            except Exception:
+                resp_bytes = b""
+
+        # rebuild response to return to client
+        new_response = Response(
+            content=resp_bytes,
+            status_code=response.status_code,
+            headers=dict(response.headers),
+            media_type=response.media_type,
+        )
+
+        # metadata
+        req_meta = {
+            "timestamp": datetime.now(timezone.utc).astimezone().isoformat(),
+            "id": rid,
+            "method": request.method,
+            "path": str(request.url.path),
+            "query": str(request.url.query),
+            "content_type": request.headers.get("content-type"),
+        }
+        resp_meta = {
+            "timestamp": datetime.now(timezone.utc).astimezone().isoformat(),
+            "id": rid,
+            "status": response.status_code,
+            "content_type": response.headers.get("content-type"),
+        }
+
+        loop = asyncio.get_running_loop()
+        try:
+            req_bytes = _make_log_bytes(req_meta, body_bytes, req_meta.get("content_type"))
+            resp_bytes_out = _make_log_bytes(resp_meta, resp_bytes, resp_meta.get("content_type"))
+
+            await loop.run_in_executor(None, lambda: req_path.write_bytes(req_bytes))
+            await loop.run_in_executor(None, lambda: resp_path.write_bytes(resp_bytes_out))
+        except Exception:
+            logger.exception("Failed to write request/response logs for %s", base)
+
+        return new_response
+
     def get_config() -> AppConfig:
         return config
 
@@ -1307,7 +1438,38 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
                 }
             )
 
-        prompt_messages = [*system_messages, *serialized_messages]
+        # Ensure the model always sees a current_datetime tool call and its result
+        # at the start of the prompt. If the conversation history already contains
+        # a tool message named 'current_datetime', don't inject again. This is an
+        # in-memory injection only (we do not persist here) so the LLM can use the
+        # timestamp immediately on the first call.
+        has_datetime_tool = any(
+            (m.get("role") == "tool" and m.get("name") == "current_datetime")
+            for m in serialized_messages
+        )
+
+        if not has_datetime_tool:
+            tool_call_id = f"call_{uuid.uuid4().hex}"
+            assistant_tool_entry = {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": tool_call_id,
+                        "type": "function",
+                        "function": {"name": "current_datetime", "arguments": "{}"},
+                    }
+                ],
+            }
+            tool_entry = {
+                "role": "tool",
+                "content": current_datetime_string(),
+                "tool_call_id": tool_call_id,
+                "name": "current_datetime",
+            }
+            prompt_messages = [*system_messages, assistant_tool_entry, tool_entry, *serialized_messages]
+        else:
+            prompt_messages = [*system_messages, *serialized_messages]
 
         reply = model.generate_reply(
             prompt_messages,
