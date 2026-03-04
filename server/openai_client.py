@@ -6,6 +6,11 @@ import os
 from dataclasses import dataclass
 from io import BytesIO
 from typing import Callable, Protocol, Sequence
+from datetime import datetime, timezone
+from pathlib import Path
+import uuid
+import base64
+import os
 
 try:
     from openai import OpenAI
@@ -97,12 +102,43 @@ class OpenAIChatModel:
             }
             if tools:
                 payload["tools"] = list(tools)
-            if _LOG_MODEL_REQUESTS:
-                try:
-                    logger.info("Model request payload:\n%s", json.dumps(payload, ensure_ascii=False))
-                except Exception:
-                    logger.exception("Failed to log model request payload")
-            return self._client.chat.completions.create(**payload)
+            # perform the model call
+            response = self._client.chat.completions.create(**payload)
+
+            # prepare serializable request payload for logging
+            payload_for_log = {"model": payload.get("model"), "messages": payload.get("messages")}
+            if "tools" in payload:
+                payload_for_log["tools"] = payload.get("tools")
+
+            # extract response content for logging
+            try:
+                choice = response.choices[0].message
+                resp_content = choice.content or ""
+                tool_calls = getattr(choice, "tool_calls", None) or []
+                resp_for_log: dict = {"content": resp_content}
+                if tool_calls:
+                    calls = []
+                    for call in tool_calls:
+                        calls.append(
+                            {
+                                "id": getattr(call, "id", None),
+                                "function": {
+                                    "name": getattr(call.function, "name", None),
+                                    "arguments": getattr(call.function, "arguments", None),
+                                },
+                            }
+                        )
+                    resp_for_log["tool_calls"] = calls
+            except Exception:
+                resp_for_log = {"content": ""}
+
+            # write logs if enabled (REQUEST_LOG_DIR)
+            try:
+                _write_model_log_pair(payload_for_log, resp_for_log)
+            except Exception:
+                logger.exception("Failed to write model logs")
+
+            return response
 
         response = call_model()
         while True:
@@ -171,6 +207,79 @@ def build_chat_model(config: AppConfig) -> ChatModel:
             model=config.openai.model,
         )
     return EchoChatModel()
+
+
+# Helpers for logging model requests/responses. Logs are enabled when
+# REQUEST_LOG_DIR environment variable is set. Each call writes two files
+# <ts>-<id>-req.json and <ts>-<id>-resp.json containing ONLY the body as
+# formatted JSON (either the JSON payload, {"text": "..."} for text, or
+# {"body_base64": "..."} for binary).
+def _format_body_bytes_from_obj(obj) -> bytes:
+    try:
+        return (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    except Exception:
+        # Fallback: stringify
+        try:
+            return (json.dumps({"text": str(obj)}, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        except Exception:
+            return b"null\n"
+
+
+def _format_string_body_as_json_bytes(s: str) -> bytes:
+    # Try to parse as JSON first
+    if not s:
+        return (json.dumps(None) + "\n").encode("utf-8")
+    try:
+        parsed = json.loads(s)
+        return (json.dumps(parsed, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    except Exception:
+        # Not JSON, treat as text
+        return (json.dumps({"text": s}, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def _write_model_log_pair(req_obj, resp_obj) -> None:
+    dir_env = os.getenv("REQUEST_LOG_DIR")
+    if not dir_env:
+        return
+    log_dir = Path(dir_env)
+    try:
+        log_dir.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        logger.exception("Cannot create REQUEST_LOG_DIR %s", log_dir)
+        return
+
+    ts = datetime.now(timezone.utc).astimezone().strftime("%Y%m%dT%H%M%S")
+    rid = uuid.uuid4().hex[:8]
+    base = f"{ts}-{rid}"
+    req_path = log_dir / f"{base}-req.json"
+    resp_path = log_dir / f"{base}-resp.json"
+
+    # Prepare request bytes
+    try:
+        if isinstance(req_obj, (dict, list)):
+            req_bytes = _format_body_bytes_from_obj(req_obj)
+        else:
+            # stringify and attempt JSON parse for textual content
+            req_text = str(req_obj)
+            req_bytes = _format_string_body_as_json_bytes(req_text)
+    except Exception:
+        req_bytes = b"null\n"
+
+    # Prepare response bytes
+    try:
+        if isinstance(resp_obj, (dict, list)):
+            resp_bytes = _format_body_bytes_from_obj(resp_obj)
+        else:
+            resp_text = str(resp_obj)
+            resp_bytes = _format_string_body_as_json_bytes(resp_text)
+    except Exception:
+        resp_bytes = b"null\n"
+
+    try:
+        req_path.write_bytes(req_bytes)
+        resp_path.write_bytes(resp_bytes)
+    except Exception:
+        logger.exception("Failed to write model request/response logs for %s", base)
 
 
 def transcribe_audio(
