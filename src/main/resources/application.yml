@@ -1,0 +1,15 @@
+spring:
+  datasource:
+    url: jdbc:sqlite:${APP_DATA_PATH:./data}/minichat.db
+    driver-class-name: org.sqlite.JDBC
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+  flyway:
+    enabled: false
+
+# Server port (optional)
+server:
+  port: 8080
+
