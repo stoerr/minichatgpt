@@ -1,0 +1,90 @@
+package net.stoerr.minichatgpt.mapper;
+
+import java.util.List;
+import java.util.Map;
+import net.stoerr.minichatgpt.dto.ConversationDetailDto;
+import net.stoerr.minichatgpt.dto.ConversationSummaryDto;
+import net.stoerr.minichatgpt.dto.MessageDto;
+import net.stoerr.minichatgpt.model.ConversationEntity;
+import net.stoerr.minichatgpt.model.MessageEntity;
+import net.stoerr.minichatgpt.service.ConversationService;
+import net.stoerr.minichatgpt.service.ConversationView;
+import org.springframework.stereotype.Component;
+
+@Component
+public class ConversationMapper {
+
+    private final ApiTimeMapper timeMapper;
+
+    public ConversationMapper(ApiTimeMapper timeMapper) {
+        this.timeMapper = timeMapper;
+    }
+
+    public ConversationSummaryDto toSummary(ConversationEntity entity) {
+        return new ConversationSummaryDto(
+                entity.getId(),
+                entity.getTitle(),
+                entity.getProject().getId(),
+                timeMapper.format(entity.getCreatedAt()),
+                timeMapper.format(entity.getUpdatedAt()),
+                entity.isSearchAgentEnabled()
+        );
+    }
+
+    public ConversationDetailDto toDetail(ConversationView view) {
+        return toDetail(view, Map.of());
+    }
+
+    public ConversationDetailDto toDetail(ConversationView view, Map<Long, ConversationService.BranchInfo> branchInfo) {
+        ConversationEntity entity = view.conversation();
+        return new ConversationDetailDto(
+                entity.getId(),
+                entity.getTitle(),
+                entity.getProject().getId(),
+                timeMapper.format(entity.getCreatedAt()),
+                timeMapper.format(entity.getUpdatedAt()),
+                entity.isSearchAgentEnabled(),
+                view.activeMessages().stream()
+                        .map(message -> {
+                            ConversationService.BranchInfo info = branchInfo.get(message.getId());
+                            return info == null
+                                    ? toMessage(message)
+                                    : toMessage(message, info.branchIndex(), info.branchCount(), info.branchPrevId(), info.branchNextId());
+                        })
+                        .toList(),
+                entity.getCanvasMarkdown(),
+                timeMapper.format(entity.getCanvasUpdatedAt()),
+                entity.getCanvasUpdatedBy()
+        );
+    }
+
+    public MessageDto toMessage(MessageEntity entity) {
+        return toMessage(entity, null, null, null, null);
+    }
+
+    public MessageDto toMessage(
+            MessageEntity entity,
+            Integer branchIndex,
+            Integer branchCount,
+            Long branchPrevId,
+            Long branchNextId
+    ) {
+        List<Map<String, Object>> toolCalls = entity.getToolCalls() == null || entity.getToolCalls().isEmpty() ? null : entity.getToolCalls();
+        String toolCallId = entity.getToolCallId();
+        String toolName = entity.getToolName();
+        return new MessageDto(
+                entity.getId(),
+                entity.getRole(),
+                entity.getContent(),
+                timeMapper.format(entity.getCreatedAt()),
+                entity.getMetadata(),
+                toolCalls,
+                toolCallId,
+                toolName,
+                branchIndex,
+                branchCount,
+                branchPrevId,
+                branchNextId
+        );
+    }
+}

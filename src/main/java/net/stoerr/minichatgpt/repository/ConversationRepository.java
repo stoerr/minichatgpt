@@ -1,0 +1,17 @@
+package net.stoerr.minichatgpt.repository;
+
+import java.util.List;
+import java.util.Optional;
+import net.stoerr.minichatgpt.model.ConversationEntity;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface ConversationRepository extends JpaRepository<ConversationEntity, String> {
+
+    List<ConversationEntity> findAllByOrderByUpdatedAtDesc();
+
+    List<ConversationEntity> findByProject_IdOrderByUpdatedAtDesc(String projectId);
+
+    @EntityGraph(attributePaths = "project")
+    Optional<ConversationEntity> findWithProjectById(String id);
+}

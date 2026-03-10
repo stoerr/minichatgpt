@@ -1,0 +1,323 @@
+package net.stoerr.minichatgpt.service;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import net.stoerr.minichatgpt.model.ConversationEntity;
+import net.stoerr.minichatgpt.model.MessageEntity;
+import net.stoerr.minichatgpt.model.ProjectEntity;
+import net.stoerr.minichatgpt.repository.ConversationRepository;
+import net.stoerr.minichatgpt.repository.MessageRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class ConversationService {
+
+    private final ConversationRepository conversationRepository;
+    private final MessageRepository messageRepository;
+    private final ProjectService projectService;
+
+    public ConversationService(
+            ConversationRepository conversationRepository,
+            MessageRepository messageRepository,
+            ProjectService projectService
+    ) {
+        this.conversationRepository = conversationRepository;
+        this.messageRepository = messageRepository;
+        this.projectService = projectService;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ConversationEntity> listConversations(String projectId) {
+        if (projectId == null || projectId.isBlank()) {
+            return conversationRepository.findAllByOrderByUpdatedAtDesc();
+        }
+        return conversationRepository.findByProject_IdOrderByUpdatedAtDesc(projectId);
+    }
+
+    @Transactional(readOnly = true)
+    public ConversationEntity getConversationOrThrow(String conversationId) {
+        return conversationRepository.findWithProjectById(conversationId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Conversation not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public ConversationView getConversationViewOrThrow(String conversationId) {
+        ConversationEntity conversation = getConversationOrThrow(conversationId);
+        return new ConversationView(conversation, activePath(conversation));
+    }
+
+    @Transactional
+    public ConversationEntity createConversation(String projectId, String title) {
+        ProjectEntity project = projectService.getProjectOrThrow(projectId);
+        Instant now = Support.now();
+        ConversationEntity entity = new ConversationEntity();
+        entity.setId(Support.uuid());
+        entity.setTitle(title);
+        entity.setProject(project);
+        entity.setSearchAgentEnabled(false);
+        entity.setCanvasMarkdown("");
+        entity.setCreatedAt(now);
+        entity.setUpdatedAt(now);
+        return conversationRepository.save(entity);
+    }
+
+    @Transactional
+    public ConversationEntity renameConversation(String conversationId, String title) {
+        ConversationEntity conversation = getConversationOrThrow(conversationId);
+        conversation.setTitle(title);
+        conversation.setUpdatedAt(Support.now());
+        return conversationRepository.save(conversation);
+    }
+
+    @Transactional
+    public ConversationEntity moveConversation(String conversationId, String projectId) {
+        ConversationEntity conversation = getConversationOrThrow(conversationId);
+        conversation.setProject(projectService.getProjectOrThrow(projectId));
+        conversation.setUpdatedAt(Support.now());
+        return conversationRepository.save(conversation);
+    }
+
+    @Transactional
+    public void deleteConversation(String conversationId) {
+        conversationRepository.delete(getConversationOrThrow(conversationId));
+    }
+
+    @Transactional
+    public ConversationEntity updateCanvas(String conversationId, String markdown, String updatedBy) {
+        ConversationEntity conversation = getConversationOrThrow(conversationId);
+        Instant now = Support.now();
+        conversation.setCanvasMarkdown(markdown == null ? "" : markdown);
+        conversation.setCanvasUpdatedAt(now);
+        conversation.setCanvasUpdatedBy(updatedBy);
+        conversation.setUpdatedAt(now);
+        return conversationRepository.save(conversation);
+    }
+
+    @Transactional
+    public ConversationEntity setSearchAgentEnabled(String conversationId, boolean enabled) {
+        ConversationEntity conversation = getConversationOrThrow(conversationId);
+        conversation.setSearchAgentEnabled(enabled);
+        conversation.setUpdatedAt(Support.now());
+        return conversationRepository.save(conversation);
+    }
+
+    @Transactional
+    public MessageEntity appendMessage(
+            ConversationEntity conversation,
+            String role,
+            String content,
+            Long parentId,
+            boolean activate,
+            Map<String, Object> metadata,
+            List<Map<String, Object>> toolCalls,
+            String toolCallId,
+            String toolName
+    ) {
+        Instant now = Support.now();
+        MessageEntity message = new MessageEntity();
+        message.setConversation(conversation);
+        message.setParentId(parentId);
+        message.setRole(role);
+        message.setContent(content);
+        message.setMetadata(metadata);
+        message.setToolCalls(toolCalls);
+        message.setToolCallId(toolCallId);
+        message.setToolName(toolName);
+        message.setCreatedAt(now);
+        MessageEntity saved = messageRepository.save(message);
+        if (activate) {
+            if (parentId == null) {
+                conversation.setRootMessageId(saved.getId());
+            } else {
+                messageRepository.findById(parentId).ifPresent(parent -> {
+                    parent.setActiveChildId(saved.getId());
+                    messageRepository.save(parent);
+                });
+            }
+        }
+        conversation.setUpdatedAt(now);
+        conversationRepository.save(conversation);
+        return saved;
+    }
+
+    @Transactional
+    public void seedDatetimeToolCall(ConversationEntity conversation) {
+        String toolCallId = "call_" + UUID.randomUUID().toString().replace("-", "");
+        List<Map<String, Object>> toolCalls = List.of(
+                Map.of(
+                        "id", toolCallId,
+                        "type", "function",
+                        "function", Map.of("name", "current_datetime", "arguments", "{}")
+                )
+        );
+        MessageEntity assistant = appendMessage(conversation, "assistant", "", null, true, Map.of(), toolCalls, null, null);
+        appendMessage(
+                conversation,
+                "tool",
+                Support.currentDateTimeString(),
+                assistant.getId(),
+                true,
+                Map.of(),
+                List.of(),
+                toolCallId,
+                "current_datetime"
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<MessageEntity> activePath(ConversationEntity conversation) {
+        List<MessageEntity> messages = messageRepository.findByConversation_IdOrderByIdAsc(conversation.getId());
+        if (messages.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, MessageEntity> byId = new LinkedHashMap<>();
+        Map<Long, List<MessageEntity>> childrenByParent = new HashMap<>();
+        for (MessageEntity message : messages) {
+            byId.put(message.getId(), message);
+            if (message.getParentId() != null) {
+                childrenByParent.computeIfAbsent(message.getParentId(), ignored -> new ArrayList<>()).add(message);
+            }
+        }
+        Long currentId = conversation.getRootMessageId();
+        if (currentId == null) {
+            currentId = messages.get(0).getId();
+        }
+        List<MessageEntity> path = new ArrayList<>();
+        while (currentId != null) {
+            MessageEntity current = byId.get(currentId);
+            if (current == null) {
+                break;
+            }
+            path.add(current);
+            Long nextId = current.getActiveChildId();
+            if (nextId == null) {
+                List<MessageEntity> children = childrenByParent.get(currentId);
+                if (children == null || children.isEmpty()) {
+                    break;
+                }
+                nextId = children.get(children.size() - 1).getId();
+            }
+            if (Objects.equals(nextId, currentId)) {
+                break;
+            }
+            currentId = nextId;
+        }
+        return path;
+    }
+
+    @Transactional(readOnly = true)
+    public List<MessageEntity> allMessages(String conversationId) {
+        return messageRepository.findByConversation_IdOrderByIdAsc(conversationId);
+    }
+
+    @Transactional
+    public MessageEntity findEditableMessage(String conversationId, Integer editFromIndex, Long editMessageId) {
+        List<MessageEntity> activeMessages = getConversationViewOrThrow(conversationId).activeMessages();
+        MessageEntity target;
+        if (editMessageId != null) {
+            target = activeMessages.stream()
+                    .filter(message -> Objects.equals(message.getId(), editMessageId))
+                    .findFirst()
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Edit target not found"));
+        } else {
+            if (editFromIndex == null || editFromIndex < 0 || editFromIndex >= activeMessages.size()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Edit target is out of range");
+            }
+            target = activeMessages.get(editFromIndex);
+        }
+        if (!"user".equals(target.getRole())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only user messages can be edited");
+        }
+        return target;
+    }
+
+    @Transactional
+    public ConversationEntity interruptLastAssistant(String conversationId, String spokenText) {
+        ConversationEntity conversation = getConversationOrThrow(conversationId);
+        List<MessageEntity> path = activePath(conversation);
+        Optional<MessageEntity> targetOpt = path.stream().filter(message -> "assistant".equals(message.getRole())).reduce((first, second) -> second);
+        MessageEntity target = targetOpt.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "No assistant message to interrupt"));
+        String normalized = spokenText == null ? "" : spokenText.strip();
+        if (normalized.split("\\s+").length < 5) {
+            Long parentId = target.getParentId();
+            messageRepository.delete(target);
+            if (parentId != null) {
+                messageRepository.findById(parentId).ifPresent(parent -> {
+                    parent.setActiveChildId(null);
+                    messageRepository.save(parent);
+                });
+            }
+        } else {
+            target.setContent(normalized + "...");
+            messageRepository.save(target);
+        }
+        conversation.setUpdatedAt(Support.now());
+        return conversationRepository.save(conversation);
+    }
+
+    @Transactional
+    public ConversationEntity selectUserMessage(String conversationId, long messageId) {
+        ConversationEntity conversation = getConversationOrThrow(conversationId);
+        MessageEntity message = messageRepository.findById(messageId)
+                .filter(item -> item.getConversation().getId().equals(conversationId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Message not found"));
+        if (!"user".equals(message.getRole())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only user messages can be selected");
+        }
+        if (message.getParentId() == null) {
+            conversation.setRootMessageId(message.getId());
+        } else {
+            MessageEntity parent = messageRepository.findById(message.getParentId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Message not found"));
+            parent.setActiveChildId(message.getId());
+            messageRepository.save(parent);
+        }
+        conversation.setUpdatedAt(Support.now());
+        return conversationRepository.save(conversation);
+    }
+
+    @Transactional
+    public ConversationEntity replaceWithCompactMessage(String conversationId, String content) {
+        ConversationEntity conversation = getConversationOrThrow(conversationId);
+        messageRepository.deleteByConversation_Id(conversationId);
+        MessageEntity root = appendMessage(conversation, "user", "What did we talk about?", null, true, Map.of(), List.of(), null, null);
+        appendMessage(conversation, "assistant", content, root.getId(), true, Map.of(), List.of(), null, null);
+        conversation.setRootMessageId(root.getId());
+        return conversationRepository.save(conversation);
+    }
+
+    public record BranchInfo(int branchIndex, int branchCount, Long branchPrevId, Long branchNextId) { }
+
+    @Transactional(readOnly = true)
+    public Map<Long, BranchInfo> branchInfo(String conversationId) {
+        List<MessageEntity> messages = allMessages(conversationId);
+        Map<Long, List<MessageEntity>> userChildrenByParent = new HashMap<>();
+        for (MessageEntity message : messages) {
+            if ("user".equals(message.getRole())) {
+                userChildrenByParent.computeIfAbsent(message.getParentId(), ignored -> new ArrayList<>()).add(message);
+            }
+        }
+        Map<Long, BranchInfo> result = new HashMap<>();
+        for (List<MessageEntity> siblings : userChildrenByParent.values()) {
+            siblings.sort(Comparator.comparing(MessageEntity::getId));
+            for (int index = 0; index < siblings.size(); index++) {
+                MessageEntity message = siblings.get(index);
+                Long prev = index > 0 ? siblings.get(index - 1).getId() : null;
+                Long next = index + 1 < siblings.size() ? siblings.get(index + 1).getId() : null;
+                result.put(message.getId(), new BranchInfo(index + 1, siblings.size(), prev, next));
+            }
+        }
+        return result;
+    }
+}

@@ -1,0 +1,67 @@
+package net.stoerr.minichatgpt.model;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import java.time.Instant;
+
+@Entity
+@Table(name = "conversations")
+public class ConversationEntity {
+
+    @Id
+    private String id;
+
+    @Column(nullable = false)
+    private String title;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "project_id", nullable = false)
+    private ProjectEntity project;
+
+    @Column(name = "search_agent_enabled", nullable = false)
+    private boolean searchAgentEnabled;
+
+    @Column(name = "canvas_markdown", nullable = false, columnDefinition = "clob")
+    private String canvasMarkdown = "";
+
+    @Column(name = "canvas_updated_at")
+    private Instant canvasUpdatedAt;
+
+    @Column(name = "canvas_updated_by")
+    private String canvasUpdatedBy;
+
+    @Column(name = "root_message_id")
+    private Long rootMessageId;
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
+    public ProjectEntity getProject() { return project; }
+    public void setProject(ProjectEntity project) { this.project = project; }
+    public boolean isSearchAgentEnabled() { return searchAgentEnabled; }
+    public void setSearchAgentEnabled(boolean searchAgentEnabled) { this.searchAgentEnabled = searchAgentEnabled; }
+    public String getCanvasMarkdown() { return canvasMarkdown; }
+    public void setCanvasMarkdown(String canvasMarkdown) { this.canvasMarkdown = canvasMarkdown; }
+    public Instant getCanvasUpdatedAt() { return canvasUpdatedAt; }
+    public void setCanvasUpdatedAt(Instant canvasUpdatedAt) { this.canvasUpdatedAt = canvasUpdatedAt; }
+    public String getCanvasUpdatedBy() { return canvasUpdatedBy; }
+    public void setCanvasUpdatedBy(String canvasUpdatedBy) { this.canvasUpdatedBy = canvasUpdatedBy; }
+    public Long getRootMessageId() { return rootMessageId; }
+    public void setRootMessageId(Long rootMessageId) { this.rootMessageId = rootMessageId; }
+    public Instant getCreatedAt() { return createdAt; }
+    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+}
