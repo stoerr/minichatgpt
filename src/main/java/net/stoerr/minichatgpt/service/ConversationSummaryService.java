@@ -7,6 +7,12 @@ import org.springframework.stereotype.Service;
 @Service
 public class ConversationSummaryService {
 
+    private final ConversationService conversationService;
+
+    public ConversationSummaryService(ConversationService conversationService) {
+        this.conversationService = conversationService;
+    }
+
     public String compactSummary(List<MessageEntity> messages) {
         StringBuilder builder = new StringBuilder("Let me summarize our previous conversation:");
         for (MessageEntity message : messages) {
@@ -15,5 +21,11 @@ public class ConversationSummaryService {
             }
         }
         return builder.toString();
+    }
+
+    public void compactConversation(String conversationId) {
+        ConversationView view = conversationService.getConversationViewOrThrow(conversationId);
+        String summary = compactSummary(view.activeMessages());
+        conversationService.replaceWithCompactMessage(conversationId, summary);
     }
 }

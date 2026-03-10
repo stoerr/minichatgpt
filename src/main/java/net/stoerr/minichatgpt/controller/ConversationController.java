@@ -12,13 +12,13 @@ import net.stoerr.minichatgpt.dto.MoveConversationRequestDto;
 import net.stoerr.minichatgpt.dto.RenameConversationRequestDto;
 import net.stoerr.minichatgpt.dto.SearchAgentStatusDto;
 import net.stoerr.minichatgpt.dto.SearchAgentToggleDto;
+import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import net.stoerr.minichatgpt.mapper.ApiTimeMapper;
 import net.stoerr.minichatgpt.mapper.ConversationMapper;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.service.ConversationService;
 import net.stoerr.minichatgpt.service.ConversationSummaryService;
 import net.stoerr.minichatgpt.service.ConversationView;
-import net.stoerr.minichatgpt.service.SearchAgentService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -39,20 +39,20 @@ public class ConversationController {
     private final ConversationService conversationService;
     private final ConversationMapper conversationMapper;
     private final ConversationSummaryService summaryService;
-    private final SearchAgentService searchAgentService;
+    private final SearchAgentClient searchAgentClient;
     private final ApiTimeMapper timeMapper;
 
     public ConversationController(
             ConversationService conversationService,
             ConversationMapper conversationMapper,
             ConversationSummaryService summaryService,
-            SearchAgentService searchAgentService,
+            SearchAgentClient searchAgentClient,
             ApiTimeMapper timeMapper
     ) {
         this.conversationService = conversationService;
         this.conversationMapper = conversationMapper;
         this.summaryService = summaryService;
-        this.searchAgentService = searchAgentService;
+        this.searchAgentClient = searchAgentClient;
         this.timeMapper = timeMapper;
     }
 
@@ -84,7 +84,7 @@ public class ConversationController {
 
     @PostMapping("/api/conversations/{conversationId}/search-agent")
     public SearchAgentStatusDto toggleSearchAgent(@PathVariable String conversationId, @RequestBody SearchAgentToggleDto payload) {
-        if (payload.enabled() && !searchAgentService.isConfigured()) {
+        if (payload.enabled() && !searchAgentClient.isConfigured()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search agent is not configured");
         }
         ConversationEntity conversation = conversationService.setSearchAgentEnabled(conversationId, payload.enabled());
@@ -117,9 +117,7 @@ public class ConversationController {
 
     @PostMapping("/api/conversations/{conversationId}/compact")
     public ConversationDetailDto compactConversation(@PathVariable String conversationId) {
-        ConversationView view = conversationService.getConversationViewOrThrow(conversationId);
-        String summary = summaryService.compactSummary(view.activeMessages());
-        conversationService.replaceWithCompactMessage(conversationId, summary);
+        summaryService.compactConversation(conversationId);
         return detail(conversationId);
     }
 
