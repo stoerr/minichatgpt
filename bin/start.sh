@@ -3,8 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)
 PROJECT_ROOT=$(cd -- "$SCRIPT_DIR/.." >/dev/null 2>&1 && pwd)
-CACHE_DIR="$PROJECT_ROOT/.uv-cache"
-CONFIG_FILE="$PROJECT_ROOT/minichatgpt.conf"
+source "$SCRIPT_DIR/_spring_common.sh"
 PID_FILE="$PROJECT_ROOT/minichatgpt.pid"
 LOG_DIR="$PROJECT_ROOT/logs"
 LOG_FILE="$LOG_DIR/minichatgpt.log"
@@ -22,19 +21,10 @@ Commands:
 USAGE
 }
 
-ensure_config() {
-  if [ ! -f "$CONFIG_FILE" ]; then
-    echo "Configuration file not found at $CONFIG_FILE" >&2
-    exit 1
-  fi
-}
-
 ensure_env() {
-  mkdir -p "$CACHE_DIR" "$LOG_DIR"
-  cd "$PROJECT_ROOT"
-  if ! uv sync --cache-dir "$CACHE_DIR"; then
-    echo "Warning: uv sync failed (possibly offline). Continuing with existing venv." >&2
-  fi
+  mkdir -p "$LOG_DIR"
+  spring_prepare_common_env "$PROJECT_ROOT"
+  spring_exec_jar "$PROJECT_ROOT" >/dev/null
 }
 
 is_running() {
@@ -54,7 +44,9 @@ start_server() {
     return 0
   fi
   ensure_env
-  if nohup uv run --cache-dir "$CACHE_DIR" -- python -m server.app \
+  local jar
+  jar=$(spring_exec_jar "$PROJECT_ROOT")
+  if nohup "$(spring_java_bin)" ${JAVA_OPTS:-} -jar "$jar" \
     >>"$LOG_FILE" 2>&1 & then
     echo $! > "$PID_FILE"
     echo "Server started with PID $(cat "$PID_FILE") (logs: $LOG_FILE)"
@@ -105,10 +97,8 @@ status_server() {
 
 run_foreground() {
   ensure_env
-  uv run --cache-dir "$CACHE_DIR" -- python -m server.app
+  spring_run_packaged_app
 }
-
-ensure_config
 
 case "${1:-}" in
   start)

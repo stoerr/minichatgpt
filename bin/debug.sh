@@ -3,11 +3,11 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)
 PROJECT_ROOT=$(cd -- "$SCRIPT_DIR/.." >/dev/null 2>&1 && pwd)
-CACHE_DIR="$PROJECT_ROOT/.uv-cache"
-CONFIG_FILE="$PROJECT_ROOT/minichatgpt.conf"
+source "$SCRIPT_DIR/_spring_common.sh"
 PID_FILE="$PROJECT_ROOT/minichatgpt-debug.pid"
 LOG_DIR="$PROJECT_ROOT/logs"
 REQUEST_LOG_DIR="$LOG_DIR/requests"
+MODEL_LOG_DIR="$LOG_DIR/model"
 LOG_FILE="$LOG_DIR/minichatgpt-debug.log"
 
 usage() {
@@ -23,19 +23,10 @@ Commands:
 USAGE
 }
 
-ensure_config() {
-  if [ ! -f "$CONFIG_FILE" ]; then
-    echo "Configuration file not found at $CONFIG_FILE" >&2
-    exit 1
-  fi
-}
-
 ensure_env() {
-  mkdir -p "$CACHE_DIR" "$LOG_DIR" "$REQUEST_LOG_DIR"
-  cd "$PROJECT_ROOT"
-  if ! uv sync --cache-dir "$CACHE_DIR"; then
-    echo "Warning: uv sync failed (possibly offline). Continuing with existing venv." >&2
-  fi
+  mkdir -p "$LOG_DIR" "$REQUEST_LOG_DIR" "$MODEL_LOG_DIR"
+  spring_prepare_common_env "$PROJECT_ROOT"
+  spring_exec_jar "$PROJECT_ROOT" >/dev/null
 }
 
 is_running() {
@@ -55,12 +46,15 @@ start_server() {
     return 0
   fi
   ensure_env
-  # Export REQUEST_LOG_DIR so the application writes per-request logs there
-  export REQUEST_LOG_DIR="$REQUEST_LOG_DIR"
-  if nohup REQUEST_LOG_DIR="$REQUEST_LOG_DIR" uv run --cache-dir "$CACHE_DIR" -- python -m server.app \
+  local jar
+  jar=$(spring_exec_jar "$PROJECT_ROOT")
+  export MINICHATGPT_SERVER_REQUEST_LOG_DIR="$REQUEST_LOG_DIR"
+  export MINICHATGPT_SERVER_MODEL_LOG_DIR="$MODEL_LOG_DIR"
+  if nohup MINICHATGPT_SERVER_REQUEST_LOG_DIR="$REQUEST_LOG_DIR" MINICHATGPT_SERVER_MODEL_LOG_DIR="$MODEL_LOG_DIR" \
+    "$(spring_java_bin)" ${JAVA_OPTS:-} -jar "$jar" \
     >>"$LOG_FILE" 2>&1 & then
     echo $! > "$PID_FILE"
-    echo "Server started with PID $(cat "$PID_FILE") (logs: $LOG_FILE, request logs: $REQUEST_LOG_DIR)"
+    echo "Server started with PID $(cat "$PID_FILE") (logs: $LOG_FILE, request logs: $REQUEST_LOG_DIR, model logs: $MODEL_LOG_DIR)"
   else
     echo "Failed to start server" >&2
     return 1
@@ -108,11 +102,10 @@ status_server() {
 
 run_foreground() {
   ensure_env
-  export REQUEST_LOG_DIR="$REQUEST_LOG_DIR"
-  REQUEST_LOG_DIR="$REQUEST_LOG_DIR" uv run --cache-dir "$CACHE_DIR" -- python -m server.app
+  export MINICHATGPT_SERVER_REQUEST_LOG_DIR="$REQUEST_LOG_DIR"
+  export MINICHATGPT_SERVER_MODEL_LOG_DIR="$MODEL_LOG_DIR"
+  spring_run_packaged_app
 }
-
-ensure_config
 
 case "${1:-}" in
   start)

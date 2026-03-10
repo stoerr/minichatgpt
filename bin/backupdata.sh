@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Backup the data directory to a specified location. Assumes the server is stopped!
-# Example script, customized for my own setup - you will likely need to modify this for your own environment.
+# Backup the Spring/H2 data directory to a specified location. Assumes the app is stopped.
 set -euo pipefail
 
-# Defaults (same as original behavior)
 BACKUPDIR="../minichatgpt-data"
-DATAFILE="data/chat.db"
+DATAFILE="data/minichatgpt.mv.db"
 
 usage() {
   cat <<EOF
@@ -16,7 +14,7 @@ Usage: $0 [-f DATAFILE] [-b BACKUPDIR] [-h]
   -h             show this help and exit
 
 Example:
-  $0 -f data/chat.db -b ../minichatgpt-data
+  $0 -f data/minichatgpt.mv.db -b ../minichatgpt-data
 EOF
 }
 
@@ -33,7 +31,7 @@ done
 
 # exit if either of those does not exist
 if [ ! -f "$DATAFILE" ]; then
-  echo "Error: Data file $DATAFILE not found. Please run this script from the correct directory and ensure the server is stopped." >&2
+  echo "Error: Data file $DATAFILE not found. Ensure the Spring app has created the H2 database and is stopped." >&2
   exit 1
 fi
 if [ ! -d "$BACKUPDIR" ]; then
