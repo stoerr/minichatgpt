@@ -13,7 +13,7 @@ import java.util.Map;
 public class JsonMapConverter implements AttributeConverter<Map<String, Object>, String> {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-    private static final TypeReference<LinkedHashMap<String, Object>> TYPE = new TypeReference<>() { };
+    static final TypeReference<LinkedHashMap<String, Object>> TYPE = new TypeReference<>() { };
 
     @Override
     public String convertToDatabaseColumn(Map<String, Object> attribute) {

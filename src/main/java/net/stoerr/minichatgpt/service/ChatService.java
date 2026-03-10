@@ -1,9 +1,7 @@
 package net.stoerr.minichatgpt.service;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import net.stoerr.minichatgpt.ai.ChatClientFacade;
 import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import net.stoerr.minichatgpt.dto.ChatRequestDto;
@@ -104,7 +102,7 @@ public class ChatService {
                 request.message(),
                 parentId,
                 true,
-                Map.of(),
+                MessageMetadata.empty(),
                 List.of(),
                 null,
                 null
@@ -120,7 +118,7 @@ public class ChatService {
         if (!Boolean.FALSE.equals(request.canvasEnabled()) && Boolean.TRUE.equals(request.canvasAiEditEnabled())) {
             toolExecutionService.registerCanvasUpdate(toolContext, conversationService, conversation.getId(), canvasUpdateState);
         }
-        List<Map<String, String>> searchRuns = new ArrayList<>();
+        List<SearchToolRun> searchRuns = new ArrayList<>();
         if (history.conversation().isSearchAgentEnabled() && searchAgentService.isConfigured()) {
             toolExecutionService.registerSearchAgent(toolContext, searchAgentClient, searchRuns);
         }
@@ -136,10 +134,7 @@ public class ChatService {
         String reply = chatClientFacade.generateReply(prompt, toolContext.toolObjects());
         modelLoggingService.write("chat-reply-" + conversation.getId() + ".txt", reply);
 
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        if (!searchRuns.isEmpty()) {
-            metadata.put("search_tool_runs", searchRuns);
-        }
+        MessageMetadata metadata = new MessageMetadata(searchRuns);
         conversationService.appendMessage(
                 conversationService.getConversationOrThrow(conversation.getId()),
                 "assistant",

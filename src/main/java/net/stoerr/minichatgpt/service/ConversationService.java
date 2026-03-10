@@ -4,7 +4,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -119,8 +118,8 @@ public class ConversationService {
             String content,
             Long parentId,
             boolean activate,
-            Map<String, Object> metadata,
-            List<Map<String, Object>> toolCalls,
+            MessageMetadata metadata,
+            List<ToolCallSpec> toolCalls,
             String toolCallId,
             String toolName
     ) {
@@ -130,8 +129,8 @@ public class ConversationService {
         message.setParentId(parentId);
         message.setRole(role);
         message.setContent(content);
-        message.setMetadata(metadata);
-        message.setToolCalls(toolCalls);
+        message.setMetadata(metadata == null ? MessageMetadata.empty() : metadata);
+        message.setToolCalls(toolCalls == null ? List.of() : toolCalls);
         message.setToolCallId(toolCallId);
         message.setToolName(toolName);
         message.setCreatedAt(now);
@@ -154,21 +153,15 @@ public class ConversationService {
     @Transactional
     public void seedDatetimeToolCall(ConversationEntity conversation) {
         String toolCallId = "call_" + UUID.randomUUID().toString().replace("-", "");
-        List<Map<String, Object>> toolCalls = List.of(
-                Map.of(
-                        "id", toolCallId,
-                        "type", "function",
-                        "function", Map.of("name", "current_datetime", "arguments", "{}")
-                )
-        );
-        MessageEntity assistant = appendMessage(conversation, "assistant", "", null, true, Map.of(), toolCalls, null, null);
+        List<ToolCallSpec> toolCalls = List.of(ToolCallSpec.of(toolCallId, "current_datetime", "{}"));
+        MessageEntity assistant = appendMessage(conversation, "assistant", "", null, true, MessageMetadata.empty(), toolCalls, null, null);
         appendMessage(
                 conversation,
                 "tool",
                 Support.currentDateTimeString(),
                 assistant.getId(),
                 true,
-                Map.of(),
+                MessageMetadata.empty(),
                 List.of(),
                 toolCallId,
                 "current_datetime"
@@ -181,7 +174,7 @@ public class ConversationService {
         if (messages.isEmpty()) {
             return List.of();
         }
-        Map<Long, MessageEntity> byId = new LinkedHashMap<>();
+        Map<Long, MessageEntity> byId = new HashMap<>();
         Map<Long, List<MessageEntity>> childrenByParent = new HashMap<>();
         for (MessageEntity message : messages) {
             byId.put(message.getId(), message);
@@ -291,8 +284,8 @@ public class ConversationService {
     public ConversationEntity replaceWithCompactMessage(String conversationId, String content) {
         ConversationEntity conversation = getConversationOrThrow(conversationId);
         messageRepository.deleteByConversation_Id(conversationId);
-        MessageEntity root = appendMessage(conversation, "user", "What did we talk about?", null, true, Map.of(), List.of(), null, null);
-        appendMessage(conversation, "assistant", content, root.getId(), true, Map.of(), List.of(), null, null);
+        MessageEntity root = appendMessage(conversation, "user", "What did we talk about?", null, true, MessageMetadata.empty(), List.of(), null, null);
+        appendMessage(conversation, "assistant", content, root.getId(), true, MessageMetadata.empty(), List.of(), null, null);
         conversation.setRootMessageId(root.getId());
         return conversationRepository.save(conversation);
     }

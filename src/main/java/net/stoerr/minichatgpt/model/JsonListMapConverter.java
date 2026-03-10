@@ -14,7 +14,7 @@ import java.util.Map;
 public class JsonListMapConverter implements AttributeConverter<List<Map<String, Object>>, String> {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-    private static final TypeReference<List<Map<String, Object>>> TYPE = new TypeReference<>() { };
+    static final TypeReference<List<Map<String, Object>>> TYPE = new TypeReference<>() { };
 
     @Override
     public String convertToDatabaseColumn(List<Map<String, Object>> attribute) {

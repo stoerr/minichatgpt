@@ -69,7 +69,7 @@ public class ConversationMapper {
             Long branchPrevId,
             Long branchNextId
     ) {
-        List<Map<String, Object>> toolCalls = entity.getToolCalls() == null || entity.getToolCalls().isEmpty() ? null : entity.getToolCalls();
+        List<net.stoerr.minichatgpt.service.ToolCallSpec> toolCalls = entity.getToolCalls() == null || entity.getToolCalls().isEmpty() ? null : entity.getToolCalls();
         String toolCallId = entity.getToolCallId();
         String toolName = entity.getToolName();
         return new MessageDto(

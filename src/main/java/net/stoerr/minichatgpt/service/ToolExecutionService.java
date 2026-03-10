@@ -2,7 +2,6 @@ package net.stoerr.minichatgpt.service;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -30,7 +29,7 @@ public class ToolExecutionService {
         context.instructions().add("update_canvas(markdown, summary?): update the shared markdown canvas if the user asks you to edit or restructure it.");
     }
 
-    public void registerSearchAgent(ToolContext context, SearchAgentClient searchAgentClient, List<Map<String, String>> searchRuns) {
+    public void registerSearchAgent(ToolContext context, SearchAgentClient searchAgentClient, List<SearchToolRun> searchRuns) {
         context.toolObjects().add(new SearchAgentTools(searchAgentClient, searchRuns));
         context.instructions().add("ask_search_agent(search_task): run a live web search. The search_task should be a clear instruction for the subagent, specifying the topic, required data points, constraints, and preferred source types.");
     }
@@ -99,9 +98,9 @@ public class ToolExecutionService {
 
     static class SearchAgentTools {
         private final SearchAgentClient searchAgentClient;
-        private final List<Map<String, String>> searchRuns;
+        private final List<SearchToolRun> searchRuns;
 
-        SearchAgentTools(SearchAgentClient searchAgentClient, List<Map<String, String>> searchRuns) {
+        SearchAgentTools(SearchAgentClient searchAgentClient, List<SearchToolRun> searchRuns) {
             this.searchAgentClient = searchAgentClient;
             this.searchRuns = searchRuns;
         }
@@ -112,7 +111,7 @@ public class ToolExecutionService {
         ) {
             String task = searchTask == null ? "" : searchTask.trim();
             String answer = searchAgentClient.search(task);
-            searchRuns.add(Map.of("search_task", task, "answer", answer));
+            searchRuns.add(new SearchToolRun(task, answer));
             return answer;
         }
     }

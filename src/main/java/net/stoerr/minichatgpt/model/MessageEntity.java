@@ -11,10 +11,9 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
+import net.stoerr.minichatgpt.service.MessageMetadata;
+import net.stoerr.minichatgpt.service.ToolCallSpec;
 
 @Entity
 @Table(name = "messages")
@@ -40,13 +39,13 @@ public class MessageEntity {
     @Column(nullable = false, columnDefinition = "clob")
     private String content;
 
-    @Convert(converter = JsonMapConverter.class)
+    @Convert(converter = MessageMetadataConverter.class)
     @Column(name = "metadata", nullable = false, columnDefinition = "clob")
-    private Map<String, Object> metadata = new LinkedHashMap<>();
+    private MessageMetadata metadata = MessageMetadata.empty();
 
-    @Convert(converter = JsonListMapConverter.class)
+    @Convert(converter = ToolCallSpecListConverter.class)
     @Column(name = "tool_calls", columnDefinition = "clob")
-    private List<Map<String, Object>> toolCalls = new ArrayList<>();
+    private List<ToolCallSpec> toolCalls = List.of();
 
     @Column(name = "tool_call_id")
     private String toolCallId;
@@ -69,10 +68,10 @@ public class MessageEntity {
     public void setRole(String role) { this.role = role; }
     public String getContent() { return content; }
     public void setContent(String content) { this.content = content; }
-    public Map<String, Object> getMetadata() { return metadata; }
-    public void setMetadata(Map<String, Object> metadata) { this.metadata = metadata == null ? new LinkedHashMap<>() : metadata; }
-    public List<Map<String, Object>> getToolCalls() { return toolCalls; }
-    public void setToolCalls(List<Map<String, Object>> toolCalls) { this.toolCalls = toolCalls == null ? new ArrayList<>() : toolCalls; }
+    public MessageMetadata getMetadata() { return metadata; }
+    public void setMetadata(MessageMetadata metadata) { this.metadata = metadata == null ? MessageMetadata.empty() : metadata; }
+    public List<ToolCallSpec> getToolCalls() { return toolCalls; }
+    public void setToolCalls(List<ToolCallSpec> toolCalls) { this.toolCalls = toolCalls == null ? List.of() : toolCalls; }
     public String getToolCallId() { return toolCallId; }
     public void setToolCallId(String toolCallId) { this.toolCallId = toolCallId; }
     public String getToolName() { return toolName; }
