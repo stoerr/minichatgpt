@@ -8,5 +8,6 @@ cd "$PROJECT_ROOT"
 
 export APP_TOKEN=test-token
 export SYNC_TOKEN=sync-token
+export MINICHATGPT_SERVER_MODEL_LOG_DIR="${MINICHATGPT_SERVER_MODEL_LOG_DIR:-$PROJECT_ROOT/logs/model}"
 
 mvn spring-boot:run
