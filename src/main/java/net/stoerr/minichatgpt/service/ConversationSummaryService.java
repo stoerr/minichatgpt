@@ -1,0 +1,19 @@
+package net.stoerr.minichatgpt.service;
+
+import java.util.List;
+import net.stoerr.minichatgpt.model.MessageEntity;
+import org.springframework.stereotype.Service;
+
+@Service
+public class ConversationSummaryService {
+
+    public String compactSummary(List<MessageEntity> messages) {
+        StringBuilder builder = new StringBuilder("Let me summarize our previous conversation:");
+        for (MessageEntity message : messages) {
+            if ("user".equals(message.getRole()) || "assistant".equals(message.getRole())) {
+                builder.append("\n- ").append(message.getRole()).append(": ").append(message.getContent());
+            }
+        }
+        return builder.toString();
+    }
+}

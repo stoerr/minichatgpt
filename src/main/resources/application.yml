@@ -1,15 +1,49 @@
 spring:
+  jackson:
+    property-naming-strategy: SNAKE_CASE
   datasource:
-    url: jdbc:sqlite:${APP_DATA_PATH:./data}/minichat.db
-    driver-class-name: org.sqlite.JDBC
+    url: jdbc:h2:file:${APP_DATA_PATH:./data}/minichatgpt;MODE=PostgreSQL
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
   jpa:
     hibernate:
       ddl-auto: none
     show-sql: false
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
   flyway:
-    enabled: false
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
 
-# Server port (optional)
 server:
   port: 8080
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+minichatgpt:
+  server:
+    static-dir: ${APP_STATIC_DIR:./static}
+    request-log-dir:
+    model-log-dir:
+  auth:
+    token: ${APP_TOKEN:}
+  sync:
+    token: ${SYNC_TOKEN:}
+    max-file-bytes: ${SYNC_MAX_FILE_BYTES:10485760}
+  openai:
+    api-key: ${OPENAI_API_KEY:}
+    chat-model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
+    summarizer-model: ${OPENAI_SUMMARIZER_MODEL:gpt-4o-mini}
+    embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+    tts-voice: ${OPENAI_TTS_VOICE:alloy}
+    tts-format: ${OPENAI_TTS_FORMAT:wav}
