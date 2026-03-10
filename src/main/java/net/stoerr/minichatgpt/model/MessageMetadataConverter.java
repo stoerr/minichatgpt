@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 import java.io.IOException;
+import net.stoerr.minichatgpt.service.JsonSupport;
 import net.stoerr.minichatgpt.service.MessageMetadata;
 
 @Converter
@@ -15,7 +16,7 @@ public class MessageMetadataConverter implements AttributeConverter<MessageMetad
     @Override
     public String convertToDatabaseColumn(MessageMetadata attribute) {
         try {
-            return OBJECT_MAPPER.writeValueAsString(attribute == null ? MessageMetadata.empty().toMap() : attribute.toMap());
+            return OBJECT_MAPPER.writeValueAsString(attribute == null ? MessageMetadata.empty() : attribute);
         } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Unable to serialize message metadata", exception);
         }
@@ -27,7 +28,7 @@ public class MessageMetadataConverter implements AttributeConverter<MessageMetad
             return MessageMetadata.empty();
         }
         try {
-            return MessageMetadata.fromMap(OBJECT_MAPPER.readValue(dbData, JsonMapConverter.TYPE));
+            return OBJECT_MAPPER.readValue(dbData, MessageMetadata.class);
         } catch (IOException exception) {
             return MessageMetadata.empty();
         }

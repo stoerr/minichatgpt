@@ -56,11 +56,11 @@ public class PromptAssemblyService {
             case "system" -> new SystemMessage(message.getContent());
             case "user" -> UserMessage.builder()
                     .text(message.getContent())
-                    .metadata(message.getMetadata().toMap())
+                    .metadata(JsonSupport.asMap(message.getMetadata()))
                     .build();
             case "assistant" -> AssistantMessage.builder()
                     .content(message.getContent())
-                    .properties(message.getMetadata().toMap())
+                    .properties(JsonSupport.asMap(message.getMetadata()))
                     .toolCalls(message.getToolCalls().stream()
                             .map(tool -> new AssistantMessage.ToolCall(
                                     tool.id(),
@@ -76,7 +76,7 @@ public class PromptAssemblyService {
                             message.getToolName(),
                             message.getContent()
                     )))
-                    .metadata(message.getMetadata().toMap())
+                    .metadata(JsonSupport.asMap(message.getMetadata()))
                     .build();
             default -> new UserMessage(message.getContent());
         };
