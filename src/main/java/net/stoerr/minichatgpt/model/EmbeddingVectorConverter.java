@@ -2,23 +2,22 @@ package net.stoerr.minichatgpt.model;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import net.stoerr.minichatgpt.service.JsonSupport;
 
 @Converter
 public class EmbeddingVectorConverter implements AttributeConverter<List<Double>, String> {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final TypeReference<List<Double>> TYPE = new TypeReference<>() { };
 
     @Override
     public String convertToDatabaseColumn(List<Double> attribute) {
         try {
-            return OBJECT_MAPPER.writeValueAsString(attribute == null ? List.of() : attribute);
+            return JsonSupport.mapper().writeValueAsString(attribute == null ? List.of() : attribute);
         } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Unable to serialize embedding", exception);
         }
@@ -30,9 +29,9 @@ public class EmbeddingVectorConverter implements AttributeConverter<List<Double>
             return new ArrayList<>();
         }
         try {
-            return OBJECT_MAPPER.readValue(dbData, TYPE);
+            return JsonSupport.mapper().readValue(dbData, TYPE);
         } catch (IOException exception) {
-            return new ArrayList<>();
+            throw new IllegalArgumentException("Unable to deserialize embedding", exception);
         }
     }
 }

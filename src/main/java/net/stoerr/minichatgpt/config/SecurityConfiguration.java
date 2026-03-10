@@ -1,5 +1,6 @@
 package net.stoerr.minichatgpt.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import net.stoerr.minichatgpt.auth.AppTokenAuthenticationFilter;
 import net.stoerr.minichatgpt.auth.AuthenticationFailureHandler;
 import net.stoerr.minichatgpt.auth.SyncTokenAuthenticationFilter;
@@ -34,7 +35,7 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    AuthenticationFailureHandler authenticationFailureHandler() {
-        return new AuthenticationFailureHandler();
+    AuthenticationFailureHandler authenticationFailureHandler(ObjectMapper objectMapper) {
+        return new AuthenticationFailureHandler(objectMapper);
     }
 }

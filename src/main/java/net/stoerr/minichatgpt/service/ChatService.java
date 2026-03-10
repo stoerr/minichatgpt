@@ -23,7 +23,6 @@ public class ChatService {
     private final ConversationService conversationService;
     private final ProjectService projectService;
     private final DocumentSearchService documentSearchService;
-    private final SearchAgentService searchAgentService;
     private final SearchAgentClient searchAgentClient;
     private final TitleGenerationService titleGenerationService;
     private final PromptAssemblyService promptAssemblyService;
@@ -36,7 +35,6 @@ public class ChatService {
             ConversationService conversationService,
             ProjectService projectService,
             DocumentSearchService documentSearchService,
-            SearchAgentService searchAgentService,
             SearchAgentClient searchAgentClient,
             TitleGenerationService titleGenerationService,
             PromptAssemblyService promptAssemblyService,
@@ -48,7 +46,6 @@ public class ChatService {
         this.conversationService = conversationService;
         this.projectService = projectService;
         this.documentSearchService = documentSearchService;
-        this.searchAgentService = searchAgentService;
         this.searchAgentClient = searchAgentClient;
         this.titleGenerationService = titleGenerationService;
         this.promptAssemblyService = promptAssemblyService;
@@ -60,47 +57,18 @@ public class ChatService {
     @Transactional
     public ChatResponseDto chat(ChatRequestDto request) {
         String conversationId = request.conversationId();
-        ConversationEntity conversation;
-        ProjectEntity project;
         if ((request.editFromIndex() != null || request.editMessageId() != null) && conversationId == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot edit a message in a new conversation");
         }
-        if (conversationId == null || conversationId.isBlank()) {
-            String projectId = request.projectId() == null || request.projectId().isBlank()
-                    ? DatabaseInitializationService.DEFAULT_PROJECT_ID
-                    : request.projectId();
-            project = projectService.getProjectOrThrow(projectId);
-            String title = titleGenerationService.titleFor(request.message());
-            conversation = conversationService.createConversation(projectId, title);
-            conversationService.seedDatetimeToolCall(conversation);
-        } else {
-            conversation = conversationService.getConversationOrThrow(conversationId);
-            project = conversation.getProject();
-        }
-
-        if (request.canvasMarkdown() != null) {
-            conversation = conversationService.updateCanvas(conversation.getId(), request.canvasMarkdown(), "user");
-        }
-        if (request.searchAgentEnabled() != null) {
-            conversation = conversationService.setSearchAgentEnabled(conversation.getId(), request.searchAgentEnabled());
-        }
-
-        Long parentId = null;
-        if (request.editFromIndex() != null || request.editMessageId() != null) {
-            MessageEntity target = conversationService.findEditableMessage(conversation.getId(), request.editFromIndex(), request.editMessageId());
-            parentId = target.getParentId();
-        } else {
-            List<MessageEntity> activeMessages = conversationService.getConversationViewOrThrow(conversation.getId()).activeMessages();
-            if (!activeMessages.isEmpty()) {
-                parentId = activeMessages.get(activeMessages.size() - 1).getId();
-            }
-        }
+        ChatContext chatContext = prepareChatContext(request);
+        ConversationEntity conversation = chatContext.conversation();
+        ProjectEntity project = chatContext.project();
 
         MessageEntity userMessage = conversationService.appendMessage(
                 conversation,
                 "user",
                 request.message(),
-                parentId,
+                chatContext.parentId(),
                 true,
                 MessageMetadata.empty(),
                 List.of(),
@@ -119,7 +87,7 @@ public class ChatService {
             toolExecutionService.registerCanvasUpdate(toolContext, conversationService, conversation.getId(), canvasUpdateState);
         }
         List<SearchToolRun> searchRuns = new ArrayList<>();
-        if (history.conversation().isSearchAgentEnabled() && searchAgentService.isConfigured()) {
+        if (history.conversation().isSearchAgentEnabled() && searchAgentClient.isConfigured()) {
             toolExecutionService.registerSearchAgent(toolContext, searchAgentClient, searchRuns);
         }
 
@@ -147,18 +115,62 @@ public class ChatService {
                 null
         );
 
-        ConversationView updatedView = conversationService.getConversationViewOrThrow(conversation.getId());
-        ChatResponseDto response = new ChatResponseDto(
+        return buildResponse(conversation.getId(), reply, canvasUpdateState);
+    }
+
+    private ChatContext prepareChatContext(ChatRequestDto request) {
+        String conversationId = request.conversationId();
+        ConversationEntity conversation = resolveConversation(request, conversationId);
+        ProjectEntity project = conversation.getProject();
+        if (request.canvasMarkdown() != null) {
+            conversation = conversationService.updateCanvas(conversation.getId(), request.canvasMarkdown(), "user");
+        }
+        if (request.searchAgentEnabled() != null) {
+            conversation = conversationService.setSearchAgentEnabled(conversation.getId(), request.searchAgentEnabled());
+        }
+        return new ChatContext(conversation, project, resolveParentId(request, conversation));
+    }
+
+    private ConversationEntity resolveConversation(ChatRequestDto request, String conversationId) {
+        if (conversationId != null && !conversationId.isBlank()) {
+            return conversationService.getConversationOrThrow(conversationId);
+        }
+        String projectId = request.projectId() == null || request.projectId().isBlank()
+                ? DatabaseInitializationService.DEFAULT_PROJECT_ID
+                : request.projectId();
+        projectService.getProjectOrThrow(projectId);
+        String title = titleGenerationService.titleFor(request.message());
+        ConversationEntity conversation = conversationService.createConversation(projectId, title);
+        conversationService.seedDatetimeToolCall(conversation);
+        return conversation;
+    }
+
+    private Long resolveParentId(ChatRequestDto request, ConversationEntity conversation) {
+        if (request.editFromIndex() != null || request.editMessageId() != null) {
+            MessageEntity target = conversationService.findEditableMessage(conversation.getId(), request.editFromIndex(), request.editMessageId());
+            return target.getParentId();
+        }
+        List<MessageEntity> activeMessages = conversationService.getConversationViewOrThrow(conversation.getId()).activeMessages();
+        if (activeMessages.isEmpty()) {
+            return null;
+        }
+        return activeMessages.get(activeMessages.size() - 1).getId();
+    }
+
+    private ChatResponseDto buildResponse(String conversationId, String reply, ToolExecutionService.CanvasUpdateState canvasUpdateState) {
+        ConversationView updatedView = conversationService.getConversationViewOrThrow(conversationId);
+        return new ChatResponseDto(
                 updatedView.conversation().getId(),
                 updatedView.conversation().getTitle(),
                 updatedView.conversation().getUpdatedAt().toString(),
                 updatedView.conversation().getProject().getId(),
                 reply,
-                conversationMapper.toDetail(updatedView, conversationService.branchInfo(conversation.getId())).messages(),
+                conversationMapper.toDetail(updatedView, conversationService.branchInfo(conversationId)).messages(),
                 updatedView.conversation().isSearchAgentEnabled(),
                 updatedView.conversation().getCanvasMarkdown(),
                 canvasUpdateState.getUpdatedBy()
         );
-        return response;
     }
+
+    private record ChatContext(ConversationEntity conversation, ProjectEntity project, Long parentId) { }
 }

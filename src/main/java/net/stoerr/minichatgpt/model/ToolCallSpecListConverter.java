@@ -2,22 +2,20 @@ package net.stoerr.minichatgpt.model;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 import java.io.IOException;
 import java.util.List;
+import net.stoerr.minichatgpt.service.JsonSupport;
 import net.stoerr.minichatgpt.service.ToolCallSpec;
 
 @Converter
 public class ToolCallSpecListConverter implements AttributeConverter<List<ToolCallSpec>, String> {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-
     @Override
     public String convertToDatabaseColumn(List<ToolCallSpec> attribute) {
         try {
-            return OBJECT_MAPPER.writeValueAsString(attribute == null ? List.of() : attribute);
+            return JsonSupport.mapper().writeValueAsString(attribute == null ? List.of() : attribute);
         } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Unable to serialize tool call list", exception);
         }
@@ -29,9 +27,9 @@ public class ToolCallSpecListConverter implements AttributeConverter<List<ToolCa
             return List.of();
         }
         try {
-            return OBJECT_MAPPER.readValue(dbData, new TypeReference<List<ToolCallSpec>>() { });
+            return JsonSupport.mapper().readValue(dbData, new TypeReference<List<ToolCallSpec>>() { });
         } catch (IOException exception) {
-            return List.of();
+            throw new IllegalArgumentException("Unable to deserialize tool call list", exception);
         }
     }
 }
