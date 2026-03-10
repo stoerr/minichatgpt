@@ -95,7 +95,7 @@ public class MiniChatGptProperties {
         private String baseUrl = "";
         private String chatModel = "gpt-4o-mini";
         private String summarizerModel = "gpt-4o-mini";
-        private String searchModel = "gpt-4o-mini";
+        private String searchModel = "gpt-4o-search-preview";
         private String embeddingModel = "text-embedding-3-small";
         private String transcriptionModel = "gpt-4o-transcribe";
         private String ttsModel = "gpt-4o-mini-tts";

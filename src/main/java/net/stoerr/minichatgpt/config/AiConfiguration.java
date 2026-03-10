@@ -13,6 +13,7 @@ import net.stoerr.minichatgpt.ai.SpringAiDocumentSummarizer;
 import net.stoerr.minichatgpt.ai.SpringAiEmbeddingService;
 import net.stoerr.minichatgpt.ai.SpeechTranscriptionService;
 import net.stoerr.minichatgpt.ai.TextToSpeechService;
+import net.stoerr.minichatgpt.service.ModelLoggingService;
 import org.springframework.ai.openai.OpenAiAudioSpeechModel;
 import org.springframework.ai.openai.OpenAiAudioSpeechOptions;
 import org.springframework.ai.openai.OpenAiAudioTranscriptionModel;
@@ -23,12 +24,11 @@ import org.springframework.ai.openai.OpenAiEmbeddingModel;
 import org.springframework.ai.openai.OpenAiEmbeddingOptions;
 import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.ai.openai.api.OpenAiAudioApi;
-import org.springframework.ai.openai.api.OpenAiApi.ChatCompletionRequest.WebSearchOptions;
 import org.springframework.ai.openai.api.OpenAiAudioApi.SpeechRequest.AudioResponseFormat;
 import org.springframework.ai.openai.api.OpenAiAudioApi.TranscriptResponseFormat;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.util.StringUtils;
 
 @Configuration
@@ -117,13 +117,8 @@ public class AiConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(SearchAgentClient.class)
-    SearchAgentClient searchAgentClient(OpenAiChatModel openAiChatModel, MiniChatGptProperties properties) {
-        OpenAiChatOptions options = OpenAiChatOptions.builder()
-                .model(properties.getOpenai().getSearchModel())
-                .webSearchOptions(new WebSearchOptions(WebSearchOptions.SearchContextSize.MEDIUM, null))
-                .temperature(0.2)
-                .build();
-        return new OpenAiSearchAgentClient(openAiChatModel, options);
+    SearchAgentClient searchAgentClient(OpenAiApi openAiApi, MiniChatGptProperties properties, ModelLoggingService modelLoggingService) {
+        return new OpenAiSearchAgentClient(openAiApi, properties.getOpenai().getSearchModel(), modelLoggingService);
     }
 
     private void requireApiKey(MiniChatGptProperties.OpenAi openAi) {
