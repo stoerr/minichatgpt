@@ -3,10 +3,11 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)
 PROJECT_ROOT=$(cd -- "$SCRIPT_DIR/.." >/dev/null 2>&1 && pwd)
-CACHE_DIR="${CACHE_DIR:-$PROJECT_ROOT/.uv-cache}"
+source "$SCRIPT_DIR/_spring_common.sh"
 
-mkdir -p "$CACHE_DIR"
-cd "$PROJECT_ROOT"
+export APP_TOKEN="${APP_TOKEN:-test-token}"
+export SYNC_TOKEN="${SYNC_TOKEN:-sync-token}"
+export MINICHATGPT_SERVER_MODEL_LOG_DIR="${MINICHATGPT_SERVER_MODEL_LOG_DIR:-$PROJECT_ROOT/logs/model}"
+mkdir -p "$MINICHATGPT_SERVER_MODEL_LOG_DIR"
 
-uv sync --extra dev --cache-dir "$CACHE_DIR"
-uv run --cache-dir "$CACHE_DIR" -- pytest "$@"
+spring_run_packaged_app "$@"
