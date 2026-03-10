@@ -56,17 +56,17 @@ public class PromptAssemblyService {
             case "system" -> new SystemMessage(message.getContent());
             case "user" -> UserMessage.builder()
                     .text(message.getContent())
-                    .metadata(message.getMetadata())
+                    .metadata(message.getMetadata().toMap())
                     .build();
             case "assistant" -> AssistantMessage.builder()
                     .content(message.getContent())
-                    .properties(message.getMetadata())
-                    .toolCalls(message.getToolCalls() == null ? List.of() : message.getToolCalls().stream()
+                    .properties(message.getMetadata().toMap())
+                    .toolCalls(message.getToolCalls().stream()
                             .map(tool -> new AssistantMessage.ToolCall(
-                                    String.valueOf(tool.get("id")),
-                                    String.valueOf(tool.getOrDefault("type", "function")),
-                                    String.valueOf(((java.util.Map<?, ?>) tool.get("function")).get("name")),
-                                    String.valueOf(((java.util.Map<?, ?>) tool.get("function")).get("arguments"))
+                                    tool.id(),
+                                    tool.type(),
+                                    tool.function().name(),
+                                    tool.function().arguments()
                             ))
                             .toList())
                     .build();
@@ -76,7 +76,7 @@ public class PromptAssemblyService {
                             message.getToolName(),
                             message.getContent()
                     )))
-                    .metadata(message.getMetadata())
+                    .metadata(message.getMetadata().toMap())
                     .build();
             default -> new UserMessage(message.getContent());
         };

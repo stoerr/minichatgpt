@@ -2,9 +2,7 @@ package net.stoerr.minichatgpt.service;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import net.stoerr.minichatgpt.ai.EmbeddingService;
 import net.stoerr.minichatgpt.model.DocumentChunkEntity;
 import net.stoerr.minichatgpt.model.DocumentEntity;
@@ -36,50 +34,50 @@ public class DocumentSearchService {
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Object> searchProject(String projectId, String query, int topK) {
+    public DocumentSearchResponse searchProject(String projectId, String query, int topK) {
         List<Double> queryEmbedding = embeddingService.embed(query);
-        List<Map<String, Object>> chunkResults = searchChunks(projectId, queryEmbedding, topK);
+        List<DocumentSearchResult> chunkResults = searchChunks(projectId, queryEmbedding, topK);
         if (!chunkResults.isEmpty()) {
-            return Map.of("results", chunkResults);
+            return new DocumentSearchResponse(chunkResults);
         }
-        return Map.of("results", searchDocuments(projectId, queryEmbedding, topK));
+        return new DocumentSearchResponse(searchDocuments(projectId, queryEmbedding, topK));
     }
 
-    private List<Map<String, Object>> searchChunks(String projectId, List<Double> queryEmbedding, int topK) {
+    private List<DocumentSearchResult> searchChunks(String projectId, List<Double> queryEmbedding, int topK) {
         double queryNorm = Support.norm(queryEmbedding);
-        List<Map<String, Object>> results = new ArrayList<>();
+        List<DocumentSearchResult> results = new ArrayList<>();
         for (DocumentChunkEntity chunk : chunkRepository.findByProject_Id(projectId)) {
             double score = cosineSimilarity(queryEmbedding, queryNorm, chunk.getEmbedding(), chunk.getEmbeddingNorm());
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("document_id", chunk.getDocument().getId());
-            payload.put("document_name", chunk.getDocument().getName());
-            payload.put("heading", chunk.getHeading());
-            payload.put("score", round(score));
-            payload.put("summary", chunk.getSummary());
-            payload.put("snippet", chunk.getContent());
-            payload.put("updated_at", chunk.getUpdatedAt().toString());
-            results.add(payload);
+            results.add(new DocumentSearchResult(
+                    chunk.getDocument().getId(),
+                    chunk.getDocument().getName(),
+                    chunk.getHeading(),
+                    round(score),
+                    chunk.getSummary(),
+                    chunk.getContent(),
+                    chunk.getUpdatedAt().toString()
+            ));
         }
-        results.sort(Comparator.comparingDouble(item -> -((Number) item.get("score")).doubleValue()));
+        results.sort(Comparator.comparingDouble(item -> -item.score()));
         return results.stream().limit(topK).toList();
     }
 
-    private List<Map<String, Object>> searchDocuments(String projectId, List<Double> queryEmbedding, int topK) {
+    private List<DocumentSearchResult> searchDocuments(String projectId, List<Double> queryEmbedding, int topK) {
         double queryNorm = Support.norm(queryEmbedding);
-        List<Map<String, Object>> results = new ArrayList<>();
+        List<DocumentSearchResult> results = new ArrayList<>();
         for (DocumentEntity document : documentRepository.findByProject_IdOrderByUpdatedAtDesc(projectId)) {
             double score = cosineSimilarity(queryEmbedding, queryNorm, document.getEmbedding(), document.getEmbeddingNorm());
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("document_id", document.getId());
-            payload.put("document_name", document.getName());
-            payload.put("heading", "Document");
-            payload.put("score", round(score));
-            payload.put("summary", document.getSummary());
-            payload.put("snippet", document.getContent());
-            payload.put("updated_at", document.getUpdatedAt().toString());
-            results.add(payload);
+            results.add(new DocumentSearchResult(
+                    document.getId(),
+                    document.getName(),
+                    "Document",
+                    round(score),
+                    document.getSummary(),
+                    document.getContent(),
+                    document.getUpdatedAt().toString()
+            ));
         }
-        results.sort(Comparator.comparingDouble(item -> -((Number) item.get("score")).doubleValue()));
+        results.sort(Comparator.comparingDouble(item -> -item.score()));
         return results.stream().limit(topK).toList();
     }
 

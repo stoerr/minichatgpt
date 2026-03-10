@@ -1,15 +1,16 @@
 package net.stoerr.minichatgpt.dto;
 
 import java.util.List;
-import java.util.Map;
+import net.stoerr.minichatgpt.service.MessageMetadata;
+import net.stoerr.minichatgpt.service.ToolCallSpec;
 
 public record MessageDto(
         long id,
         String role,
         String content,
         String createdAt,
-        Map<String, Object> metadata,
-        List<Map<String, Object>> toolCalls,
+        MessageMetadata metadata,
+        List<ToolCallSpec> toolCalls,
         String toolCallId,
         String name,
         Integer branchIndex,
