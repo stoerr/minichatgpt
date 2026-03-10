@@ -1087,6 +1087,12 @@ function buildDictationConfig(options = {}) {
 
 function buildPushToTalkConfig(context) {
   const setState = context === "overlay" ? setOverlayTalkState : setInlinePushState;
+  const input = selectors.messageInput;
+  const existingValue = input?.value || "";
+  const selectionStart = typeof input?.selectionStart === "number" ? input.selectionStart : existingValue.length;
+  const selectionEnd = typeof input?.selectionEnd === "number" ? input.selectionEnd : selectionStart;
+  const beforeCursor = existingValue.slice(0, selectionStart);
+  const afterCursor = existingValue.slice(selectionEnd);
   return {
     mode: "push-to-talk",
     context,
@@ -1101,6 +1107,25 @@ function buildPushToTalkConfig(context) {
       const trimmed = (text || "").trim();
       if (!trimmed) {
         alert("Transcript was empty.");
+        return;
+      }
+      if (context === "inline") {
+        let insertion = trimmed;
+        const needsSpaceBefore = beforeCursor && !/\s$/.test(beforeCursor);
+        if (needsSpaceBefore && !/^\s/.test(trimmed)) {
+          insertion = ` ${trimmed}`;
+        }
+        const updatedValue = `${beforeCursor}${insertion}${afterCursor}`;
+        if (input) {
+          input.value = updatedValue;
+          const caret = selectionStart + insertion.length;
+          try {
+            input.setSelectionRange(caret, caret);
+          } catch (_) {
+            // ignore selection errors
+          }
+          input.focus();
+        }
         return;
       }
       if (state.loading) {

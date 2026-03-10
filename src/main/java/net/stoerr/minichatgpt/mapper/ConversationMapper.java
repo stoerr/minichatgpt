@@ -1,6 +1,7 @@
 package net.stoerr.minichatgpt.mapper;
 
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import net.stoerr.minichatgpt.dto.ConversationDetailDto;
 import net.stoerr.minichatgpt.dto.ConversationSummaryDto;
@@ -37,6 +38,7 @@ public class ConversationMapper {
 
     public ConversationDetailDto toDetail(ConversationView view, Map<Long, ConversationService.BranchInfo> branchInfo) {
         ConversationEntity entity = view.conversation();
+        List<MessageEntity> visibleMessages = visibleMessages(view.activeMessages());
         return new ConversationDetailDto(
                 entity.getId(),
                 entity.getTitle(),
@@ -44,7 +46,7 @@ public class ConversationMapper {
                 timeMapper.format(entity.getCreatedAt()),
                 timeMapper.format(entity.getUpdatedAt()),
                 entity.isSearchAgentEnabled(),
-                view.activeMessages().stream()
+                visibleMessages.stream()
                         .map(message -> {
                             ConversationService.BranchInfo info = branchInfo.get(message.getId());
                             return info == null
@@ -56,6 +58,32 @@ public class ConversationMapper {
                 timeMapper.format(entity.getCanvasUpdatedAt()),
                 entity.getCanvasUpdatedBy()
         );
+    }
+
+    private List<MessageEntity> visibleMessages(List<MessageEntity> messages) {
+        Set<Long> hiddenIds = messages.stream()
+                .filter(this::isHiddenBootstrapDatetimeAssistant)
+                .map(MessageEntity::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        return messages.stream()
+                .filter(message -> !hiddenIds.contains(message.getId()))
+                .filter(message -> !isHiddenBootstrapDatetimeTool(message, hiddenIds))
+                .toList();
+    }
+
+    private boolean isHiddenBootstrapDatetimeAssistant(MessageEntity message) {
+        return "assistant".equals(message.getRole())
+                && (message.getContent() == null || message.getContent().isBlank())
+                && message.getToolCalls() != null
+                && message.getToolCalls().size() == 1
+                && "current_datetime".equals(message.getToolCalls().get(0).function().name());
+    }
+
+    private boolean isHiddenBootstrapDatetimeTool(MessageEntity message, Set<Long> hiddenAssistantIds) {
+        return "tool".equals(message.getRole())
+                && "current_datetime".equals(message.getToolName())
+                && message.getParentId() != null
+                && hiddenAssistantIds.contains(message.getParentId());
     }
 
     public MessageDto toMessage(MessageEntity entity) {

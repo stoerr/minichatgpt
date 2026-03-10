@@ -71,11 +71,9 @@ class ApiIntegrationTest {
 
         mockMvc.perform(get("/api/conversations/{id}", conversationId).header("X-APP-TOKEN", "test-token"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.messages.length()").value(4))
-                .andExpect(jsonPath("$.messages[0].role").value("assistant"))
-                .andExpect(jsonPath("$.messages[1].role").value("tool"))
-                .andExpect(jsonPath("$.messages[2].role").value("user"))
-                .andExpect(jsonPath("$.messages[3].role").value("assistant"));
+                .andExpect(jsonPath("$.messages.length()").value(2))
+                .andExpect(jsonPath("$.messages[0].role").value("user"))
+                .andExpect(jsonPath("$.messages[1].role").value("assistant"));
     }
 
     @Test
