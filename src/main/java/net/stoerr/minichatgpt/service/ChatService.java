@@ -5,12 +5,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.stoerr.minichatgpt.ai.ChatClientFacade;
+import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import net.stoerr.minichatgpt.dto.ChatRequestDto;
 import net.stoerr.minichatgpt.dto.ChatResponseDto;
 import net.stoerr.minichatgpt.mapper.ConversationMapper;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MessageEntity;
 import net.stoerr.minichatgpt.model.ProjectEntity;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +26,7 @@ public class ChatService {
     private final ProjectService projectService;
     private final DocumentSearchService documentSearchService;
     private final SearchAgentService searchAgentService;
+    private final SearchAgentClient searchAgentClient;
     private final TitleGenerationService titleGenerationService;
     private final PromptAssemblyService promptAssemblyService;
     private final ToolExecutionService toolExecutionService;
@@ -36,6 +39,7 @@ public class ChatService {
             ProjectService projectService,
             DocumentSearchService documentSearchService,
             SearchAgentService searchAgentService,
+            SearchAgentClient searchAgentClient,
             TitleGenerationService titleGenerationService,
             PromptAssemblyService promptAssemblyService,
             ToolExecutionService toolExecutionService,
@@ -47,6 +51,7 @@ public class ChatService {
         this.projectService = projectService;
         this.documentSearchService = documentSearchService;
         this.searchAgentService = searchAgentService;
+        this.searchAgentClient = searchAgentClient;
         this.titleGenerationService = titleGenerationService;
         this.promptAssemblyService = promptAssemblyService;
         this.toolExecutionService = toolExecutionService;
@@ -117,18 +122,18 @@ public class ChatService {
         }
         List<Map<String, String>> searchRuns = new ArrayList<>();
         if (history.conversation().isSearchAgentEnabled() && searchAgentService.isConfigured()) {
-            toolExecutionService.registerSearchAgent(toolContext, searchAgentService, searchRuns);
+            toolExecutionService.registerSearchAgent(toolContext, searchAgentClient, searchRuns);
         }
 
-        List<Map<String, Object>> prompt = promptAssemblyService.buildPrompt(
+        Prompt prompt = new Prompt(promptAssemblyService.buildPrompt(
                 project,
                 history.conversation(),
                 history.activeMessages(),
                 request,
                 toolContext.instructions()
-        );
-        modelLoggingService.write("chat-prompt-" + conversation.getId() + ".json", JsonSupport.write(prompt));
-        String reply = chatClientFacade.generateReply(prompt, toolContext.tools(), toolExecutionService.executor(toolContext));
+        ));
+        modelLoggingService.write("chat-prompt-" + conversation.getId() + ".txt", prompt.toString());
+        String reply = chatClientFacade.generateReply(prompt, toolContext.toolObjects());
         modelLoggingService.write("chat-reply-" + conversation.getId() + ".txt", reply);
 
         Map<String, Object> metadata = new LinkedHashMap<>();

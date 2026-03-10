@@ -9,15 +9,27 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
+import net.stoerr.minichatgpt.ai.ChatClientFacade;
+import net.stoerr.minichatgpt.ai.DocumentSummarizer;
+import net.stoerr.minichatgpt.ai.EmbeddingService;
+import net.stoerr.minichatgpt.ai.SearchAgentClient;
+import net.stoerr.minichatgpt.ai.SpeechTranscriptionService;
+import net.stoerr.minichatgpt.ai.TextToSpeechService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.ai.chat.prompt.Prompt;
 
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:minichatgpt-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
@@ -27,6 +39,7 @@ import org.springframework.test.web.servlet.MvcResult;
 })
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
+@Import(ApiIntegrationTest.TestAiConfiguration.class)
 class ApiIntegrationTest {
 
     @Autowired
@@ -106,5 +119,64 @@ class ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentType("audio/wav"))
                 .andExpect(content().bytes("stub audio".getBytes()));
+    }
+
+    @TestConfiguration
+    static class TestAiConfiguration {
+
+        @Bean
+        @Primary
+        ChatClientFacade testChatClientFacade() {
+            return new ChatClientFacade() {
+                @Override
+                public String generateReply(Prompt prompt, List<Object> toolObjects) {
+                    var messages = prompt.getInstructions();
+                    if (messages.isEmpty()) {
+                        return "";
+                    }
+                    return "echo: " + messages.get(messages.size() - 1).getText();
+                }
+            };
+        }
+
+        @Bean
+        @Primary
+        EmbeddingService testEmbeddingService() {
+            return text -> List.of(1.0, 2.0, 3.0);
+        }
+
+        @Bean
+        @Primary
+        DocumentSummarizer testDocumentSummarizer() {
+            return text -> "LLM:" + (text == null ? "" : text.substring(0, Math.min(20, text.length())).replace('\n', ' '));
+        }
+
+        @Bean
+        @Primary
+        SpeechTranscriptionService testSpeechTranscriptionService() {
+            return (fileBytes, filename, mimeType, prompt) -> "stub transcript";
+        }
+
+        @Bean
+        @Primary
+        TextToSpeechService testTextToSpeechService() {
+            return text -> new TextToSpeechService.SpeechResult("stub audio".getBytes(), "audio/wav");
+        }
+
+        @Bean
+        @Primary
+        SearchAgentClient testSearchAgentClient() {
+            return new SearchAgentClient() {
+                @Override
+                public boolean isConfigured() {
+                    return true;
+                }
+
+                @Override
+                public String search(String task) {
+                    return "search-results:" + task;
+                }
+            };
+        }
     }
 }
