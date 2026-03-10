@@ -92,9 +92,13 @@ public class MiniChatGptProperties {
 
     public static class OpenAi {
         private String apiKey = "";
+        private String baseUrl = "";
         private String chatModel = "gpt-4o-mini";
         private String summarizerModel = "gpt-4o-mini";
+        private String searchModel = "gpt-4o-mini";
         private String embeddingModel = "text-embedding-3-small";
+        private String transcriptionModel = "gpt-4o-transcribe";
+        private String ttsModel = "gpt-4o-mini-tts";
         private String ttsVoice = "alloy";
         private String ttsFormat = "wav";
 
@@ -104,6 +108,14 @@ public class MiniChatGptProperties {
 
         public void setApiKey(String apiKey) {
             this.apiKey = apiKey;
+        }
+
+        public String getBaseUrl() {
+            return baseUrl;
+        }
+
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl;
         }
 
         public String getChatModel() {
@@ -122,12 +134,36 @@ public class MiniChatGptProperties {
             this.summarizerModel = summarizerModel;
         }
 
+        public String getSearchModel() {
+            return searchModel;
+        }
+
+        public void setSearchModel(String searchModel) {
+            this.searchModel = searchModel;
+        }
+
         public String getEmbeddingModel() {
             return embeddingModel;
         }
 
         public void setEmbeddingModel(String embeddingModel) {
             this.embeddingModel = embeddingModel;
+        }
+
+        public String getTranscriptionModel() {
+            return transcriptionModel;
+        }
+
+        public void setTranscriptionModel(String transcriptionModel) {
+            this.transcriptionModel = transcriptionModel;
+        }
+
+        public String getTtsModel() {
+            return ttsModel;
+        }
+
+        public void setTtsModel(String ttsModel) {
+            this.ttsModel = ttsModel;
         }
 
         public String getTtsVoice() {

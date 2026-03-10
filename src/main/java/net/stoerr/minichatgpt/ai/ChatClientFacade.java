@@ -1,13 +1,8 @@
 package net.stoerr.minichatgpt.ai;
 
 import java.util.List;
-import java.util.Map;
-import java.util.function.BiFunction;
+import org.springframework.ai.chat.prompt.Prompt;
 
 public interface ChatClientFacade {
-    String generateReply(
-            List<Map<String, Object>> messages,
-            List<Map<String, Object>> tools,
-            BiFunction<String, Map<String, Object>, String> toolExecutor
-    );
+    String generateReply(Prompt prompt, List<Object> toolObjects);
 }

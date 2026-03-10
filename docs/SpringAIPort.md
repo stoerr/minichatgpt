@@ -618,3 +618,7 @@ After this document, the next implementation step should be:
 5. Add DTO classes under `net.stoerr.minichatgpt.dto`.
 6. Add JPA entities, converters, and repositories.
 7. Add empty controllers and services matching the class list above.
+
+## Implementation hints
+
+Use Context7 to look up Spring AI methods. Use Chat Client API (ChatClient) and @Tool for tools etc.

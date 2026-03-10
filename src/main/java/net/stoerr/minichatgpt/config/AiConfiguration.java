@@ -1,0 +1,148 @@
+package net.stoerr.minichatgpt.config;
+
+import io.micrometer.observation.ObservationRegistry;
+import net.stoerr.minichatgpt.ai.ChatClientFacade;
+import net.stoerr.minichatgpt.ai.DocumentSummarizer;
+import net.stoerr.minichatgpt.ai.EmbeddingService;
+import net.stoerr.minichatgpt.ai.OpenAiSearchAgentClient;
+import net.stoerr.minichatgpt.ai.OpenAiSpeechTranscriptionService;
+import net.stoerr.minichatgpt.ai.OpenAiTextToSpeechService;
+import net.stoerr.minichatgpt.ai.SearchAgentClient;
+import net.stoerr.minichatgpt.ai.SpringAiChatClient;
+import net.stoerr.minichatgpt.ai.SpringAiDocumentSummarizer;
+import net.stoerr.minichatgpt.ai.SpringAiEmbeddingService;
+import net.stoerr.minichatgpt.ai.SpeechTranscriptionService;
+import net.stoerr.minichatgpt.ai.TextToSpeechService;
+import org.springframework.ai.openai.OpenAiAudioSpeechModel;
+import org.springframework.ai.openai.OpenAiAudioSpeechOptions;
+import org.springframework.ai.openai.OpenAiAudioTranscriptionModel;
+import org.springframework.ai.openai.OpenAiAudioTranscriptionOptions;
+import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.openai.OpenAiEmbeddingModel;
+import org.springframework.ai.openai.OpenAiEmbeddingOptions;
+import org.springframework.ai.openai.api.OpenAiApi;
+import org.springframework.ai.openai.api.OpenAiAudioApi;
+import org.springframework.ai.openai.api.OpenAiApi.ChatCompletionRequest.WebSearchOptions;
+import org.springframework.ai.openai.api.OpenAiAudioApi.SpeechRequest.AudioResponseFormat;
+import org.springframework.ai.openai.api.OpenAiAudioApi.TranscriptResponseFormat;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.util.StringUtils;
+
+@Configuration
+public class AiConfiguration {
+
+    @Bean
+    OpenAiApi openAiApi(MiniChatGptProperties properties) {
+        MiniChatGptProperties.OpenAi openAi = properties.getOpenai();
+        requireApiKey(openAi);
+        OpenAiApi.Builder builder = OpenAiApi.builder().apiKey(openAi.getApiKey());
+        if (StringUtils.hasText(openAi.getBaseUrl())) {
+            builder.baseUrl(openAi.getBaseUrl());
+        }
+        return builder.build();
+    }
+
+    @Bean
+    OpenAiAudioApi openAiAudioApi(MiniChatGptProperties properties) {
+        MiniChatGptProperties.OpenAi openAi = properties.getOpenai();
+        requireApiKey(openAi);
+        OpenAiAudioApi.Builder builder = OpenAiAudioApi.builder().apiKey(openAi.getApiKey());
+        if (StringUtils.hasText(openAi.getBaseUrl())) {
+            builder.baseUrl(openAi.getBaseUrl());
+        }
+        return builder.build();
+    }
+
+    @Bean
+    OpenAiChatModel openAiChatModel(OpenAiApi openAiApi, MiniChatGptProperties properties, ObservationRegistry observationRegistry) {
+        OpenAiChatOptions options = OpenAiChatOptions.builder()
+                .model(properties.getOpenai().getChatModel())
+                .temperature(0.2)
+                .internalToolExecutionEnabled(true)
+                .build();
+        return new OpenAiChatModel(openAiApi, options, org.springframework.ai.model.tool.ToolCallingManager.builder().build(),
+                org.springframework.ai.retry.RetryUtils.DEFAULT_RETRY_TEMPLATE, observationRegistry);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(ChatClientFacade.class)
+    ChatClientFacade chatClientFacade(OpenAiChatModel openAiChatModel, MiniChatGptProperties properties) {
+        return new SpringAiChatClient(openAiChatModel, properties.getOpenai().getChatModel());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(EmbeddingService.class)
+    EmbeddingService embeddingService(OpenAiApi openAiApi, MiniChatGptProperties properties, ObservationRegistry observationRegistry) {
+        OpenAiEmbeddingModel model = new OpenAiEmbeddingModel(
+                openAiApi,
+                org.springframework.ai.document.MetadataMode.EMBED,
+                OpenAiEmbeddingOptions.builder().model(properties.getOpenai().getEmbeddingModel()).build(),
+                org.springframework.ai.retry.RetryUtils.DEFAULT_RETRY_TEMPLATE,
+                observationRegistry
+        );
+        return new SpringAiEmbeddingService(model);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(DocumentSummarizer.class)
+    DocumentSummarizer documentSummarizer(OpenAiChatModel openAiChatModel, MiniChatGptProperties properties) {
+        return new SpringAiDocumentSummarizer(openAiChatModel, properties.getOpenai().getSummarizerModel());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(SpeechTranscriptionService.class)
+    SpeechTranscriptionService speechTranscriptionService(OpenAiAudioApi openAiAudioApi, MiniChatGptProperties properties) {
+        OpenAiAudioTranscriptionOptions options = OpenAiAudioTranscriptionOptions.builder()
+                .model(properties.getOpenai().getTranscriptionModel())
+                .responseFormat(TranscriptResponseFormat.TEXT)
+                .temperature(0f)
+                .build();
+        return new OpenAiSpeechTranscriptionService(new OpenAiAudioTranscriptionModel(openAiAudioApi, options));
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(TextToSpeechService.class)
+    TextToSpeechService textToSpeechService(OpenAiAudioApi openAiAudioApi, MiniChatGptProperties properties) {
+        OpenAiAudioSpeechOptions options = OpenAiAudioSpeechOptions.builder()
+                .model(properties.getOpenai().getTtsModel())
+                .voice(properties.getOpenai().getTtsVoice())
+                .responseFormat(audioResponseFormat(properties.getOpenai().getTtsFormat()))
+                .speed(1.0)
+                .build();
+        return new OpenAiTextToSpeechService(new OpenAiAudioSpeechModel(openAiAudioApi, options), properties.getOpenai().getTtsFormat());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(SearchAgentClient.class)
+    SearchAgentClient searchAgentClient(OpenAiChatModel openAiChatModel, MiniChatGptProperties properties) {
+        OpenAiChatOptions options = OpenAiChatOptions.builder()
+                .model(properties.getOpenai().getSearchModel())
+                .webSearchOptions(new WebSearchOptions(WebSearchOptions.SearchContextSize.MEDIUM, null))
+                .temperature(0.2)
+                .build();
+        return new OpenAiSearchAgentClient(openAiChatModel, options);
+    }
+
+    private void requireApiKey(MiniChatGptProperties.OpenAi openAi) {
+        if (!StringUtils.hasText(openAi.getApiKey())) {
+            throw new IllegalStateException("OPENAI_API_KEY must be configured");
+        }
+    }
+
+    private AudioResponseFormat audioResponseFormat(String format) {
+        if (!StringUtils.hasText(format)) {
+            return AudioResponseFormat.WAV;
+        }
+        return switch (format.toLowerCase()) {
+            case "mp3" -> AudioResponseFormat.MP3;
+            case "opus" -> AudioResponseFormat.OPUS;
+            case "aac" -> AudioResponseFormat.AAC;
+            case "flac" -> AudioResponseFormat.FLAC;
+            case "wav" -> AudioResponseFormat.WAV;
+            default -> AudioResponseFormat.WAV;
+        };
+    }
+}
