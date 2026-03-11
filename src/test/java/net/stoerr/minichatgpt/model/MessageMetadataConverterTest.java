@@ -1,9 +1,7 @@
 package net.stoerr.minichatgpt.model;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import net.stoerr.minichatgpt.service.MessageMetadata;
@@ -22,16 +20,17 @@ class MessageMetadataConverterTest {
 
         String json = converter.convertToDatabaseColumn(metadata);
 
-        assertTrue(json.contains("\"search_tool_runs\""));
-        assertTrue(json.contains("\"search_task\":\"find docs\""));
-        assertTrue(json.contains("\"answer\":\"Found two relevant sources\""));
+        assertThat(json)
+                .contains("\"search_tool_runs\"")
+                .contains("\"search_task\":\"find docs\"")
+                .contains("\"answer\":\"Found two relevant sources\"");
     }
 
     @Test
     void convertToDatabaseColumnUsesEmptyMetadataForNull() {
         String json = converter.convertToDatabaseColumn(null);
 
-        assertEquals("{\"search_tool_runs\":[]}", json);
+        assertThat(json).isEqualTo("{\"search_tool_runs\":[]}");
     }
 
     @Test
@@ -44,24 +43,22 @@ class MessageMetadataConverterTest {
         String json = converter.convertToDatabaseColumn(metadata);
         MessageMetadata restored = converter.convertToEntityAttribute(json);
 
-        assertEquals(metadata, restored);
+        assertThat(restored).isEqualTo(metadata);
     }
 
     @Test
     void convertToEntityAttributeReturnsEmptyMetadataForBlankInput() {
-        assertEquals(MessageMetadata.empty(), converter.convertToEntityAttribute(null));
-        assertEquals(MessageMetadata.empty(), converter.convertToEntityAttribute(""));
-        assertEquals(MessageMetadata.empty(), converter.convertToEntityAttribute("   "));
+        assertThat(converter.convertToEntityAttribute(null)).isEqualTo(MessageMetadata.empty());
+        assertThat(converter.convertToEntityAttribute("")).isEqualTo(MessageMetadata.empty());
+        assertThat(converter.convertToEntityAttribute("   ")).isEqualTo(MessageMetadata.empty());
     }
 
     @Test
     void convertToEntityAttributeThrowsForMalformedJson() {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
-                () -> converter.convertToEntityAttribute("{not-json}")
-        );
-
-        assertEquals("Unable to deserialize message metadata", exception.getMessage());
-        assertInstanceOf(com.fasterxml.jackson.core.JsonProcessingException.class, exception.getCause());
+        assertThatThrownBy(() -> converter.convertToEntityAttribute("{not-json}"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unable to deserialize message metadata")
+                .cause()
+                .isInstanceOf(com.fasterxml.jackson.core.JsonProcessingException.class);
     }
 }

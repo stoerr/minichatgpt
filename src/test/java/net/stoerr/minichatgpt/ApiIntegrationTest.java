@@ -1,11 +1,9 @@
 package net.stoerr.minichatgpt;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -50,9 +48,11 @@ class ApiIntegrationTest {
 
     @Test
     void requiresAppToken() throws Exception {
-        mockMvc.perform(get("/api/conversations"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.detail").value("Invalid or missing X-APP-TOKEN header"));
+        MvcResult result = mockMvc.perform(get("/api/conversations")).andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(401);
+        assertThat(objectMapper.readTree(result.getResponse().getContentAsByteArray()).path("detail").asText())
+                .isEqualTo("Invalid or missing X-APP-TOKEN header");
     }
 
     @Test
@@ -61,19 +61,22 @@ class ApiIntegrationTest {
                         .header("X-APP-TOKEN", "test-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"message\":\"Hello world\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.reply").value("echo: Hello world"))
-                .andExpect(jsonPath("$.project_id").value("default"))
                 .andReturn();
 
+        assertThat(result.getResponse().getStatus()).isEqualTo(200);
         JsonNode payload = objectMapper.readTree(result.getResponse().getContentAsByteArray());
+        assertThat(payload.path("reply").asText()).isEqualTo("echo: Hello world");
+        assertThat(payload.path("project_id").asText()).isEqualTo("default");
         String conversationId = payload.get("conversation_id").asText();
 
-        mockMvc.perform(get("/api/conversations/{id}", conversationId).header("X-APP-TOKEN", "test-token"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.messages.length()").value(2))
-                .andExpect(jsonPath("$.messages[0].role").value("user"))
-                .andExpect(jsonPath("$.messages[1].role").value("assistant"));
+        MvcResult detailResult = mockMvc.perform(get("/api/conversations/{id}", conversationId).header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        JsonNode detail = objectMapper.readTree(detailResult.getResponse().getContentAsByteArray());
+
+        assertThat(detailResult.getResponse().getStatus()).isEqualTo(200);
+        assertThat(detail.path("messages")).hasSize(2);
+        assertThat(detail.path("messages").get(0).path("role").asText()).isEqualTo("user");
+        assertThat(detail.path("messages").get(1).path("role").asText()).isEqualTo("assistant");
     }
 
     @Test
@@ -85,38 +88,46 @@ class ApiIntegrationTest {
                         .content("""
                                 {"path":"docs/hello.txt","md5":"9e235e9d6d102611d28218d26606b60f","content_base64":"aGVsbG8gc3luYw=="}
                                 """))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.path").value("docs/hello.txt"))
                 .andReturn();
 
+        assertThat(create.getResponse().getStatus()).isEqualTo(201);
         JsonNode filePayload = objectMapper.readTree(create.getResponse().getContentAsByteArray());
+        assertThat(filePayload.path("path").asText()).isEqualTo("docs/hello.txt");
         String fileId = filePayload.get("id").asText();
 
-        mockMvc.perform(get("/api/projects/default/files/{id}", fileId).header("X-Sync-Token", "sync-token"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content_base64").value(contentBase64));
+        MvcResult fileDetailResult = mockMvc.perform(get("/api/projects/default/files/{id}", fileId).header("X-Sync-Token", "sync-token"))
+                .andReturn();
+        JsonNode fileDetail = objectMapper.readTree(fileDetailResult.getResponse().getContentAsByteArray());
+        assertThat(fileDetailResult.getResponse().getStatus()).isEqualTo(200);
+        assertThat(fileDetail.path("content_base64").asText()).isEqualTo(contentBase64);
 
-        mockMvc.perform(get("/api/projects/default/documents").header("X-APP-TOKEN", "test-token"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].name").value("docs/hello.txt"));
+        MvcResult documentsResult = mockMvc.perform(get("/api/projects/default/documents").header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        JsonNode documents = objectMapper.readTree(documentsResult.getResponse().getContentAsByteArray());
+        assertThat(documentsResult.getResponse().getStatus()).isEqualTo(200);
+        assertThat(documents).hasSize(1);
+        assertThat(documents.get(0).path("name").asText()).isEqualTo("docs/hello.txt");
     }
 
     @Test
     void transcribeAndTtsEndpointsUseFallbackServices() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "speech.webm", "audio/webm", "bytes".getBytes());
-        mockMvc.perform(multipart("/api/transcribe")
+        MvcResult transcriptResult = mockMvc.perform(multipart("/api/transcribe")
                         .file(file)
                         .header("X-APP-TOKEN", "test-token"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.transcript").value("stub transcript"));
+                .andReturn();
+        JsonNode transcript = objectMapper.readTree(transcriptResult.getResponse().getContentAsByteArray());
+        assertThat(transcriptResult.getResponse().getStatus()).isEqualTo(200);
+        assertThat(transcript.path("transcript").asText()).isEqualTo("stub transcript");
 
-        mockMvc.perform(post("/api/tts")
+        MvcResult ttsResult = mockMvc.perform(post("/api/tts")
                         .header("X-APP-TOKEN", "test-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"text\":\"Read this aloud\"}"))
-                .andExpect(status().isOk())
-                .andExpect(content().contentType("audio/wav"))
-                .andExpect(content().bytes("stub audio".getBytes()));
+                .andReturn();
+        assertThat(ttsResult.getResponse().getStatus()).isEqualTo(200);
+        assertThat(ttsResult.getResponse().getContentType()).isEqualTo("audio/wav");
+        assertThat(ttsResult.getResponse().getContentAsByteArray()).isEqualTo("stub audio".getBytes());
     }
 
     @TestConfiguration
