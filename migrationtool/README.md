@@ -93,11 +93,11 @@ Preferred wrapper:
 bin/migrate-sqlite-to-h2.sh <sqlite-db-path> <h2-db-base-path> [extra args...]
 ```
 
-Direct Maven invocation:
+Direct jar invocation:
 
 ```bash
-mvn -q -f migrationtool/pom.xml exec:java \
-  -Dexec.args="--sqlite <sqlite-db-path> --h2 <h2-db-base-path>"
+java -jar migrationtool/target/minichatgpt-migrationtool-0.1.0-SNAPSHOT-exec.jar \
+  --sqlite <sqlite-db-path> --h2 <h2-db-base-path>
 ```
 
 Example:
@@ -157,3 +157,4 @@ The tool fails if:
 - The tool is JDBC-based on purpose. It does not use JPA for copying data.
 - The main project now publishes a reusable `plain` jar for this submodule and a
   separate executable Spring Boot jar.
+- The wrapper script does not use Maven at runtime; it runs the packaged migration jar directly.
