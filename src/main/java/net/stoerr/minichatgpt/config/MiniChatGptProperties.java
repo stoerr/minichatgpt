@@ -1,10 +1,23 @@
 package net.stoerr.minichatgpt.config;
 
+import jakarta.annotation.PostConstruct;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.util.StringUtils;
 
 @ConfigurationProperties(prefix = "minichatgpt")
 public class MiniChatGptProperties {
+
+    private static final String DEFAULT_CHAT_MODEL = "gpt-4o-mini";
+    private static final String DEFAULT_SUMMARIZER_MODEL = "gpt-4o-mini";
+    private static final String DEFAULT_SEARCH_MODEL = "gpt-4o-search-preview";
+    private static final String DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small";
+    private static final String DEFAULT_TRANSCRIPTION_MODEL = "gpt-4o-transcribe";
+    private static final String DEFAULT_TTS_MODEL = "gpt-4o-mini-tts";
+    private static final String DEFAULT_TTS_VOICE = "alloy";
+    private static final String DEFAULT_TTS_FORMAT = "wav";
 
     private final Server server = new Server();
     private final Auth auth = new Auth();
@@ -25,6 +38,63 @@ public class MiniChatGptProperties {
 
     public OpenAi getOpenai() {
         return openai;
+    }
+
+    @PostConstruct
+    void loadLegacyConfigFile() {
+        Path configPath = resolveLegacyConfigPath();
+        if (!Files.isRegularFile(configPath)) {
+            return;
+        }
+        LegacyIniConfig config = LegacyIniConfig.load(configPath);
+        applyOpenAiConfig(config);
+    }
+
+    Path resolveLegacyConfigPath() {
+        String configured = System.getenv("MINICHATGPT_CONF");
+        if (StringUtils.hasText(configured)) {
+            return Path.of(configured);
+        }
+        return Path.of("minichatgpt.conf");
+    }
+
+    private void applyOpenAiConfig(LegacyIniConfig config) {
+        OpenAi section = getOpenai();
+        applyIfBlankOrDefault(config, "openai", "api_key", section.getApiKey(), section::setApiKey, "");
+        applyIfBlankOrDefault(config, "openai", "base_url", section.getBaseUrl(), section::setBaseUrl, "");
+        applyIfBlankOrDefault(config, "openai", "model", section.getChatModel(), section::setChatModel, DEFAULT_CHAT_MODEL);
+        applyIfBlankOrDefault(config, "openai", "chat_model", section.getChatModel(), section::setChatModel, DEFAULT_CHAT_MODEL);
+        applyIfBlankOrDefault(config, "openai", "summarizer_model", section.getSummarizerModel(), section::setSummarizerModel, DEFAULT_SUMMARIZER_MODEL);
+        applyIfBlankOrDefault(config, "openai", "search_model", section.getSearchModel(), section::setSearchModel, DEFAULT_SEARCH_MODEL);
+        applyIfBlankOrDefault(config, "openai", "embedding_model", section.getEmbeddingModel(), section::setEmbeddingModel, DEFAULT_EMBEDDING_MODEL);
+        applyIfBlankOrDefault(config, "openai", "transcription_model", section.getTranscriptionModel(), section::setTranscriptionModel, DEFAULT_TRANSCRIPTION_MODEL);
+        applyIfBlankOrDefault(config, "openai", "tts_model", section.getTtsModel(), section::setTtsModel, DEFAULT_TTS_MODEL);
+        applyIfBlankOrDefault(config, "openai", "tts_voice", section.getTtsVoice(), section::setTtsVoice, DEFAULT_TTS_VOICE);
+        applyIfBlankOrDefault(config, "openai", "tts_format", section.getTtsFormat(), section::setTtsFormat, DEFAULT_TTS_FORMAT);
+    }
+
+    private void applyIfBlankOrDefault(
+            LegacyIniConfig config,
+            String section,
+            String key,
+            String currentValue,
+            java.util.function.Consumer<String> setter,
+            String defaultValue
+    ) {
+        if (!config.has(section, key)) {
+            return;
+        }
+        if (!isBlankOrDefault(currentValue, defaultValue)) {
+            return;
+        }
+        setter.accept(config.get(section, key));
+    }
+
+    private boolean isBlankOrDefault(String value, String defaultValue) {
+        if (!StringUtils.hasText(value)) {
+            return true;
+        }
+        return value.trim().equals(defaultValue);
     }
 
     public static class Server {
@@ -93,14 +163,14 @@ public class MiniChatGptProperties {
     public static class OpenAi {
         private String apiKey = "";
         private String baseUrl = "";
-        private String chatModel = "gpt-4o-mini";
-        private String summarizerModel = "gpt-4o-mini";
-        private String searchModel = "gpt-4o-search-preview";
-        private String embeddingModel = "text-embedding-3-small";
-        private String transcriptionModel = "gpt-4o-transcribe";
-        private String ttsModel = "gpt-4o-mini-tts";
-        private String ttsVoice = "alloy";
-        private String ttsFormat = "wav";
+        private String chatModel = DEFAULT_CHAT_MODEL;
+        private String summarizerModel = DEFAULT_SUMMARIZER_MODEL;
+        private String searchModel = DEFAULT_SEARCH_MODEL;
+        private String embeddingModel = DEFAULT_EMBEDDING_MODEL;
+        private String transcriptionModel = DEFAULT_TRANSCRIPTION_MODEL;
+        private String ttsModel = DEFAULT_TTS_MODEL;
+        private String ttsVoice = DEFAULT_TTS_VOICE;
+        private String ttsFormat = DEFAULT_TTS_FORMAT;
 
         public String getApiKey() {
             return apiKey;
@@ -180,6 +250,53 @@ public class MiniChatGptProperties {
 
         public void setTtsFormat(String ttsFormat) {
             this.ttsFormat = ttsFormat;
+        }
+    }
+
+    static final class LegacyIniConfig {
+
+        private final java.util.Map<String, java.util.Map<String, String>> sections = new java.util.LinkedHashMap<>();
+
+        static LegacyIniConfig load(Path path) {
+            LegacyIniConfig config = new LegacyIniConfig();
+            try {
+                String currentSection = "";
+                for (String rawLine : Files.readAllLines(path)) {
+                    String line = rawLine.trim();
+                    if (line.isEmpty() || line.startsWith("#") || line.startsWith(";")) {
+                        continue;
+                    }
+                    if (line.startsWith("[") && line.endsWith("]")) {
+                        currentSection = normalize(line.substring(1, line.length() - 1));
+                        config.sections.computeIfAbsent(currentSection, ignored -> new java.util.LinkedHashMap<>());
+                        continue;
+                    }
+                    int separator = line.indexOf('=');
+                    if (separator < 0) {
+                        continue;
+                    }
+                    String key = normalize(line.substring(0, separator));
+                    String value = line.substring(separator + 1).trim();
+                    config.sections
+                            .computeIfAbsent(currentSection, ignored -> new java.util.LinkedHashMap<>())
+                            .put(key, value);
+                }
+                return config;
+            } catch (java.io.IOException exception) {
+                throw new IllegalStateException("Cannot read legacy config file " + path, exception);
+            }
+        }
+
+        boolean has(String section, String key) {
+            return sections.containsKey(normalize(section)) && sections.get(normalize(section)).containsKey(normalize(key));
+        }
+
+        String get(String section, String key) {
+            return sections.get(normalize(section)).get(normalize(key));
+        }
+
+        private static String normalize(String value) {
+            return value.trim().toLowerCase(Locale.ROOT);
         }
     }
 }
