@@ -13,10 +13,14 @@ max_file_bytes = 10485760
 
 [openai]
 api_key =
-model = gpt-5.1
+model = gpt-4o-mini
+search_model = gpt-4o-search-preview
+embedding_model = text-embedding-3-small
+transcription_model = gpt-4o-transcribe
+tts_model = gpt-4o-mini-tts
 
 tts_voice = alloy
-tts_format = mp3
+tts_format = wav
 
-summarizer_model = gpt-5-nano
+summarizer_model = gpt-4o-mini
 summarizer_tier = flex
