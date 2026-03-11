@@ -1,8 +1,7 @@
 package net.stoerr.minichatgpt.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -55,7 +54,7 @@ class ConversationServiceTest {
 
         List<Long> pathIds = conversationService.activePath(conversation).stream().map(MessageEntity::getId).toList();
 
-        assertEquals(List.of(1L, 2L, 3L), pathIds);
+        assertThat(pathIds).containsExactly(1L, 2L, 3L);
     }
 
     @Test
@@ -70,12 +69,15 @@ class ConversationServiceTest {
 
         Map<Long, ConversationService.BranchInfo> branchInfo = conversationService.branchInfo(conversation.getId());
 
-        assertEquals(1, branchInfo.get(10L).branchIndex());
-        assertEquals(3, branchInfo.get(10L).branchCount());
-        assertEquals(11L, branchInfo.get(10L).branchNextId());
-        assertEquals(10L, branchInfo.get(11L).branchPrevId());
-        assertEquals(12L, branchInfo.get(11L).branchNextId());
-        assertEquals(11L, branchInfo.get(12L).branchPrevId());
+        assertThat(branchInfo.get(10L))
+                .returns(1, ConversationService.BranchInfo::branchIndex)
+                .returns(3, ConversationService.BranchInfo::branchCount)
+                .returns(11L, ConversationService.BranchInfo::branchNextId);
+        assertThat(branchInfo.get(11L))
+                .returns(10L, ConversationService.BranchInfo::branchPrevId)
+                .returns(12L, ConversationService.BranchInfo::branchNextId);
+        assertThat(branchInfo.get(12L))
+                .returns(11L, ConversationService.BranchInfo::branchPrevId);
     }
 
     @Test
@@ -86,13 +88,11 @@ class ConversationServiceTest {
         when(conversationRepository.findWithProjectById(conversation.getId())).thenReturn(Optional.of(conversation));
         when(messageRepository.findByConversation_IdOrderByIdAsc(conversation.getId())).thenReturn(List.of(user, assistant));
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
-                () -> conversationService.findEditableMessage(conversation.getId(), 1, null)
-        );
-
-        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
-        assertEquals("Only user messages can be edited", exception.getReason());
+        assertThatThrownBy(() -> conversationService.findEditableMessage(conversation.getId(), 1, null))
+                .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                    assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(exception.getReason()).isEqualTo("Only user messages can be edited");
+                });
     }
 
     @Test
@@ -108,7 +108,7 @@ class ConversationServiceTest {
 
         conversationService.selectUserMessage(conversation.getId(), 5L);
 
-        assertEquals(5L, parent.getActiveChildId());
+        assertThat(parent.getActiveChildId()).isEqualTo(5L);
         verify(messageRepository).save(parent);
         verify(conversationRepository).save(conversation);
     }
@@ -126,7 +126,7 @@ class ConversationServiceTest {
 
         conversationService.interruptLastAssistant(conversation.getId(), "too short");
 
-        assertNull(user.getActiveChildId());
+        assertThat(user.getActiveChildId()).isNull();
         verify(messageRepository).delete(assistant);
         verify(messageRepository).save(user);
         verify(conversationRepository).save(conversation);

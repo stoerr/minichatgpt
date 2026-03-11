@@ -1,8 +1,6 @@
 package net.stoerr.minichatgpt.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.util.List;
@@ -47,17 +45,17 @@ class PromptAssemblyServiceTest {
                 List.of("tool_one()", "tool_two()")
         );
 
-        assertEquals(5, prompt.size());
-        assertInstanceOf(SystemMessage.class, prompt.get(0));
-        assertEquals("Project system", prompt.get(0).getText());
-        assertInstanceOf(SystemMessage.class, prompt.get(1));
-        assertEquals("Speech system", prompt.get(1).getText());
-        assertInstanceOf(SystemMessage.class, prompt.get(2));
-        assertTrue(prompt.get(2).getText().contains("tool_one()"));
-        assertInstanceOf(SystemMessage.class, prompt.get(3));
-        assertTrue(prompt.get(3).getText().contains("## Canvas"));
-        assertInstanceOf(UserMessage.class, prompt.get(4));
-        assertEquals("Hello", prompt.get(4).getText());
+        assertThat(prompt).hasSize(5);
+        assertThat(prompt.get(0)).isInstanceOf(SystemMessage.class);
+        assertThat(prompt.get(0).getText()).isEqualTo("Project system");
+        assertThat(prompt.get(1)).isInstanceOf(SystemMessage.class);
+        assertThat(prompt.get(1).getText()).isEqualTo("Speech system");
+        assertThat(prompt.get(2)).isInstanceOf(SystemMessage.class);
+        assertThat(prompt.get(2).getText()).contains("tool_one()");
+        assertThat(prompt.get(3)).isInstanceOf(SystemMessage.class);
+        assertThat(prompt.get(3).getText()).contains("## Canvas");
+        assertThat(prompt.get(4)).isInstanceOf(UserMessage.class);
+        assertThat(prompt.get(4).getText()).isEqualTo("Hello");
     }
 
     @Test
@@ -90,21 +88,27 @@ class PromptAssemblyServiceTest {
 
         List<Message> prompt = service.buildPrompt(project, conversation, List.of(user, assistant, tool), request, List.of());
 
-        UserMessage userMessage = assertInstanceOf(UserMessage.class, prompt.get(0));
-        assertEquals("User text", userMessage.getText());
-        assertTrue(userMessage.getMetadata().containsKey("search_tool_runs"));
+        assertThat(prompt.get(0)).isInstanceOf(UserMessage.class);
+        UserMessage userMessage = (UserMessage) prompt.get(0);
+        assertThat(userMessage.getText()).isEqualTo("User text");
+        assertThat(userMessage.getMetadata()).containsKey("search_tool_runs");
 
-        AssistantMessage assistantMessage = assertInstanceOf(AssistantMessage.class, prompt.get(1));
-        assertEquals("Assistant text", assistantMessage.getText());
-        assertEquals(1, assistantMessage.getToolCalls().size());
-        assertEquals("search_documentstore", assistantMessage.getToolCalls().get(0).name());
-        assertTrue(assistantMessage.getMetadata().containsKey("search_tool_runs"));
+        assertThat(prompt.get(1)).isInstanceOf(AssistantMessage.class);
+        AssistantMessage assistantMessage = (AssistantMessage) prompt.get(1);
+        assertThat(assistantMessage.getText()).isEqualTo("Assistant text");
+        assertThat(assistantMessage.getToolCalls()).singleElement().satisfies(toolCall -> {
+            assertThat(toolCall.name()).isEqualTo("search_documentstore");
+            assertThat(toolCall.id()).isEqualTo("call-1");
+        });
+        assertThat(assistantMessage.getMetadata()).containsKey("search_tool_runs");
 
-        ToolResponseMessage toolMessage = assertInstanceOf(ToolResponseMessage.class, prompt.get(2));
-        assertEquals(1, toolMessage.getResponses().size());
-        assertEquals("call-1", toolMessage.getResponses().get(0).id());
-        assertEquals("search_documentstore", toolMessage.getResponses().get(0).name());
-        assertEquals("{\"status\":\"ok\"}", toolMessage.getResponses().get(0).responseData());
+        assertThat(prompt.get(2)).isInstanceOf(ToolResponseMessage.class);
+        ToolResponseMessage toolMessage = (ToolResponseMessage) prompt.get(2);
+        assertThat(toolMessage.getResponses()).singleElement().satisfies(response -> {
+            assertThat(response.id()).isEqualTo("call-1");
+            assertThat(response.name()).isEqualTo("search_documentstore");
+            assertThat(response.responseData()).isEqualTo("{\"status\":\"ok\"}");
+        });
     }
 
     private ProjectEntity project(String systemPrompt) {
