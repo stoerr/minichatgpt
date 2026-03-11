@@ -40,7 +40,7 @@ Or run the development launcher that still uses Maven:
 bin/springtestrun.sh
 ```
 
-Open `http://127.0.0.1:8080`.
+Open `http://127.0.0.1:3010`.
 
 ## Main Scripts
 
