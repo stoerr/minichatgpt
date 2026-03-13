@@ -11,12 +11,8 @@ codebase.
 - `src/test/java/`: Spring Boot integration tests
 - `static/`: vanilla JS + Bootstrap UI, plus in-browser voice tooling
 - `migrationtool/`: standalone SQLite-to-H2 migration submodule
-- `server/`: legacy FastAPI backend kept for reference/migration compatibility
-- `python-bin/`: preserved Python launcher scripts for the legacy backend
 - `tools/synctool`: Node CLI for syncing files with the REST API
-- `data/`: embedded database files in dev
-  - Spring app: `data/minichatgpt.mv.db`
-  - legacy Python app: `data/chat.db`
+- `data/`: embedded database files in dev, including `data/minichatgpt.mv.db`
 
 ## Build / Run / Lint / Test
 
@@ -36,25 +32,14 @@ Important:
   executable jar under `target/*-exec.jar`
 - only `bin/springtestrun.sh` is allowed to depend on `mvn` at runtime
 
-### Legacy Python environment
-
-Use this only when explicitly working on the old backend:
-
-- Install deps: `uv sync`
-- Dev server: `uv run python -m server.app`
-- Legacy wrappers:
-  - `python-bin/run.sh`
-  - `python-bin/start.sh`
-  - `python-bin/debug.sh`
-  - `python-bin/test.sh`
-
 ### Sync tool
 
 - Run from test fixture: `cd tests/synctest` then `../../tools/synctool --help`
 
 ## Config and Secrets
 
-Primary Spring runtime config is environment-variable based.
+Primary Spring runtime config comes from `application.yml`, environment variables,
+and `minichatgpt.conf`.
 
 Important variables:
 
@@ -69,7 +54,6 @@ Important variables:
 Notes:
 
 - Do not commit secrets.
-- `minichatgpt.conf` is legacy Python config, not the primary Spring config.
 - API auth headers remain:
   - `X-APP-TOKEN` for UI/API routes
   - `X-Sync-Token` for `/files` sync API
@@ -99,17 +83,6 @@ Notes:
 - `mapper`: DTO mapping
 - `ai`: Spring AI / OpenAI integration boundary
 
-### Python (legacy backend)
-
-Only follow these when intentionally changing `server/`:
-
-- Python 3.11+
-- Use type hints
-- Prefer dataclasses for data containers
-- Keep FastAPI handlers thin
-- Use module loggers
-- SQLite access is serialized with a `threading.Lock`
-
 ### JavaScript (static)
 
 - Vanilla JS modules under `static/js/`
@@ -120,7 +93,6 @@ Only follow these when intentionally changing `server/`:
 ### Formatting
 
 - Java: follow existing style, 4-space indentation
-- Python: black defaults
 - JS/CSS/HTML: keep consistent with existing files; use Prettier if needed
 
 ## Testing Guidelines
@@ -129,7 +101,6 @@ Only follow these when intentionally changing `server/`:
 - Keep tests deterministic by overriding AI-facing interfaces with test beans
 - Verify auth failures and success paths where relevant
 - For migration work, test against representative SQLite fixtures and existing H2 schema
-- If modifying the legacy Python backend, use `uv run pytest` for the old test flow
 
 ## Docs and Feature Notes
 
@@ -142,7 +113,6 @@ Only follow these when intentionally changing `server/`:
 
 - Do not commit secrets.
 - Do not change sync formats without updating `tools/synctool` and docs.
-- Do not assume Python is the primary runtime; it is legacy now.
 - When modifying API responses, update the relevant Java DTOs, mappers, tests, and docs.
 - If you touch the migration flow, preserve exact IDs, timestamps, JSON payloads, and BLOB semantics.
 
@@ -154,5 +124,4 @@ Only follow these when intentionally changing `server/`:
 - Background Spring app: `bin/start.sh`
 - Debug Spring app: `bin/debug.sh`
 - Start with test tokens via Maven: `bin/springtestrun.sh`
-- Legacy Python app: `python-bin/run.sh`
 - Format JS: `npm exec prettier --write static/js`

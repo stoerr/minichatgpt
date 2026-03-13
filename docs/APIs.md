@@ -1,6 +1,6 @@
 # MiniChatGPT API Quick Reference
 
-Unless noted, all endpoints require the `X-APP-TOKEN` header set to the configured access token. Sync endpoints use `X-Sync-Token` instead. Base URL defaults to `http://localhost:8000`.
+Unless noted, all endpoints require the `X-APP-TOKEN` header set to the configured access token. Sync endpoints use `X-Sync-Token` instead. Base URL defaults to `http://localhost:3010`.
 
 ## Health
 - `GET /api/health` — simple `{ "status": "ok" }`, no auth.
@@ -47,4 +47,4 @@ All require `X-Sync-Token`.
 
 ## Auth Headers
 - UI/API access: `X-APP-TOKEN: <password>` (must match server config).
-- Sync client: `X-Sync-Token: <sync_token>` (see `minichatgpt.conf` / env for value).
+- Sync client: `X-Sync-Token: <sync_token>` (see `minichatgpt.conf` or environment for value).
