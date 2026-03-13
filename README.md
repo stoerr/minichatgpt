@@ -80,7 +80,7 @@ mvn test
 
 ## Migration from the Old SQLite Database
 
-The legacy Python backend used SQLite. The Spring application uses H2.
+Older MiniChatGPT installations used SQLite. The Spring application uses H2.
 
 Use the migration submodule to copy old data into the Spring database:
 
@@ -89,19 +89,6 @@ bin/migrate-sqlite-to-h2.sh data/chat.db data/minichatgpt --truncate-target
 ```
 
 See [migrationtool/README.md](/Users/hans-peter.stoerr/dev/my/minichatgpt/migrationtool/README.md).
-
-## Legacy Python Backend
-
-The old FastAPI implementation is still in `server/`, and the old Python launcher scripts were moved to `python-bin/`.
-
-Examples:
-
-- `python-bin/run.sh`
-- `python-bin/start.sh`
-- `python-bin/debug.sh`
-- `python-bin/test.sh`
-
-That code is now legacy compatibility/reference code, not the primary runtime.
 
 ## Sync Tool
 
