@@ -6,6 +6,9 @@ import net.stoerr.minichatgpt.dto.SyncFileMetaDto;
 import net.stoerr.minichatgpt.model.KnowledgeBaseFileEntity;
 import org.springframework.stereotype.Component;
 
+/**
+ * Maps knowledge base file entities to sync DTOs.
+ */
 @Component
 public class SyncFileMapper {
 

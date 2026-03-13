@@ -6,6 +6,9 @@ import net.stoerr.minichatgpt.ai.TextToSpeechService;
 import net.stoerr.minichatgpt.model.MessageEntity;
 import org.springframework.stereotype.Service;
 
+/**
+ * Coordinates transcription and text-to-speech operations.
+ */
 @Service
 public class AudioService {
 

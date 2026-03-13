@@ -1,5 +1,8 @@
 package net.stoerr.minichatgpt.service;
 
+/**
+ * Single ranked result from document search.
+ */
 public record DocumentSearchResult(
         String documentId,
         String documentName,

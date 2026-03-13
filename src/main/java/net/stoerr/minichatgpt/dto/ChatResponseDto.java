@@ -2,6 +2,9 @@ package net.stoerr.minichatgpt.dto;
 
 import java.util.List;
 
+/**
+ * DTO for chat responses.
+ */
 public record ChatResponseDto(
         String conversationId,
         String title,

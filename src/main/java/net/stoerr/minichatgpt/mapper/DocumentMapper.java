@@ -7,6 +7,9 @@ import net.stoerr.minichatgpt.model.DocumentChunkEntity;
 import net.stoerr.minichatgpt.model.DocumentEntity;
 import org.springframework.stereotype.Component;
 
+/**
+ * Maps document entities to API DTOs.
+ */
 @Component
 public class DocumentMapper {
 

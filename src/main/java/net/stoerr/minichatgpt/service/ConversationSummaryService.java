@@ -4,6 +4,9 @@ import java.util.List;
 import net.stoerr.minichatgpt.model.MessageEntity;
 import org.springframework.stereotype.Service;
 
+/**
+ * Compacts conversation history into a short summary exchange.
+ */
 @Service
 public class ConversationSummaryService {
 

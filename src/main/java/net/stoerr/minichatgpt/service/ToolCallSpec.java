@@ -2,6 +2,9 @@ package net.stoerr.minichatgpt.service;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+/**
+ * Typed representation of a persisted assistant tool call.
+ */
 public record ToolCallSpec(String id, String type, ToolFunctionSpec function) {
 
     public static ToolCallSpec of(String id, String name, String arguments) {

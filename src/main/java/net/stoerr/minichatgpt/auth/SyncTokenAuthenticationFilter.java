@@ -11,6 +11,9 @@ import net.stoerr.minichatgpt.config.MiniChatGptProperties;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+/**
+ * Authenticates sync API requests that use the sync token.
+ */
 @Component
 public class SyncTokenAuthenticationFilter extends OncePerRequestFilter {
 

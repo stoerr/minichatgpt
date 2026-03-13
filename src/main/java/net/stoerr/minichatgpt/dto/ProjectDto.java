@@ -1,5 +1,8 @@
 package net.stoerr.minichatgpt.dto;
 
+/**
+ * DTO for project details.
+ */
 public record ProjectDto(
         String id,
         String name,

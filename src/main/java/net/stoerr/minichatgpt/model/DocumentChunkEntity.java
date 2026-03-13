@@ -12,6 +12,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * JPA entity for stored document chunks.
+ */
 @Entity
 @Table(name = "document_chunks")
 public class DocumentChunkEntity {

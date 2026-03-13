@@ -8,6 +8,9 @@ import net.stoerr.minichatgpt.service.ModelLoggingService;
 import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.util.StringUtils;
 
+/**
+ * OpenAI-backed search subagent client for live web research.
+ */
 public class OpenAiSearchAgentClient implements SearchAgentClient {
 
     private static final String SYSTEM_PROMPT = """

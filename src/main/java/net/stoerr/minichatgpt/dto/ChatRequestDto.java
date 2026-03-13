@@ -4,6 +4,9 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+/**
+ * DTO for chat requests.
+ */
 public record ChatRequestDto(
         String conversationId,
         String projectId,

@@ -11,6 +11,9 @@ import net.stoerr.minichatgpt.repository.DocumentRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Performs semantic search across stored documents and chunks.
+ */
 @Service
 public class DocumentSearchService {
 

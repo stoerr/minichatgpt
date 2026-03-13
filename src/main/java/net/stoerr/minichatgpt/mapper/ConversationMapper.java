@@ -12,6 +12,9 @@ import net.stoerr.minichatgpt.service.ConversationService;
 import net.stoerr.minichatgpt.service.ConversationView;
 import org.springframework.stereotype.Component;
 
+/**
+ * Maps conversation entities and views to API DTOs.
+ */
 @Component
 public class ConversationMapper {
 

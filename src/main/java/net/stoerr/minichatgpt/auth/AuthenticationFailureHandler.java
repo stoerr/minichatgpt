@@ -6,6 +6,9 @@ import java.io.IOException;
 import java.util.Map;
 import org.springframework.http.MediaType;
 
+/**
+ * Writes the standard JSON response for authentication failures.
+ */
 public class AuthenticationFailureHandler {
 
     private final ObjectMapper objectMapper;

@@ -17,6 +17,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.http.HttpStatus;
 
+/**
+ * Exposes project CRUD endpoints.
+ */
 @RestController
 public class ProjectController {
 

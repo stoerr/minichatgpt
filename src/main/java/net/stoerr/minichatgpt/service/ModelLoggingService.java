@@ -6,6 +6,9 @@ import java.nio.file.Path;
 import net.stoerr.minichatgpt.config.MiniChatGptProperties;
 import org.springframework.stereotype.Service;
 
+/**
+ * Writes optional request and response logs for model interactions.
+ */
 @Service
 public class ModelLoggingService {
 

@@ -13,6 +13,9 @@ import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.stereotype.Service;
 
+/**
+ * Builds Spring AI prompts from conversation state and request context.
+ */
 @Service
 public class PromptAssemblyService {
 
