@@ -7,6 +7,9 @@ import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Service;
 
+/**
+ * Registers the application tools exposed to the chat model.
+ */
 @Service
 public class ToolExecutionService {
 

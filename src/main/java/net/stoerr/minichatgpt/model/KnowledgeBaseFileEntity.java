@@ -10,6 +10,9 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
+/**
+ * JPA entity for synced knowledge base files.
+ */
 @Entity
 @Table(name = "kb_files")
 public class KnowledgeBaseFileEntity {

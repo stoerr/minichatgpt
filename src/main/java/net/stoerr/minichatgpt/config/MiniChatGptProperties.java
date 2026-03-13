@@ -7,6 +7,9 @@ import java.util.Locale;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.StringUtils;
 
+/**
+ * Binds the application configuration properties, including legacy config file support.
+ */
 @ConfigurationProperties(prefix = "minichatgpt")
 public class MiniChatGptProperties {
 

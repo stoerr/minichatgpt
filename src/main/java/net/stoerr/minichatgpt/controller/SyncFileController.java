@@ -21,6 +21,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Exposes sync file endpoints for the knowledge base.
+ */
 @RestController
 public class SyncFileController {
 

@@ -9,6 +9,9 @@ import java.util.ArrayList;
 import java.util.List;
 import net.stoerr.minichatgpt.service.JsonSupport;
 
+/**
+ * JPA converter for embedding vectors stored as JSON.
+ */
 @Converter
 public class EmbeddingVectorConverter implements AttributeConverter<List<Double>, String> {
 

@@ -4,6 +4,9 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 
+/**
+ * Spring AI implementation of the document summarizer.
+ */
 public class SpringAiDocumentSummarizer implements DocumentSummarizer {
 
     private final ChatClient chatClient;

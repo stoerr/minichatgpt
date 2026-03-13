@@ -31,6 +31,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
 
+/**
+ * Creates the OpenAI and Spring AI beans used by the application.
+ */
 @Configuration
 public class AiConfiguration {
 

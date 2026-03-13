@@ -11,6 +11,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * Maps common server exceptions to API error responses.
+ */
 @RestControllerAdvice
 public class ApiExceptionHandler {
 

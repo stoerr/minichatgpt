@@ -1,5 +1,8 @@
 package net.stoerr.minichatgpt.dto;
 
+/**
+ * DTO for full synced file details.
+ */
 public record SyncFileDetailDto(
         String id,
         String path,

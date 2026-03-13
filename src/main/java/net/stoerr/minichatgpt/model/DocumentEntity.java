@@ -12,6 +12,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * JPA entity for stored knowledge base documents.
+ */
 @Entity
 @Table(name = "documents")
 public class DocumentEntity {

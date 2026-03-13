@@ -9,6 +9,9 @@ import java.util.List;
 import net.stoerr.minichatgpt.service.JsonSupport;
 import net.stoerr.minichatgpt.service.ToolCallSpec;
 
+/**
+ * JPA converter for persisted tool call specifications.
+ */
 @Converter
 public class ToolCallSpecListConverter implements AttributeConverter<List<ToolCallSpec>, String> {
 

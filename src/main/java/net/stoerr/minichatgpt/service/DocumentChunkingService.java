@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
+/**
+ * Splits document text into searchable chunks and summaries.
+ */
 @Service
 public class DocumentChunkingService {
 

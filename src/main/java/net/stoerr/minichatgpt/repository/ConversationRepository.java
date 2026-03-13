@@ -6,6 +6,9 @@ import net.stoerr.minichatgpt.model.ConversationEntity;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+/**
+ * Repository for conversation persistence operations.
+ */
 public interface ConversationRepository extends JpaRepository<ConversationEntity, String> {
 
     List<ConversationEntity> findAllByOrderByUpdatedAtDesc();

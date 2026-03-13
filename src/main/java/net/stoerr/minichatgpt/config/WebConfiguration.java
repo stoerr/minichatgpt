@@ -6,6 +6,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+/**
+ * Configures static resources and MVC settings for the web application.
+ */
 @Configuration
 public class WebConfiguration implements WebMvcConfigurer {
 

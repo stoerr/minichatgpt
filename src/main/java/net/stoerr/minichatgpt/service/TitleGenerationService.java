@@ -3,6 +3,9 @@ package net.stoerr.minichatgpt.service;
 import java.util.Arrays;
 import org.springframework.stereotype.Service;
 
+/**
+ * Generates default conversation titles from the first user message.
+ */
 @Service
 public class TitleGenerationService {
 

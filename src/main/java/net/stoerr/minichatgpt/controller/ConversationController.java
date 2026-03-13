@@ -32,6 +32,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * Exposes conversation management and branching endpoints.
+ */
 @RestController
 @Validated
 public class ConversationController {

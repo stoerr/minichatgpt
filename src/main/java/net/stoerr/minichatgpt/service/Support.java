@@ -10,6 +10,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Utility methods shared across the service layer.
+ */
 public final class Support {
 
     private Support() {

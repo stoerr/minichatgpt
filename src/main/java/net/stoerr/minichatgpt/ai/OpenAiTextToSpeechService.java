@@ -3,6 +3,9 @@ package net.stoerr.minichatgpt.ai;
 import org.springframework.ai.audio.tts.TextToSpeechPrompt;
 import org.springframework.ai.openai.OpenAiAudioSpeechModel;
 
+/**
+ * OpenAI-backed text-to-speech service.
+ */
 public class OpenAiTextToSpeechService implements TextToSpeechService {
 
     private final OpenAiAudioSpeechModel speechModel;

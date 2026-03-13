@@ -4,6 +4,9 @@ import java.util.List;
 import net.stoerr.minichatgpt.service.MessageMetadata;
 import net.stoerr.minichatgpt.service.ToolCallSpec;
 
+/**
+ * DTO for conversation messages.
+ */
 public record MessageDto(
         long id,
         String role,

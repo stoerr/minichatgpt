@@ -6,6 +6,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
+/**
+ * Shared JSON serialization helpers used across the application.
+ */
 @Component
 public final class JsonSupport {
 

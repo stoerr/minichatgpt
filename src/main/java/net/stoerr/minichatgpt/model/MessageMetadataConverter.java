@@ -7,6 +7,9 @@ import java.io.IOException;
 import net.stoerr.minichatgpt.service.JsonSupport;
 import net.stoerr.minichatgpt.service.MessageMetadata;
 
+/**
+ * JPA converter for persisted message metadata.
+ */
 @Converter
 public class MessageMetadataConverter implements AttributeConverter<MessageMetadata, String> {
 

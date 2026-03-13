@@ -3,6 +3,9 @@ package net.stoerr.minichatgpt.ai;
 import java.util.List;
 import org.springframework.ai.openai.OpenAiEmbeddingModel;
 
+/**
+ * Spring AI implementation of the embedding service.
+ */
 public class SpringAiEmbeddingService implements EmbeddingService {
 
     private final OpenAiEmbeddingModel embeddingModel;

@@ -5,6 +5,9 @@ import org.springframework.ai.openai.OpenAiAudioTranscriptionModel;
 import org.springframework.ai.openai.OpenAiAudioTranscriptionOptions;
 import org.springframework.core.io.ByteArrayResource;
 
+/**
+ * OpenAI-backed speech transcription service.
+ */
 public class OpenAiSpeechTranscriptionService implements SpeechTranscriptionService {
 
     private final OpenAiAudioTranscriptionModel transcriptionModel;

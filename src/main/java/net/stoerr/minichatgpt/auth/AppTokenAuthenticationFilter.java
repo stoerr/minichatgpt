@@ -11,6 +11,9 @@ import net.stoerr.minichatgpt.config.MiniChatGptProperties;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+/**
+ * Authenticates API requests that use the application access token.
+ */
 @Component
 public class AppTokenAuthenticationFilter extends OncePerRequestFilter {
 

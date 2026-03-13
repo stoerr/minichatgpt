@@ -5,6 +5,9 @@ import net.stoerr.minichatgpt.model.ProjectEntity;
 import net.stoerr.minichatgpt.service.DatabaseInitializationService;
 import org.springframework.stereotype.Component;
 
+/**
+ * Maps project entities to API DTOs.
+ */
 @Component
 public class ProjectMapper {
 

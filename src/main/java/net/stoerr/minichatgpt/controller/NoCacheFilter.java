@@ -8,6 +8,9 @@ import java.io.IOException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+/**
+ * Adds no-cache headers to dynamic responses.
+ */
 @Component
 public class NoCacheFilter extends OncePerRequestFilter {
 

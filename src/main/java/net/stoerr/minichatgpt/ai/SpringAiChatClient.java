@@ -6,6 +6,9 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 
+/**
+ * Spring AI chat client used for the main assistant conversation flow.
+ */
 public class SpringAiChatClient implements ChatClientFacade {
 
     private final ChatClient chatClient;
