@@ -145,6 +145,24 @@
             >
               ↓
             </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-light floating-sidebar-btn"
+              id="jumpToTopBtn"
+              title="Go to the top of the conversation"
+              aria-label="Go to the top of the conversation"
+            >
+              ⇡
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-light floating-sidebar-btn"
+              id="jumpToBottomBtn"
+              title="Go to the bottom of the conversation"
+              aria-label="Go to the bottom of the conversation"
+            >
+              ⇣
+            </button>
           </div>
         </div>
         <div class="chat-sidebar" id="chatSidebar">
@@ -455,6 +473,31 @@
                 Close
               </button>
               <button type="submit" class="btn btn-primary" id="saveSettingsBtn" title="Save settings">Save</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal fade" id="moveConversationModal" tabindex="-1" aria-labelledby="moveConversationModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <form id="moveConversationForm">
+            <div class="modal-header">
+              <h5 class="modal-title" id="moveConversationModalLabel">Move Conversation</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button>
+            </div>
+            <div class="modal-body">
+              <label for="moveConversationProjectSelect" class="form-label">Target project</label>
+              <select class="form-select" id="moveConversationProjectSelect" required>
+                <option value="">Choose a project...</option>
+              </select>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" title="Cancel move">Cancel</button>
+              <button type="submit" class="btn btn-primary" id="moveConversationConfirmBtn" title="Move conversation">
+                Move
+              </button>
             </div>
           </form>
         </div>

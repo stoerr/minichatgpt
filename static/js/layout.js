@@ -2,6 +2,7 @@ import { selectors } from "./selectors.js";
 
 const SIDEBAR_WIDTH_KEY = "minichatgpt_sidebar_width";
 const SIDEBAR_COLLAPSED_KEY = "minichatgpt_sidebar_collapsed";
+const FLOATING_TOOLBAR_STATE_KEY = "minichatgpt_floating_toolbar_state";
 const FLOATING_TOOLBAR_POSITION_KEY = "minichatgpt_floating_toolbar_position";
 const FLOATING_TOOLBAR_COLLAPSED_KEY = "minichatgpt_floating_toolbar_collapsed";
 const DEFAULT_SIDEBAR_WIDTH = 360;
@@ -129,6 +130,38 @@ export function initializeSidebarLayout() {
     return;
   }
 
+  function saveFloatingToolbarState(state) {
+    try {
+      localStorage.setItem(FLOATING_TOOLBAR_STATE_KEY, JSON.stringify(state));
+    } catch (_) {
+      // Ignore storage failures and fall back to in-memory behavior.
+    }
+  }
+
+  function loadFloatingToolbarState() {
+    try {
+      const raw = localStorage.getItem(FLOATING_TOOLBAR_STATE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed?.visible === "boolean") {
+          return {
+            visible: parsed.visible,
+            x: Number.isFinite(parsed?.x) ? parsed.x : null,
+            y: Number.isFinite(parsed?.y) ? parsed.y : null,
+          };
+        }
+      }
+    } catch (_) {
+      // Fall through to legacy keys below.
+    }
+    const legacyPosition = loadFloatingToolbarPosition();
+    return {
+      visible: localStorage.getItem(FLOATING_TOOLBAR_COLLAPSED_KEY) !== "true",
+      x: legacyPosition?.x ?? null,
+      y: legacyPosition?.y ?? null,
+    };
+  }
+
   function clampFloatingToolbarPosition(x, y) {
     const toolbarWidth = floatingToolbar.offsetWidth || 0;
     const toolbarHeight = floatingToolbar.offsetHeight || 0;
@@ -145,6 +178,13 @@ export function initializeSidebarLayout() {
     floatingToolbar.style.left = `${next.x}px`;
     floatingToolbar.style.top = `${next.y}px`;
     localStorage.setItem(FLOATING_TOOLBAR_POSITION_KEY, JSON.stringify(next));
+    const currentState = loadFloatingToolbarState();
+    saveFloatingToolbarState({
+      ...currentState,
+      visible: !floatingToolbar.hidden,
+      x: next.x,
+      y: next.y,
+    });
   }
 
   function loadFloatingToolbarPosition() {
@@ -182,20 +222,35 @@ export function initializeSidebarLayout() {
 
   function showFloatingToolbar() {
     setFloatingToolbarUi(true);
-    const storedPosition = loadFloatingToolbarPosition();
+    const storedState = loadFloatingToolbarState();
+    const storedPosition =
+      Number.isFinite(storedState.x) && Number.isFinite(storedState.y)
+        ? { x: storedState.x, y: storedState.y }
+        : loadFloatingToolbarPosition();
     const defaultPosition = storedPosition || { x: 12, y: 84 };
     window.requestAnimationFrame(() => {
       applyFloatingToolbarPosition(defaultPosition.x, defaultPosition.y);
     });
     localStorage.setItem(FLOATING_TOOLBAR_COLLAPSED_KEY, "false");
+    saveFloatingToolbarState({
+      visible: true,
+      x: defaultPosition.x,
+      y: defaultPosition.y,
+    });
   }
 
   function hideFloatingToolbar() {
+    const rect = floatingToolbar.getBoundingClientRect();
     setFloatingToolbarUi(false);
     localStorage.setItem(FLOATING_TOOLBAR_COLLAPSED_KEY, "true");
+    saveFloatingToolbarState({
+      visible: false,
+      x: Number.isFinite(rect.left) ? rect.left : null,
+      y: Number.isFinite(rect.top) ? rect.top : null,
+    });
   }
 
-  if (localStorage.getItem(FLOATING_TOOLBAR_COLLAPSED_KEY) === "true") {
+  if (!loadFloatingToolbarState().visible) {
     hideFloatingToolbar();
   } else {
     showFloatingToolbar();

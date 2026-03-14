@@ -13,6 +13,8 @@ import { getSpeechSystemPromptForRequest } from "./settings.js";
 import { maybeSpeakAssistantReply } from "./voice-controls.js";
 import { applyCanvasFromChatResponse, loadCanvasFromConversation, resetCanvasForNewConversation } from "./canvas.js";
 
+let conversationListRequestId = 0;
+
 function getSearchAgentModal() {
   if (!selectors.searchAgentModal || !window.bootstrap?.Modal) {
     return null;
@@ -21,6 +23,16 @@ function getSearchAgentModal() {
     modalRefs.searchAgent = new window.bootstrap.Modal(selectors.searchAgentModal);
   }
   return modalRefs.searchAgent;
+}
+
+function getMoveConversationModal() {
+  if (!selectors.moveConversationModal || !window.bootstrap?.Modal) {
+    return null;
+  }
+  if (!modalRefs.moveConversation) {
+    modalRefs.moveConversation = new window.bootstrap.Modal(selectors.moveConversationModal);
+  }
+  return modalRefs.moveConversation;
 }
 
 function setChatThinking(isThinking) {
@@ -305,13 +317,44 @@ function getMessageElements() {
   return Array.from(selectors.messageList.querySelectorAll(".chat-message"));
 }
 
+function getMessageScrollTop(container, message) {
+  if (!container || !message) {
+    return 0;
+  }
+  const containerRect = container.getBoundingClientRect();
+  const messageRect = message.getBoundingClientRect();
+  return container.scrollTop + messageRect.top - containerRect.top;
+}
+
 function scrollToMessage(target) {
   const container = selectors.messageList;
   if (!container || !target) {
     return;
   }
   container.scrollTo({
-    top: target.offsetTop,
+    top: getMessageScrollTop(container, target),
+    behavior: "smooth",
+  });
+}
+
+export function jumpToTop() {
+  const container = selectors.messageList;
+  if (!container) {
+    return;
+  }
+  container.scrollTo({
+    top: 0,
+    behavior: "smooth",
+  });
+}
+
+export function jumpToBottom() {
+  const container = selectors.messageList;
+  if (!container) {
+    return;
+  }
+  container.scrollTo({
+    top: container.scrollHeight,
     behavior: "smooth",
   });
 }
@@ -327,7 +370,7 @@ export function jumpToPreviousMessage() {
   let target = messages[0];
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index];
-    if (message.offsetTop >= currentTop - threshold) {
+    if (getMessageScrollTop(container, message) >= currentTop - threshold) {
       target = index > 0 ? messages[index - 1] : messages[0];
       break;
     }
@@ -344,7 +387,9 @@ export function jumpToNextMessage() {
   }
   const currentTop = container.scrollTop;
   const threshold = 8;
-  const target = messages.find((message) => message.offsetTop > currentTop + threshold) || messages[messages.length - 1];
+  const target =
+    messages.find((message) => getMessageScrollTop(container, message) > currentTop + threshold) ||
+    messages[messages.length - 1];
   scrollToMessage(target);
 }
 
@@ -573,11 +618,19 @@ export async function loadConversations() {
     renderConversationList([]);
     return;
   }
+  const requestId = ++conversationListRequestId;
+  const projectId = state.selectedProjectId;
   try {
-    const encodedProject = encodeURIComponent(state.selectedProjectId);
+    const encodedProject = encodeURIComponent(projectId);
     const data = await apiRequest(`/conversations?project_id=${encodedProject}`);
+    if (requestId !== conversationListRequestId || state.selectedProjectId !== projectId) {
+      return;
+    }
     renderConversationList(data);
   } catch (error) {
+    if (requestId !== conversationListRequestId || state.selectedProjectId !== projectId) {
+      return;
+    }
     console.error(error);
     logError("Failed to load conversations", error);
   }
@@ -734,25 +787,26 @@ async function moveConversationToProject() {
     alert("Create a project first.");
     return;
   }
-  const options = state.projects
-    .map(
-      (project, index) =>
-        `${index + 1}. ${project.name}${project.id === state.conversationProjectId ? " (current)" : ""}`
-    )
-    .join("\\n");
-  const answer = prompt(`Move conversation to which project?\\n${options}\\n(Enter number or project name)`);
-  if (answer === null) {
+
+  if (!selectors.moveConversationProjectSelect) {
+    alert("Move dialog is not available.");
     return;
   }
-  const trimmed = answer.trim();
-  let target = null;
-  const numeric = parseInt(trimmed, 10);
-  if (!Number.isNaN(numeric) && state.projects[numeric - 1]) {
-    target = state.projects[numeric - 1];
+
+  const options = ['<option value="">Choose a project...</option>'];
+  for (const project of state.projects) {
+    const selected = project.id === state.conversationProjectId ? " selected" : "";
+    const currentSuffix = project.id === state.conversationProjectId ? " (current)" : "";
+    options.push(`<option value="${escapeHtml(project.id)}"${selected}>${escapeHtml(project.name)}${currentSuffix}</option>`);
   }
-  if (!target && trimmed) {
-    target = state.projects.find((project) => project.name.toLowerCase() === trimmed.toLowerCase());
-  }
+  selectors.moveConversationProjectSelect.innerHTML = options.join("");
+  getMoveConversationModal()?.show();
+}
+
+async function submitMoveConversation(event) {
+  event.preventDefault();
+  const targetProjectId = selectors.moveConversationProjectSelect?.value || "";
+  const target = state.projects.find((project) => project.id === targetProjectId);
   if (!target) {
     alert("Project not found.");
     return;
@@ -775,6 +829,7 @@ async function moveConversationToProject() {
     updateSelectedProjectLabel();
     await loadConversations();
     renderProjectList(state.projects);
+    getMoveConversationModal()?.hide();
   } catch (error) {
     alertAndLogError(error, "Failed to move conversation");
   }
@@ -879,6 +934,8 @@ function simpleMarkdownToHtml(md) {
 
 export function registerChatEvents() {
   selectors.newConversationBtn.addEventListener("click", prepareNewConversation);
+  selectors.jumpToTopBtn?.addEventListener("click", jumpToTop);
+  selectors.jumpToBottomBtn?.addEventListener("click", jumpToBottom);
   selectors.jumpToPreviousMessageBtn?.addEventListener("click", jumpToPreviousMessage);
   selectors.jumpToNextMessageBtn?.addEventListener("click", jumpToNextMessage);
   selectors.messageForm.addEventListener("submit", (event) => {
@@ -900,6 +957,7 @@ export function registerChatEvents() {
   selectors.compactBtn.addEventListener("click", compactConversation);
   selectors.duplicateBtn?.addEventListener("click", duplicateConversation);
   selectors.moveConversationBtn?.addEventListener("click", moveConversationToProject);
+  selectors.moveConversationForm?.addEventListener("submit", submitMoveConversation);
   selectors.searchToolToggle?.addEventListener("change", (event) => {
     setSearchAgentEnabled(event.target.checked);
   });
