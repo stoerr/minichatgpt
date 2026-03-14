@@ -23,7 +23,6 @@ public class SpringAiChatClient implements ChatClientFacade {
     public String generateReply(Prompt prompt, List<Object> toolObjects) {
         OpenAiChatOptions options = OpenAiChatOptions.builder()
                 .model(model)
-                .temperature(0.2)
                 .internalToolExecutionEnabled(true)
                 .build();
         Prompt requestPrompt = new Prompt(prompt.getInstructions(), options);

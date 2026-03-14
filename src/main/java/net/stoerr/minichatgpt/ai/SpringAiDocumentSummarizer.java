@@ -22,7 +22,7 @@ public class SpringAiDocumentSummarizer implements DocumentSummarizer {
         String content = chatClient.prompt()
                 .system("Summarize the document in 1-3 concise sentences. Return only the summary.")
                 .user(text == null ? "" : text)
-                .options(OpenAiChatOptions.builder().model(model).temperature(0.2).build())
+                .options(OpenAiChatOptions.builder().model(model).build())
                 .call()
                 .content();
         return content == null ? "" : content.strip();

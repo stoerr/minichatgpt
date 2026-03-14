@@ -75,8 +75,12 @@ public class ConversationController {
     }
 
     @GetMapping("/api/conversations")
-    public List<ConversationSummaryDto> listConversations(@RequestParam(required = false) String projectId) {
-        return conversationService.listConversations(projectId).stream().map(conversationMapper::toSummary).toList();
+    public List<ConversationSummaryDto> listConversations(
+            @RequestParam(required = false) String projectId,
+            @RequestParam(name = "project_id", required = false) String legacyProjectId
+    ) {
+        String effectiveProjectId = projectId != null && !projectId.isBlank() ? projectId : legacyProjectId;
+        return conversationService.listConversations(effectiveProjectId).stream().map(conversationMapper::toSummary).toList();
     }
 
     @GetMapping("/api/conversations/{conversationId}")
