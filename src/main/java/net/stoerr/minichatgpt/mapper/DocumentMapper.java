@@ -3,6 +3,7 @@ package net.stoerr.minichatgpt.mapper;
 import net.stoerr.minichatgpt.dto.DocumentChunkDto;
 import net.stoerr.minichatgpt.dto.DocumentDetailDto;
 import net.stoerr.minichatgpt.dto.DocumentSummaryDto;
+import net.stoerr.minichatgpt.dto.LinkedDocumentDto;
 import net.stoerr.minichatgpt.model.DocumentChunkEntity;
 import net.stoerr.minichatgpt.model.DocumentEntity;
 import org.springframework.stereotype.Component;
@@ -45,6 +46,14 @@ public class DocumentMapper {
                 timeMapper.format(entity.getCreatedAt()),
                 timeMapper.format(entity.getUpdatedAt()),
                 entity.getContent()
+        );
+    }
+
+    public LinkedDocumentDto toLinked(DocumentEntity entity) {
+        return new LinkedDocumentDto(
+                entity.getId(),
+                entity.getName(),
+                timeMapper.format(entity.getUpdatedAt())
         );
     }
 

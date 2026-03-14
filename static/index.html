@@ -303,12 +303,29 @@
                         <button
                           type="button"
                           class="btn btn-outline-secondary canvas-dependent"
+                          id="canvasUploadBtn"
+                          title="Upload canvas to the project document store"
+                        >
+                          Upload
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-outline-secondary canvas-dependent"
+                          id="canvasDownloadBtn"
+                          title="Load a project document into the canvas"
+                        >
+                          Download
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-outline-secondary canvas-dependent"
                           id="canvasDictateBtn"
                           title="Dictate into the canvas"
                         >
                           🎤 Dictate
                         </button>
                       </div>
+                      <div class="canvas-linked-document text-muted small" id="canvasLinkedDocumentLabel">Not linked</div>
                     </div>
                     <textarea
                       class="form-control canvas-editor"
@@ -473,6 +490,99 @@
                 Close
               </button>
               <button type="submit" class="btn btn-primary" id="saveSettingsBtn" title="Save settings">Save</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="modal fade"
+      id="canvasUploadModal"
+      tabindex="-1"
+      aria-labelledby="canvasUploadModalLabel"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="canvasUploadModalLabel">Upload Canvas To Document Store</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button>
+          </div>
+          <form id="canvasUploadForm">
+            <div class="modal-body d-flex flex-column gap-3">
+              <div class="small text-muted" id="canvasUploadProjectLabel">Project</div>
+              <div>
+                <div class="form-check">
+                  <input
+                    class="form-check-input"
+                    type="radio"
+                    name="canvasUploadTarget"
+                    id="canvasUploadExistingRadio"
+                    value="existing"
+                  />
+                  <label class="form-check-label" for="canvasUploadExistingRadio">Existing document</label>
+                </div>
+                <select class="form-select mt-2" id="canvasUploadExistingSelect"></select>
+              </div>
+              <div>
+                <div class="form-check">
+                  <input
+                    class="form-check-input"
+                    type="radio"
+                    name="canvasUploadTarget"
+                    id="canvasUploadNewRadio"
+                    value="new"
+                  />
+                  <label class="form-check-label" for="canvasUploadNewRadio">New document</label>
+                </div>
+                <input
+                  type="text"
+                  class="form-control mt-2"
+                  id="canvasUploadNewNameInput"
+                  placeholder="docs/notes.md"
+                />
+              </div>
+              <div class="small text-muted" id="canvasUploadResultLabel">This conversation will be linked to the selected document.</div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+              <button type="submit" class="btn btn-primary" id="canvasUploadConfirmBtn">Upload</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="modal fade"
+      id="canvasDownloadModal"
+      tabindex="-1"
+      aria-labelledby="canvasDownloadModalLabel"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="canvasDownloadModalLabel">Load Document Into Canvas</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button>
+          </div>
+          <form id="canvasDownloadForm">
+            <div class="modal-body d-flex flex-column gap-3">
+              <div class="small text-muted" id="canvasDownloadProjectLabel">Project</div>
+              <div>
+                <label class="form-label" for="canvasDownloadSelect">Document</label>
+                <select class="form-select" id="canvasDownloadSelect"></select>
+              </div>
+              <div>
+                <label class="form-label" for="canvasDownloadPreview">Preview</label>
+                <textarea class="form-control" id="canvasDownloadPreview" rows="12" readonly></textarea>
+              </div>
+              <div class="small text-muted">Loading replaces the current canvas content and links this conversation to the selected document.</div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+              <button type="submit" class="btn btn-primary" id="canvasDownloadConfirmBtn">Load</button>
             </div>
           </form>
         </div>

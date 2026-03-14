@@ -15,6 +15,8 @@ public interface ConversationRepository extends JpaRepository<ConversationEntity
 
     List<ConversationEntity> findByProject_IdOrderByUpdatedAtDesc(String projectId);
 
+    List<ConversationEntity> findByLinkedDocumentId(String linkedDocumentId);
+
     @EntityGraph(attributePaths = "project")
     Optional<ConversationEntity> findWithProjectById(String id);
 }

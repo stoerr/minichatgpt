@@ -15,5 +15,6 @@ public record ConversationDetailDto(
         List<MessageDto> messages,
         String canvasMarkdown,
         String canvasUpdatedAt,
-        String canvasUpdatedBy
+        String canvasUpdatedBy,
+        LinkedDocumentDto linkedDocument
 ) { }

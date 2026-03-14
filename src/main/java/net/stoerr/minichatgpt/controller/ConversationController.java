@@ -3,6 +3,8 @@ package net.stoerr.minichatgpt.controller;
 import jakarta.validation.Valid;
 import java.util.List;
 import net.stoerr.minichatgpt.dto.CanvasStateDto;
+import net.stoerr.minichatgpt.dto.CanvasDocumentLoadRequestDto;
+import net.stoerr.minichatgpt.dto.CanvasDocumentUploadRequestDto;
 import net.stoerr.minichatgpt.dto.CanvasUpdateRequestDto;
 import net.stoerr.minichatgpt.dto.ConversationDetailDto;
 import net.stoerr.minichatgpt.dto.ConversationSummaryDto;
@@ -15,10 +17,14 @@ import net.stoerr.minichatgpt.dto.SearchAgentToggleDto;
 import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import net.stoerr.minichatgpt.mapper.ApiTimeMapper;
 import net.stoerr.minichatgpt.mapper.ConversationMapper;
+import net.stoerr.minichatgpt.mapper.DocumentMapper;
 import net.stoerr.minichatgpt.model.ConversationEntity;
+import net.stoerr.minichatgpt.model.DocumentEntity;
 import net.stoerr.minichatgpt.service.ConversationService;
 import net.stoerr.minichatgpt.service.ConversationSummaryService;
 import net.stoerr.minichatgpt.service.ConversationView;
+import net.stoerr.minichatgpt.service.DocumentService;
+import net.stoerr.minichatgpt.config.MiniChatGptProperties;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -44,19 +50,28 @@ public class ConversationController {
     private final ConversationSummaryService summaryService;
     private final SearchAgentClient searchAgentClient;
     private final ApiTimeMapper timeMapper;
+    private final DocumentService documentService;
+    private final DocumentMapper documentMapper;
+    private final MiniChatGptProperties properties;
 
     public ConversationController(
             ConversationService conversationService,
             ConversationMapper conversationMapper,
             ConversationSummaryService summaryService,
             SearchAgentClient searchAgentClient,
-            ApiTimeMapper timeMapper
+            ApiTimeMapper timeMapper,
+            DocumentService documentService,
+            DocumentMapper documentMapper,
+            MiniChatGptProperties properties
     ) {
         this.conversationService = conversationService;
         this.conversationMapper = conversationMapper;
         this.summaryService = summaryService;
         this.searchAgentClient = searchAgentClient;
         this.timeMapper = timeMapper;
+        this.documentService = documentService;
+        this.documentMapper = documentMapper;
+        this.properties = properties;
     }
 
     @GetMapping("/api/conversations")
@@ -72,11 +87,38 @@ public class ConversationController {
     @PutMapping("/api/conversations/{conversationId}/canvas")
     public CanvasStateDto updateCanvas(@PathVariable String conversationId, @Valid @RequestBody CanvasUpdateRequestDto payload) {
         ConversationEntity conversation = conversationService.updateCanvas(conversationId, payload.canvasMarkdown() == null ? "" : payload.canvasMarkdown(), "user");
-        return new CanvasStateDto(
+        return canvasState(conversation);
+    }
+
+    @PostMapping("/api/conversations/{conversationId}/canvas/upload")
+    public CanvasStateDto uploadCanvasToDocument(
+            @PathVariable String conversationId,
+            @Valid @RequestBody CanvasDocumentUploadRequestDto payload
+    ) {
+        ConversationEntity conversation = conversationService.getConversationOrThrow(conversationId);
+        DocumentEntity document = documentService.saveCanvasDocument(
+                conversation.getProject().getId(),
+                payload.documentId(),
+                payload.newDocumentName(),
                 conversation.getCanvasMarkdown(),
-                timeMapper.format(conversation.getCanvasUpdatedAt()),
-                conversation.getCanvasUpdatedBy()
+                properties.getSync().getMaxFileBytes()
         );
+        return canvasState(conversationService.setLinkedDocument(conversationId, document.getId()));
+    }
+
+    @PostMapping("/api/conversations/{conversationId}/canvas/load")
+    public CanvasStateDto loadCanvasFromDocument(
+            @PathVariable String conversationId,
+            @Valid @RequestBody CanvasDocumentLoadRequestDto payload
+    ) {
+        ConversationEntity conversation = conversationService.getConversationOrThrow(conversationId);
+        DocumentEntity document = documentService.getDocumentOrThrow(conversation.getProject().getId(), payload.documentId().trim());
+        return canvasState(conversationService.updateCanvasAndLinkedDocument(
+                conversationId,
+                document.getContent(),
+                "user",
+                document.getId()
+        ));
     }
 
     @PostMapping("/api/conversations/{conversationId}/rename")
@@ -133,5 +175,15 @@ public class ConversationController {
     private ConversationDetailDto detail(String conversationId) {
         ConversationView view = conversationService.getConversationViewOrThrow(conversationId);
         return conversationMapper.toDetail(view, conversationService.branchInfo(conversationId));
+    }
+
+    private CanvasStateDto canvasState(ConversationEntity conversation) {
+        DocumentEntity linkedDocument = documentService.findDocument(conversation.getProject().getId(), conversation.getLinkedDocumentId());
+        return new CanvasStateDto(
+                conversation.getCanvasMarkdown(),
+                timeMapper.format(conversation.getCanvasUpdatedAt()),
+                conversation.getCanvasUpdatedBy(),
+                linkedDocument == null ? null : documentMapper.toLinked(linkedDocument)
+        );
     }
 }

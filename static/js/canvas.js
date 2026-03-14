@@ -1,6 +1,7 @@
 import { apiRequest } from "./api-client.js";
 import { alertAndLogError } from "./activity-log.js";
-import { selectors } from "./selectors.js";
+import { modalRefs, selectors } from "./selectors.js";
+import { getProjectById, loadDocumentsForProject } from "./projects.js";
 import { state } from "./state.js";
 import { startDictationForTarget } from "./voice-controls.js";
 
@@ -11,6 +12,47 @@ const CANVAS_SAVE_DELAY_MS = 600;
 let saveTimer = null;
 let canvasPanelVisible = true;
 let canvasVisibilityObserver = null;
+
+function getCanvasUploadModal() {
+  if (!selectors.canvasUploadModal || !window.bootstrap?.Modal) {
+    return null;
+  }
+  if (!modalRefs.canvasUpload) {
+    modalRefs.canvasUpload = new window.bootstrap.Modal(selectors.canvasUploadModal);
+  }
+  return modalRefs.canvasUpload;
+}
+
+function getCanvasDownloadModal() {
+  if (!selectors.canvasDownloadModal || !window.bootstrap?.Modal) {
+    return null;
+  }
+  if (!modalRefs.canvasDownload) {
+    modalRefs.canvasDownload = new window.bootstrap.Modal(selectors.canvasDownloadModal);
+  }
+  return modalRefs.canvasDownload;
+}
+
+function getCanvasProjectId() {
+  return state.conversationProjectId || state.selectedProjectId || null;
+}
+
+function setLinkedDocument(linkedDocument) {
+  state.canvasLinkedDocumentId = linkedDocument?.id || null;
+  state.canvasLinkedDocumentName = linkedDocument?.name || null;
+  state.canvasLinkedDocumentUpdatedAt = linkedDocument?.updated_at || linkedDocument?.updatedAt || null;
+}
+
+function updateCanvasLinkedDocumentLabel() {
+  if (!selectors.canvasLinkedDocumentLabel) {
+    return;
+  }
+  if (state.canvasLinkedDocumentName) {
+    selectors.canvasLinkedDocumentLabel.textContent = `Linked: ${state.canvasLinkedDocumentName}`;
+  } else {
+    selectors.canvasLinkedDocumentLabel.textContent = "Not linked";
+  }
+}
 
 function updateCanvasStickyState() {
   if (!selectors.canvasHeader) return;
@@ -28,6 +70,12 @@ function updateCanvasLayout() {
   }
   if (selectors.canvasSaveBtn) {
     selectors.canvasSaveBtn.disabled = !state.canvasEnabled || !state.conversationId;
+  }
+  if (selectors.canvasUploadBtn) {
+    selectors.canvasUploadBtn.disabled = !state.canvasEnabled || !state.conversationId;
+  }
+  if (selectors.canvasDownloadBtn) {
+    selectors.canvasDownloadBtn.disabled = !state.conversationId;
   }
   if (selectors.canvasDictateBtn) {
     selectors.canvasDictateBtn.disabled = !state.canvasEnabled;
@@ -47,6 +95,8 @@ function updateCanvasToggles() {
   const dependentButtons = [
     selectors.canvasAiToggle,
     selectors.canvasSaveBtn,
+    selectors.canvasUploadBtn,
+    selectors.canvasDownloadBtn,
     selectors.canvasDictateBtn,
   ].filter(Boolean);
   dependentButtons.forEach((button) => {
@@ -79,6 +129,20 @@ function setCanvasValue(markdown) {
   if (selectors.canvasEditor && selectors.canvasEditor.value !== state.canvasMarkdown) {
     selectors.canvasEditor.value = state.canvasMarkdown;
   }
+}
+
+function applyCanvasState(payload) {
+  if (!payload) {
+    return;
+  }
+  if (Object.prototype.hasOwnProperty.call(payload, "canvas_markdown")) {
+    setCanvasValue(payload.canvas_markdown ?? "");
+  }
+  if (Object.prototype.hasOwnProperty.call(payload, "linked_document")) {
+    setLinkedDocument(payload.linked_document);
+  }
+  updateCanvasLinkedDocumentLabel();
+  updateCanvasLayout();
 }
 
 async function saveCanvasNow(markdownOverride) {
@@ -159,6 +223,236 @@ async function handleCanvasSave(event) {
   await saveCanvasNow();
 }
 
+async function ensureProjectDocumentsLoaded() {
+  const projectId = getCanvasProjectId();
+  if (!projectId) {
+    return { projectId: null, documents: [] };
+  }
+  await loadDocumentsForProject(projectId);
+  return {
+    projectId,
+    documents: state.documentsByProject.get(projectId) || [],
+  };
+}
+
+function getUploadSelectionMode() {
+  return selectors.canvasUploadNewRadio?.checked ? "new" : "existing";
+}
+
+function updateCanvasUploadDialogUi() {
+  const mode = getUploadSelectionMode();
+  if (selectors.canvasUploadExistingSelect) {
+    selectors.canvasUploadExistingSelect.disabled = mode !== "existing";
+  }
+  if (selectors.canvasUploadNewNameInput) {
+    selectors.canvasUploadNewNameInput.disabled = mode !== "new";
+  }
+  const existingName =
+    selectors.canvasUploadExistingSelect?.selectedOptions?.[0]?.textContent?.trim() || "the selected document";
+  const newName = selectors.canvasUploadNewNameInput?.value?.trim() || "a new document";
+  if (selectors.canvasUploadResultLabel) {
+    selectors.canvasUploadResultLabel.textContent =
+      mode === "new"
+        ? `This conversation will be linked to: ${newName}`
+        : `This conversation will be linked to: ${existingName}`;
+  }
+}
+
+function populateCanvasUploadDialog(projectId, documents) {
+  const project = getProjectById(projectId);
+  if (selectors.canvasUploadProjectLabel) {
+    selectors.canvasUploadProjectLabel.textContent = project ? `Project: ${project.name}` : "Project";
+  }
+  if (selectors.canvasUploadExistingSelect) {
+    selectors.canvasUploadExistingSelect.innerHTML = "";
+    documents.forEach((doc) => {
+      const option = document.createElement("option");
+      option.value = doc.id;
+      option.textContent = doc.name;
+      if (doc.id === state.canvasLinkedDocumentId) {
+        option.selected = true;
+      }
+      selectors.canvasUploadExistingSelect.appendChild(option);
+    });
+  }
+  const hasExistingDocuments = documents.length > 0;
+  if (selectors.canvasUploadExistingRadio) {
+    selectors.canvasUploadExistingRadio.disabled = !hasExistingDocuments;
+  }
+  if (selectors.canvasUploadExistingSelect) {
+    selectors.canvasUploadExistingSelect.disabled = !hasExistingDocuments;
+  }
+  if (selectors.canvasUploadNewRadio && selectors.canvasUploadExistingRadio) {
+    if (state.canvasLinkedDocumentId && hasExistingDocuments) {
+      selectors.canvasUploadExistingRadio.checked = true;
+      selectors.canvasUploadNewRadio.checked = false;
+    } else if (hasExistingDocuments) {
+      selectors.canvasUploadExistingRadio.checked = true;
+      selectors.canvasUploadNewRadio.checked = false;
+    } else {
+      selectors.canvasUploadExistingRadio.checked = false;
+      selectors.canvasUploadNewRadio.checked = true;
+    }
+  }
+  if (selectors.canvasUploadNewNameInput && !selectors.canvasUploadNewNameInput.value.trim()) {
+    selectors.canvasUploadNewNameInput.value = state.canvasLinkedDocumentName || "canvas.md";
+  }
+  updateCanvasUploadDialogUi();
+}
+
+async function handleCanvasUploadOpen() {
+  if (!state.conversationId) {
+    alert("Select a conversation first.");
+    return;
+  }
+  try {
+    const { projectId, documents } = await ensureProjectDocumentsLoaded();
+    if (!projectId) {
+      alert("Select a project first.");
+      return;
+    }
+    populateCanvasUploadDialog(projectId, documents);
+    getCanvasUploadModal()?.show();
+  } catch (error) {
+    alertAndLogError(error, "Failed to load project documents");
+  }
+}
+
+async function submitCanvasUpload(event) {
+  event.preventDefault();
+  if (!state.conversationId) {
+    return;
+  }
+  const mode = getUploadSelectionMode();
+  const body = {};
+  if (mode === "new") {
+    const newDocumentName = selectors.canvasUploadNewNameInput?.value?.trim() || "";
+    if (!newDocumentName) {
+      alert("Enter a document name.");
+      return;
+    }
+    body.new_document_name = newDocumentName;
+  } else {
+    const documentId = selectors.canvasUploadExistingSelect?.value || "";
+    if (!documentId) {
+      alert("Select a document.");
+      return;
+    }
+    body.document_id = documentId;
+  }
+  const button = selectors.canvasUploadConfirmBtn;
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Uploading...";
+  }
+  try {
+    const payload = await apiRequest(`/conversations/${state.conversationId}/canvas/upload`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    applyCanvasState(payload);
+    const projectId = getCanvasProjectId();
+    if (projectId) {
+      await loadDocumentsForProject(projectId);
+    }
+    getCanvasUploadModal()?.hide();
+  } catch (error) {
+    alertAndLogError(error, "Failed to upload canvas to the document store");
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Upload";
+    }
+  }
+}
+
+async function updateCanvasDownloadPreview() {
+  const projectId = getCanvasProjectId();
+  const documentId = selectors.canvasDownloadSelect?.value || "";
+  if (!projectId || !documentId || !selectors.canvasDownloadPreview) {
+    return;
+  }
+  selectors.canvasDownloadPreview.value = "Loading preview...";
+  try {
+    const detail = await apiRequest(`/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(documentId)}`);
+    selectors.canvasDownloadPreview.value = detail.content || "";
+  } catch (error) {
+    selectors.canvasDownloadPreview.value = "";
+    alertAndLogError(error, "Failed to load document preview");
+  }
+}
+
+function populateCanvasDownloadDialog(projectId, documents) {
+  const project = getProjectById(projectId);
+  if (selectors.canvasDownloadProjectLabel) {
+    selectors.canvasDownloadProjectLabel.textContent = project ? `Project: ${project.name}` : "Project";
+  }
+  if (selectors.canvasDownloadSelect) {
+    selectors.canvasDownloadSelect.innerHTML = "";
+    documents.forEach((doc) => {
+      const option = document.createElement("option");
+      option.value = doc.id;
+      option.textContent = doc.name;
+      if (doc.id === state.canvasLinkedDocumentId) {
+        option.selected = true;
+      }
+      selectors.canvasDownloadSelect.appendChild(option);
+    });
+  }
+}
+
+async function handleCanvasDownloadOpen() {
+  if (!state.conversationId) {
+    alert("Select a conversation first.");
+    return;
+  }
+  try {
+    const { projectId, documents } = await ensureProjectDocumentsLoaded();
+    if (!documents.length) {
+      alert("This project has no documents yet.");
+      return;
+    }
+    populateCanvasDownloadDialog(projectId, documents);
+    await updateCanvasDownloadPreview();
+    getCanvasDownloadModal()?.show();
+  } catch (error) {
+    alertAndLogError(error, "Failed to load project documents");
+  }
+}
+
+async function submitCanvasDownload(event) {
+  event.preventDefault();
+  if (!state.conversationId) {
+    return;
+  }
+  const documentId = selectors.canvasDownloadSelect?.value || "";
+  if (!documentId) {
+    alert("Select a document.");
+    return;
+  }
+  const button = selectors.canvasDownloadConfirmBtn;
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Loading...";
+  }
+  try {
+    const payload = await apiRequest(`/conversations/${state.conversationId}/canvas/load`, {
+      method: "POST",
+      body: JSON.stringify({ document_id: documentId }),
+    });
+    applyCanvasState(payload);
+    setCanvasEnabled(Boolean(state.canvasMarkdown.trim()));
+    getCanvasDownloadModal()?.hide();
+  } catch (error) {
+    alertAndLogError(error, "Failed to load document into canvas");
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Load";
+    }
+  }
+}
+
 export function initializeCanvasUi() {
   if (!state.conversationId && !state.canvasMarkdown) {
     setCanvasEnabled(false, { persist: false });
@@ -167,6 +461,7 @@ export function initializeCanvasUi() {
   updateCanvasToggles();
   updateUndoButton();
   updateCanvasStickyState();
+  updateCanvasLinkedDocumentLabel();
 
   if (canvasVisibilityObserver) {
     canvasVisibilityObserver.disconnect();
@@ -190,8 +485,17 @@ export function initializeCanvasUi() {
   selectors.canvasAiToggle?.addEventListener("click", handleCanvasAiToggle);
   selectors.canvasUndoBtn?.addEventListener("click", handleCanvasUndo);
   selectors.canvasSaveBtn?.addEventListener("click", handleCanvasSave);
+  selectors.canvasUploadBtn?.addEventListener("click", handleCanvasUploadOpen);
+  selectors.canvasDownloadBtn?.addEventListener("click", handleCanvasDownloadOpen);
   selectors.canvasEditor?.addEventListener("input", handleCanvasInput);
   selectors.canvasDictateBtn?.addEventListener("click", handleCanvasDictation);
+  selectors.canvasUploadForm?.addEventListener("submit", submitCanvasUpload);
+  selectors.canvasDownloadForm?.addEventListener("submit", submitCanvasDownload);
+  selectors.canvasUploadExistingRadio?.addEventListener("change", updateCanvasUploadDialogUi);
+  selectors.canvasUploadNewRadio?.addEventListener("change", updateCanvasUploadDialogUi);
+  selectors.canvasUploadExistingSelect?.addEventListener("change", updateCanvasUploadDialogUi);
+  selectors.canvasUploadNewNameInput?.addEventListener("input", updateCanvasUploadDialogUi);
+  selectors.canvasDownloadSelect?.addEventListener("change", updateCanvasDownloadPreview);
 }
 
 export function loadCanvasFromConversation(conversation) {
@@ -202,8 +506,10 @@ export function loadCanvasFromConversation(conversation) {
   }
   setCanvasEnabled(Boolean(markdown.trim()));
   setCanvasValue(markdown);
+  setLinkedDocument(conversation?.linked_document);
   state.canvasUndoMarkdown = null;
   updateUndoButton();
+  updateCanvasLinkedDocumentLabel();
 }
 
 export function resetCanvasForNewConversation() {
@@ -213,8 +519,10 @@ export function resetCanvasForNewConversation() {
   }
   setCanvasEnabled(false);
   setCanvasValue("");
+  setLinkedDocument(null);
   state.canvasUndoMarkdown = null;
   updateUndoButton();
+  updateCanvasLinkedDocumentLabel();
 }
 
 export function applyCanvasFromChatResponse(payload) {
@@ -228,5 +536,9 @@ export function applyCanvasFromChatResponse(payload) {
     }
     setCanvasValue(markdown);
     updateUndoButton();
+  }
+  if (Object.prototype.hasOwnProperty.call(payload || {}, "linked_document")) {
+    setLinkedDocument(payload.linked_document);
+    updateCanvasLinkedDocumentLabel();
   }
 }

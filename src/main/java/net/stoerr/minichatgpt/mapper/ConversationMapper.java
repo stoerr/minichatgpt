@@ -4,10 +4,12 @@ import java.util.List;
 import java.util.Set;
 import java.util.Map;
 import net.stoerr.minichatgpt.dto.ConversationDetailDto;
+import net.stoerr.minichatgpt.dto.LinkedDocumentDto;
 import net.stoerr.minichatgpt.dto.ConversationSummaryDto;
 import net.stoerr.minichatgpt.dto.MessageDto;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MessageEntity;
+import net.stoerr.minichatgpt.repository.DocumentRepository;
 import net.stoerr.minichatgpt.service.ConversationService;
 import net.stoerr.minichatgpt.service.ConversationView;
 import org.springframework.stereotype.Component;
@@ -19,9 +21,11 @@ import org.springframework.stereotype.Component;
 public class ConversationMapper {
 
     private final ApiTimeMapper timeMapper;
+    private final DocumentRepository documentRepository;
 
-    public ConversationMapper(ApiTimeMapper timeMapper) {
+    public ConversationMapper(ApiTimeMapper timeMapper, DocumentRepository documentRepository) {
         this.timeMapper = timeMapper;
+        this.documentRepository = documentRepository;
     }
 
     public ConversationSummaryDto toSummary(ConversationEntity entity) {
@@ -59,8 +63,22 @@ public class ConversationMapper {
                         .toList(),
                 entity.getCanvasMarkdown(),
                 timeMapper.format(entity.getCanvasUpdatedAt()),
-                entity.getCanvasUpdatedBy()
+                entity.getCanvasUpdatedBy(),
+                linkedDocument(entity)
         );
+    }
+
+    private LinkedDocumentDto linkedDocument(ConversationEntity entity) {
+        if (entity.getLinkedDocumentId() == null || entity.getLinkedDocumentId().isBlank()) {
+            return null;
+        }
+        return documentRepository.findByIdAndProject_Id(entity.getLinkedDocumentId(), entity.getProject().getId())
+                .map(document -> new LinkedDocumentDto(
+                        document.getId(),
+                        document.getName(),
+                        timeMapper.format(document.getUpdatedAt())
+                ))
+                .orElse(null);
     }
 
     private List<MessageEntity> visibleMessages(List<MessageEntity> messages) {

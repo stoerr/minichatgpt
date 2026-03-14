@@ -229,6 +229,10 @@ body {
   margin-right: 0.5rem;
 }
 
+.canvas-linked-document {
+  min-height: 1.25rem;
+}
+
 .canvas-header {
   z-index: 4;
   display: flex;
@@ -382,6 +386,11 @@ body {
 
 .modal .chunk-preview pre {
   max-height: none;
+}
+
+#canvasDownloadPreview {
+  font-family: "Menlo", "Monaco", "Courier New", monospace;
+  font-size: 0.9rem;
 }
 
 .chat-log {

@@ -136,8 +136,59 @@ class ApiIntegrationTest {
                 .andReturn();
         JsonNode documents = objectMapper.readTree(documentsResult.getResponse().getContentAsByteArray());
         assertThat(documentsResult.getResponse().getStatus()).isEqualTo(200);
+        assertThat(documents).isNotEmpty();
+        assertThat(documents).anySatisfy(document -> assertThat(document.path("name").asText()).isEqualTo("docs/hello.txt"));
+    }
+
+    @Test
+    void canvasCanBeUploadedToAndLoadedFromProjectDocumentStore() throws Exception {
+        MvcResult createConversation = mockMvc.perform(post("/api/chat")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"message":"Create conversation","project_id":"default","canvas_markdown":"# Canvas draft","canvas_enabled":true}
+                                """))
+                .andReturn();
+        JsonNode created = objectMapper.readTree(createConversation.getResponse().getContentAsByteArray());
+        String conversationId = created.path("conversation_id").asText();
+
+        MvcResult uploadResult = mockMvc.perform(post("/api/conversations/{id}/canvas/upload", conversationId)
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"new_document_name":"docs/canvas.md"}
+                                """))
+                .andReturn();
+
+        assertThat(uploadResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode uploaded = objectMapper.readTree(uploadResult.getResponse().getContentAsByteArray());
+        assertThat(uploaded.path("linked_document").path("name").asText()).isEqualTo("docs/canvas.md");
+
+        MvcResult documentsResult = mockMvc.perform(get("/api/projects/default/documents")
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        JsonNode documents = objectMapper.readTree(documentsResult.getResponse().getContentAsByteArray());
         assertThat(documents).hasSize(1);
-        assertThat(documents.get(0).path("name").asText()).isEqualTo("docs/hello.txt");
+        String documentId = documents.get(0).path("id").asText();
+
+        MvcResult loadResult = mockMvc.perform(post("/api/conversations/{id}/canvas/load", conversationId)
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"document_id":"%s"}
+                                """.formatted(documentId)))
+                .andReturn();
+
+        assertThat(loadResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode loaded = objectMapper.readTree(loadResult.getResponse().getContentAsByteArray());
+        assertThat(loaded.path("canvas_markdown").asText()).isEqualTo("# Canvas draft");
+        assertThat(loaded.path("linked_document").path("id").asText()).isEqualTo(documentId);
+
+        MvcResult detailResult = mockMvc.perform(get("/api/conversations/{id}", conversationId)
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        JsonNode detail = objectMapper.readTree(detailResult.getResponse().getContentAsByteArray());
+        assertThat(detail.path("linked_document").path("name").asText()).isEqualTo("docs/canvas.md");
     }
 
     @Test

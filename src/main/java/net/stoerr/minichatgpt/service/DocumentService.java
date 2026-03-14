@@ -1,6 +1,7 @@
 package net.stoerr.minichatgpt.service;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import net.stoerr.minichatgpt.ai.DocumentSummarizer;
@@ -30,6 +31,7 @@ public class DocumentService {
     private final EmbeddingService embeddingService;
     private final DocumentSummarizer summarizer;
     private final DocumentChunkingService chunkingService;
+    private final ConversationService conversationService;
 
     public DocumentService(
             ProjectService projectService,
@@ -38,7 +40,8 @@ public class DocumentService {
             KnowledgeBaseFileRepository fileRepository,
             EmbeddingService embeddingService,
             DocumentSummarizer summarizer,
-            DocumentChunkingService chunkingService
+            DocumentChunkingService chunkingService,
+            ConversationService conversationService
     ) {
         this.projectService = projectService;
         this.documentRepository = documentRepository;
@@ -47,6 +50,7 @@ public class DocumentService {
         this.embeddingService = embeddingService;
         this.summarizer = summarizer;
         this.chunkingService = chunkingService;
+        this.conversationService = conversationService;
     }
 
     @Transactional(readOnly = true)
@@ -60,6 +64,15 @@ public class DocumentService {
         projectService.getProjectOrThrow(projectId);
         return documentRepository.findByIdAndProject_Id(documentId, projectId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public DocumentEntity findDocument(String projectId, String documentId) {
+        if (documentId == null || documentId.isBlank()) {
+            return null;
+        }
+        projectService.getProjectOrThrow(projectId);
+        return documentRepository.findByIdAndProject_Id(documentId, projectId).orElse(null);
     }
 
     @Transactional(readOnly = true)
@@ -88,10 +101,26 @@ public class DocumentService {
     public void deleteDocument(String projectId, String documentId) {
         DocumentEntity document = getDocumentOrThrow(projectId, documentId);
         String kbFileId = document.getKbFileId();
+        conversationService.clearLinkedDocumentReferences(document.getId());
         documentRepository.delete(document);
         if (kbFileId != null) {
             fileRepository.findByIdAndProject_Id(kbFileId, projectId).ifPresent(fileRepository::delete);
         }
+    }
+
+    @Transactional
+    public DocumentEntity saveCanvasDocument(String projectId, String documentId, String newDocumentName, String markdown, long maxFileBytes) {
+        byte[] payload = encodeTextPayload(markdown);
+        if (documentId != null && !documentId.isBlank()) {
+            return overwriteDocument(projectId, getDocumentOrThrow(projectId, documentId), payload, maxFileBytes);
+        }
+        String path = normalizeDocumentPath(newDocumentName);
+        if (fileRepository.findByProject_IdAndPath(projectId, path).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Document with this name already exists");
+        }
+        String md5 = Support.md5Hex(payload);
+        KnowledgeBaseFileEntity fileEntity = createKbFile(projectId, path, md5, payload);
+        return upsertSyncedDocument(projectId, fileEntity.getId(), path, payload);
     }
 
     @Transactional
@@ -190,6 +219,32 @@ public class DocumentService {
         return fileRepository.save(entity);
     }
 
+    @Transactional
+    public DocumentEntity overwriteDocument(String projectId, DocumentEntity document, byte[] contentBytes, long maxFileBytes) {
+        projectService.getProjectOrThrow(projectId);
+        if (!projectId.equals(document.getProject().getId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found");
+        }
+        enforcePayload(contentBytes, maxFileBytes);
+        String path = normalizeDocumentPath(document.getName());
+        String kbFileId = document.getKbFileId();
+        String md5 = Support.md5Hex(contentBytes);
+        KnowledgeBaseFileEntity fileEntity = kbFileId == null || kbFileId.isBlank()
+                ? null
+                : fileRepository.findByIdAndProject_Id(kbFileId, projectId).orElse(null);
+        if (fileEntity == null) {
+            fileEntity = createKbFile(projectId, path, md5, contentBytes);
+        } else {
+            fileEntity.setPath(path);
+            fileEntity.setMd5(md5);
+            fileEntity.setSize(contentBytes.length);
+            fileEntity.setContent(contentBytes);
+            fileEntity.setUpdatedAt(Support.now());
+            fileEntity = fileRepository.save(fileEntity);
+        }
+        return upsertSyncedDocument(projectId, fileEntity.getId(), path, contentBytes);
+    }
+
     private String ensureUniqueKbPath(String projectId, String desired) {
         String candidate = desired;
         int counter = 1;
@@ -208,6 +263,31 @@ public class DocumentService {
         int slash = cleaned.lastIndexOf('/');
         cleaned = slash >= 0 ? cleaned.substring(slash + 1) : cleaned;
         return cleaned.isBlank() ? "file" : cleaned;
+    }
+
+    private String normalizeDocumentPath(String rawPath) {
+        if (rawPath == null || rawPath.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document name is required");
+        }
+        Path path = Path.of(rawPath.trim()).normalize();
+        String normalized = path.toString().replace('\\', '/');
+        if (normalized.startsWith("/") || normalized.startsWith("..") || normalized.contains("/../") || ".".equals(normalized) || normalized.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document name must be a relative path");
+        }
+        return normalized;
+    }
+
+    private byte[] encodeTextPayload(String markdown) {
+        return (markdown == null ? "" : markdown).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private void enforcePayload(byte[] payload, long maxFileBytes) {
+        if (payload.length == 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document is empty");
+        }
+        if (payload.length > maxFileBytes) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "File too large");
+        }
     }
 
     private String decodeBytesToText(byte[] payload) {
