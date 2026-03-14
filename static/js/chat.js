@@ -321,9 +321,13 @@ function getMessageScrollTop(container, message) {
   if (!container || !message) {
     return 0;
   }
-  const containerRect = container.getBoundingClientRect();
-  const messageRect = message.getBoundingClientRect();
-  return container.scrollTop + messageRect.top - containerRect.top;
+  let top = 0;
+  let node = message;
+  while (node && node !== container) {
+    top += node.offsetTop || 0;
+    node = node.offsetParent;
+  }
+  return top;
 }
 
 function scrollToMessage(target) {
