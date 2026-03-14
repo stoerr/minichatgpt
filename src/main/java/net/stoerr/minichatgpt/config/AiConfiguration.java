@@ -63,7 +63,6 @@ public class AiConfiguration {
     OpenAiChatModel openAiChatModel(OpenAiApi openAiApi, MiniChatGptProperties properties, ObservationRegistry observationRegistry) {
         OpenAiChatOptions options = OpenAiChatOptions.builder()
                 .model(properties.getOpenai().getChatModel())
-                .temperature(0.2)
                 .internalToolExecutionEnabled(true)
                 .build();
         return new OpenAiChatModel(openAiApi, options, org.springframework.ai.model.tool.ToolCallingManager.builder().build(),

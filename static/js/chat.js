@@ -626,7 +626,7 @@ export async function loadConversations() {
   const projectId = state.selectedProjectId;
   try {
     const encodedProject = encodeURIComponent(projectId);
-    const data = await apiRequest(`/conversations?project_id=${encodedProject}`);
+    const data = await apiRequest(`/conversations?projectId=${encodedProject}`);
     if (requestId !== conversationListRequestId || state.selectedProjectId !== projectId) {
       return;
     }
