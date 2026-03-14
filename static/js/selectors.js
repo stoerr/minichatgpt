@@ -8,6 +8,8 @@ export const selectors = {
   floatingSidebarToggleBtn: document.getElementById("floatingSidebarToggleBtn"),
   floatingSidebarBody: document.getElementById("floatingSidebarBody"),
   floatingSidebarRestoreBtn: document.getElementById("floatingSidebarRestoreBtn"),
+  jumpToTopBtn: document.getElementById("jumpToTopBtn"),
+  jumpToBottomBtn: document.getElementById("jumpToBottomBtn"),
   jumpToPreviousMessageBtn: document.getElementById("jumpToPreviousMessageBtn"),
   jumpToNextMessageBtn: document.getElementById("jumpToNextMessageBtn"),
   canvasToggle: document.getElementById("canvasToggle"),
@@ -96,6 +98,10 @@ export const selectors = {
   settingsForm: document.getElementById("settingsForm"),
   speechSystemPromptInput: document.getElementById("speechSystemPromptInput"),
   saveSettingsBtn: document.getElementById("saveSettingsBtn"),
+  moveConversationModal: document.getElementById("moveConversationModal"),
+  moveConversationForm: document.getElementById("moveConversationForm"),
+  moveConversationProjectSelect: document.getElementById("moveConversationProjectSelect"),
+  moveConversationConfirmBtn: document.getElementById("moveConversationConfirmBtn"),
 };
 
 export const modalRefs = {
@@ -103,4 +109,5 @@ export const modalRefs = {
   documentChunks: null,
   searchAgent: null,
   settings: null,
+  moveConversation: null,
 };
