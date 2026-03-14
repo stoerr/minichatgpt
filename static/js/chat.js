@@ -828,6 +828,7 @@ async function submitMoveConversation(event) {
     selectors.title.textContent = detail.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
     renderMessages(detail.messages);
+    loadCanvasFromConversation(detail);
     updateConversationProjectLabel();
     state.selectedProjectId = detail.project_id;
     updateSelectedProjectLabel();
@@ -856,6 +857,7 @@ export async function interruptConversation(spokenText) {
     selectors.title.textContent = detail.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
     renderMessages(detail.messages);
+    loadCanvasFromConversation(detail);
     logEvent("Assistant playback interrupted", "info");
   } catch (error) {
     logError("Failed to interrupt assistant playback", error);

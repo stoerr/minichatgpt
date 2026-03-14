@@ -38,6 +38,9 @@ public class ConversationEntity {
     @Column(name = "canvas_updated_by")
     private String canvasUpdatedBy;
 
+    @Column(name = "linked_document_id")
+    private String linkedDocumentId;
+
     @Column(name = "root_message_id")
     private Long rootMessageId;
 
@@ -61,6 +64,8 @@ public class ConversationEntity {
     public void setCanvasUpdatedAt(Instant canvasUpdatedAt) { this.canvasUpdatedAt = canvasUpdatedAt; }
     public String getCanvasUpdatedBy() { return canvasUpdatedBy; }
     public void setCanvasUpdatedBy(String canvasUpdatedBy) { this.canvasUpdatedBy = canvasUpdatedBy; }
+    public String getLinkedDocumentId() { return linkedDocumentId; }
+    public void setLinkedDocumentId(String linkedDocumentId) { this.linkedDocumentId = linkedDocumentId; }
     public Long getRootMessageId() { return rootMessageId; }
     public void setRootMessageId(Long rootMessageId) { this.rootMessageId = rootMessageId; }
     public Instant getCreatedAt() { return createdAt; }

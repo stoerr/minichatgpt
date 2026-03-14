@@ -51,6 +51,9 @@ class DocumentServiceTest {
     @Mock
     private DocumentChunkingService chunkingService;
 
+    @Mock
+    private ConversationService conversationService;
+
     private DocumentService documentService;
 
     @BeforeEach
@@ -62,7 +65,8 @@ class DocumentServiceTest {
                 fileRepository,
                 embeddingService,
                 summarizer,
-                chunkingService
+                chunkingService,
+                conversationService
         );
     }
 

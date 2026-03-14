@@ -69,6 +69,7 @@ public class ConversationService {
         entity.setProject(project);
         entity.setSearchAgentEnabled(false);
         entity.setCanvasMarkdown("");
+        entity.setLinkedDocumentId(null);
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         return conversationRepository.save(entity);
@@ -85,7 +86,11 @@ public class ConversationService {
     @Transactional
     public ConversationEntity moveConversation(String conversationId, String projectId) {
         ConversationEntity conversation = getConversationOrThrow(conversationId);
-        conversation.setProject(projectService.getProjectOrThrow(projectId));
+        ProjectEntity targetProject = projectService.getProjectOrThrow(projectId);
+        if (!conversation.getProject().getId().equals(targetProject.getId())) {
+            conversation.setLinkedDocumentId(null);
+        }
+        conversation.setProject(targetProject);
         conversation.setUpdatedAt(Support.now());
         return conversationRepository.save(conversation);
     }
@@ -102,6 +107,7 @@ public class ConversationService {
         duplicate.setCanvasMarkdown(source.getCanvasMarkdown());
         duplicate.setCanvasUpdatedAt(source.getCanvasUpdatedAt());
         duplicate.setCanvasUpdatedBy(source.getCanvasUpdatedBy());
+        duplicate.setLinkedDocumentId(null);
         duplicate.setCreatedAt(now);
         duplicate.setUpdatedAt(now);
         ConversationEntity savedConversation = conversationRepository.save(duplicate);
@@ -156,6 +162,34 @@ public class ConversationService {
         conversation.setCanvasUpdatedBy(updatedBy);
         conversation.setUpdatedAt(now);
         return conversationRepository.save(conversation);
+    }
+
+    @Transactional
+    public ConversationEntity updateCanvasAndLinkedDocument(String conversationId, String markdown, String updatedBy, String linkedDocumentId) {
+        ConversationEntity conversation = updateCanvas(conversationId, markdown, updatedBy);
+        conversation.setLinkedDocumentId(linkedDocumentId);
+        return conversationRepository.save(conversation);
+    }
+
+    @Transactional
+    public ConversationEntity setLinkedDocument(String conversationId, String linkedDocumentId) {
+        ConversationEntity conversation = getConversationOrThrow(conversationId);
+        conversation.setLinkedDocumentId(linkedDocumentId == null || linkedDocumentId.isBlank() ? null : linkedDocumentId);
+        conversation.setUpdatedAt(Support.now());
+        return conversationRepository.save(conversation);
+    }
+
+    @Transactional
+    public void clearLinkedDocumentReferences(String documentId) {
+        if (documentId == null || documentId.isBlank()) {
+            return;
+        }
+        Instant now = Support.now();
+        for (ConversationEntity conversation : conversationRepository.findByLinkedDocumentId(documentId)) {
+            conversation.setLinkedDocumentId(null);
+            conversation.setUpdatedAt(now);
+            conversationRepository.save(conversation);
+        }
     }
 
     @Transactional
