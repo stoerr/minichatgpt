@@ -122,17 +122,42 @@ body {
   padding: 0.4rem;
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid rgba(148, 163, 184, 0.35);
-  border-radius: 999px;
+  border-radius: 1rem;
   box-shadow: 0 0.5rem 1.5rem rgba(15, 23, 42, 0.14);
   backdrop-filter: blur(8px);
   touch-action: none;
 }
 
+.floating-sidebar-toolbar-titlebar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+}
+
+.floating-sidebar-toolbar-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #495057;
+  user-select: none;
+  text-align: center;
+}
+
+.floating-sidebar-toolbar-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.floating-sidebar-toolbar.is-collapsed {
+  gap: 0;
+}
+
 .floating-sidebar-drag-handle {
-  width: 2.25rem;
+  width: 100%;
   min-height: 2rem;
   padding: 0;
-  border-radius: 999px;
+  border-radius: 0.75rem;
   line-height: 1;
   display: inline-flex;
   align-items: center;
@@ -142,16 +167,21 @@ body {
   letter-spacing: -0.1rem;
 }
 
+.floating-sidebar-toggle-btn,
 .floating-sidebar-btn {
-  width: 2.25rem;
+  width: 100%;
   height: 2.25rem;
   padding: 0;
-  border-radius: 999px;
+  border-radius: 0.75rem;
   font-size: 1rem;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.floating-sidebar-toolbar.is-collapsed .floating-sidebar-toolbar-body {
+  display: none;
 }
 
 .dragging-floating-toolbar,
@@ -162,6 +192,10 @@ body {
 .night-mode .floating-sidebar-toolbar {
   background: rgba(15, 23, 32, 0.92);
   border-color: rgba(148, 163, 184, 0.2);
+}
+
+.night-mode .floating-sidebar-toolbar-label {
+  color: #cbd5e1;
 }
 
 .chat-sidebar {

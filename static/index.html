@@ -84,6 +84,16 @@
               </div>
             </div>
           </div>
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-light"
+            id="floatingSidebarRestoreBtn"
+            title="Hide message navigation"
+            aria-label="Hide message navigation"
+            aria-pressed="true"
+          >
+            Hide Nav
+          </button>
           <button type="button" class="btn btn-sm btn-outline-light" id="settingsBtn" title="Open settings">
             Settings
           </button>
@@ -94,33 +104,48 @@
     <main class="container-fluid py-4">
       <div class="chat-layout" id="chatLayout">
         <div class="floating-sidebar-toolbar" aria-label="Message navigation">
-          <button
-            type="button"
-            class="btn btn-sm btn-outline-secondary floating-sidebar-drag-handle"
-            id="floatingSidebarHandle"
-            title="Move message navigation"
-            aria-label="Move message navigation"
-          >
-            ⋮⋮
-          </button>
-          <button
-            type="button"
-            class="btn btn-sm btn-light floating-sidebar-btn"
-            id="jumpToPreviousMessageBtn"
-            title="Jump to the previous message"
-            aria-label="Jump to the previous message"
-          >
-            ↑
-          </button>
-          <button
-            type="button"
-            class="btn btn-sm btn-light floating-sidebar-btn"
-            id="jumpToNextMessageBtn"
-            title="Jump to the next message"
-            aria-label="Jump to the next message"
-          >
-            ↓
-          </button>
+          <div class="floating-sidebar-toolbar-titlebar">
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-secondary floating-sidebar-drag-handle"
+              id="floatingSidebarHandle"
+              title="Move message navigation"
+              aria-label="Move message navigation"
+            >
+              ⋮⋮
+            </button>
+            <span class="floating-sidebar-toolbar-label">Nav</span>
+            <button
+              type="button"
+              class="btn btn-sm btn-light floating-sidebar-toggle-btn"
+              id="floatingSidebarToggleBtn"
+              title="Collapse message navigation"
+              aria-label="Collapse message navigation"
+              aria-expanded="true"
+            >
+              −
+            </button>
+          </div>
+          <div class="floating-sidebar-toolbar-body" id="floatingSidebarBody">
+            <button
+              type="button"
+              class="btn btn-sm btn-light floating-sidebar-btn"
+              id="jumpToPreviousMessageBtn"
+              title="Jump to the previous message"
+              aria-label="Jump to the previous message"
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-light floating-sidebar-btn"
+              id="jumpToNextMessageBtn"
+              title="Jump to the next message"
+              aria-label="Jump to the next message"
+            >
+              ↓
+            </button>
+          </div>
         </div>
         <div class="chat-sidebar" id="chatSidebar">
           <div class="card shadow-sm">
@@ -168,7 +193,9 @@
                 class="d-flex justify-content-between align-items-center flex-wrap gap-2"
               >
                 <div>
-                  <h2 class="h5 mb-0" id="currentConversationTitle">Start chatting</h2>
+                  <div class="d-flex align-items-center flex-wrap gap-2">
+                    <h2 class="h5 mb-0" id="currentConversationTitle">Start chatting</h2>
+                  </div>
                   <small class="text-muted d-block" id="lastUpdated">Select or start a conversation</small>
                   <span class="badge bg-secondary mt-2" id="conversationProjectLabel">No project</span>
                 </div>

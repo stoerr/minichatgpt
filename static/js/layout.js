@@ -3,6 +3,7 @@ import { selectors } from "./selectors.js";
 const SIDEBAR_WIDTH_KEY = "minichatgpt_sidebar_width";
 const SIDEBAR_COLLAPSED_KEY = "minichatgpt_sidebar_collapsed";
 const FLOATING_TOOLBAR_POSITION_KEY = "minichatgpt_floating_toolbar_position";
+const FLOATING_TOOLBAR_COLLAPSED_KEY = "minichatgpt_floating_toolbar_collapsed";
 const DEFAULT_SIDEBAR_WIDTH = 360;
 const MIN_SIDEBAR_WIDTH = 240;
 const MAX_SIDEBAR_WIDTH = 640;
@@ -162,11 +163,43 @@ export function initializeSidebarLayout() {
     }
   }
 
-  const storedPosition = loadFloatingToolbarPosition();
-  const defaultPosition = storedPosition || { x: 12, y: 84 };
-  window.requestAnimationFrame(() => {
-    applyFloatingToolbarPosition(defaultPosition.x, defaultPosition.y);
-  });
+  function setFloatingToolbarUi(isVisible) {
+    floatingToolbar.classList.toggle("d-none", !isVisible);
+    floatingToolbar.hidden = !isVisible;
+    if (selectors.floatingSidebarToggleBtn) {
+      selectors.floatingSidebarToggleBtn.textContent = "−";
+      selectors.floatingSidebarToggleBtn.title = "Hide message navigation";
+      selectors.floatingSidebarToggleBtn.setAttribute("aria-label", "Hide message navigation");
+      selectors.floatingSidebarToggleBtn.setAttribute("aria-expanded", isVisible ? "true" : "false");
+    }
+    if (selectors.floatingSidebarRestoreBtn) {
+      selectors.floatingSidebarRestoreBtn.textContent = isVisible ? "Hide Navbar" : "Show Navbar";
+      selectors.floatingSidebarRestoreBtn.title = isVisible ? "Hide message navigation" : "Show message navigation";
+      selectors.floatingSidebarRestoreBtn.setAttribute("aria-label", isVisible ? "Hide message navigation" : "Show message navigation");
+      selectors.floatingSidebarRestoreBtn.setAttribute("aria-pressed", isVisible ? "true" : "false");
+    }
+  }
+
+  function showFloatingToolbar() {
+    setFloatingToolbarUi(true);
+    const storedPosition = loadFloatingToolbarPosition();
+    const defaultPosition = storedPosition || { x: 12, y: 84 };
+    window.requestAnimationFrame(() => {
+      applyFloatingToolbarPosition(defaultPosition.x, defaultPosition.y);
+    });
+    localStorage.setItem(FLOATING_TOOLBAR_COLLAPSED_KEY, "false");
+  }
+
+  function hideFloatingToolbar() {
+    setFloatingToolbarUi(false);
+    localStorage.setItem(FLOATING_TOOLBAR_COLLAPSED_KEY, "true");
+  }
+
+  if (localStorage.getItem(FLOATING_TOOLBAR_COLLAPSED_KEY) === "true") {
+    hideFloatingToolbar();
+  } else {
+    showFloatingToolbar();
+  }
 
   let toolbarDragging = false;
   let toolbarPointerId = null;
@@ -212,7 +245,22 @@ export function initializeSidebarLayout() {
 
   floatingHandle.addEventListener("pointercancel", stopToolbarDragging);
 
+  selectors.floatingSidebarToggleBtn?.addEventListener("click", () => {
+    hideFloatingToolbar();
+  });
+
+  selectors.floatingSidebarRestoreBtn?.addEventListener("click", () => {
+    if (floatingToolbar.hidden) {
+      showFloatingToolbar();
+      return;
+    }
+    hideFloatingToolbar();
+  });
+
   window.addEventListener("resize", () => {
+    if (floatingToolbar.hidden) {
+      return;
+    }
     const rect = floatingToolbar.getBoundingClientRect();
     applyFloatingToolbarPosition(rect.left, rect.top);
   });
