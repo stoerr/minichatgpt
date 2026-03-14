@@ -13,6 +13,17 @@ let saveTimer = null;
 let canvasPanelVisible = true;
 let canvasVisibilityObserver = null;
 
+function defaultCanvasDocumentName() {
+  const title = selectors.title?.textContent?.trim() || "canvas";
+  const slug = title
+    .replace(/\s+/g, "-")
+    .replace(/[^A-Za-z0-9._/-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+  const normalized = slug || "canvas";
+  return /\.[A-Za-z0-9]+$/.test(normalized) ? normalized : `${normalized}.md`;
+}
+
 function getCanvasUploadModal() {
   if (!selectors.canvasUploadModal || !window.bootstrap?.Modal) {
     return null;
@@ -295,7 +306,7 @@ function populateCanvasUploadDialog(projectId, documents) {
     }
   }
   if (selectors.canvasUploadNewNameInput && !selectors.canvasUploadNewNameInput.value.trim()) {
-    selectors.canvasUploadNewNameInput.value = state.canvasLinkedDocumentName || "canvas.md";
+    selectors.canvasUploadNewNameInput.value = state.canvasLinkedDocumentName || defaultCanvasDocumentName();
   }
   updateCanvasUploadDialogUi();
 }
