@@ -298,6 +298,56 @@ function restoreMessageScroll(scrollTop) {
   });
 }
 
+function getMessageElements() {
+  if (!selectors.messageList) {
+    return [];
+  }
+  return Array.from(selectors.messageList.querySelectorAll(".chat-message"));
+}
+
+function scrollToMessage(target) {
+  const container = selectors.messageList;
+  if (!container || !target) {
+    return;
+  }
+  container.scrollTo({
+    top: target.offsetTop,
+    behavior: "smooth",
+  });
+}
+
+export function jumpToPreviousMessage() {
+  const container = selectors.messageList;
+  const messages = getMessageElements();
+  if (!container || !messages.length) {
+    return;
+  }
+  const currentTop = container.scrollTop;
+  const threshold = 8;
+  let target = messages[0];
+  for (let index = 0; index < messages.length; index += 1) {
+    const message = messages[index];
+    if (message.offsetTop >= currentTop - threshold) {
+      target = index > 0 ? messages[index - 1] : messages[0];
+      break;
+    }
+    target = message;
+  }
+  scrollToMessage(target);
+}
+
+export function jumpToNextMessage() {
+  const container = selectors.messageList;
+  const messages = getMessageElements();
+  if (!container || !messages.length) {
+    return;
+  }
+  const currentTop = container.scrollTop;
+  const threshold = 8;
+  const target = messages.find((message) => message.offsetTop > currentTop + threshold) || messages[messages.length - 1];
+  scrollToMessage(target);
+}
+
 export function renderMessages(messages = [], options = {}) {
   showConversationView();
   const { preserveScroll = false } = options || {};
@@ -588,6 +638,34 @@ async function renameConversation() {
   }
 }
 
+async function duplicateConversation() {
+  if (!state.conversationId) {
+    alert("Select a conversation first.");
+    return;
+  }
+  try {
+    const detail = await apiRequest(`/conversations/${state.conversationId}/duplicate`, {
+      method: "POST",
+    });
+    state.conversationId = detail.id;
+    state.conversationProjectId = detail.project_id;
+    state.searchAgentEnabled = !!detail.search_agent_enabled;
+    state.pendingSearchAgentEnabled = null;
+    updateSearchAgentToggleUi();
+    clearEditingContext();
+    selectors.title.textContent = detail.title;
+    selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
+    renderMessages(detail.messages);
+    state.canvasMarkdown = detail.canvas_markdown || "";
+    loadCanvasFromConversation(detail);
+    updateConversationProjectLabel();
+    await loadConversations();
+    logEvent(`Conversation duplicated as "${detail.title}"`, "success");
+  } catch (error) {
+    alertAndLogError(error, "Failed to duplicate conversation");
+  }
+}
+
 export function prepareNewConversation() {
   if (!state.selectedProjectId) {
     alert("Create or select a project first.");
@@ -801,6 +879,8 @@ function simpleMarkdownToHtml(md) {
 
 export function registerChatEvents() {
   selectors.newConversationBtn.addEventListener("click", prepareNewConversation);
+  selectors.jumpToPreviousMessageBtn?.addEventListener("click", jumpToPreviousMessage);
+  selectors.jumpToNextMessageBtn?.addEventListener("click", jumpToNextMessage);
   selectors.messageForm.addEventListener("submit", (event) => {
     event.preventDefault();
     submitMessage();
@@ -818,6 +898,7 @@ export function registerChatEvents() {
   selectors.renameBtn.addEventListener("click", renameConversation);
   selectors.deleteBtn.addEventListener("click", deleteConversation);
   selectors.compactBtn.addEventListener("click", compactConversation);
+  selectors.duplicateBtn?.addEventListener("click", duplicateConversation);
   selectors.moveConversationBtn?.addEventListener("click", moveConversationToProject);
   selectors.searchToolToggle?.addEventListener("change", (event) => {
     setSearchAgentEnabled(event.target.checked);

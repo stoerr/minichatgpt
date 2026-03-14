@@ -91,6 +91,58 @@ public class ConversationService {
     }
 
     @Transactional
+    public ConversationEntity duplicateConversation(String conversationId) {
+        ConversationEntity source = getConversationOrThrow(conversationId);
+        Instant now = Support.now();
+        ConversationEntity duplicate = new ConversationEntity();
+        duplicate.setId(Support.uuid());
+        duplicate.setTitle(source.getTitle() + " (Copy)");
+        duplicate.setProject(source.getProject());
+        duplicate.setSearchAgentEnabled(source.isSearchAgentEnabled());
+        duplicate.setCanvasMarkdown(source.getCanvasMarkdown());
+        duplicate.setCanvasUpdatedAt(source.getCanvasUpdatedAt());
+        duplicate.setCanvasUpdatedBy(source.getCanvasUpdatedBy());
+        duplicate.setCreatedAt(now);
+        duplicate.setUpdatedAt(now);
+        ConversationEntity savedConversation = conversationRepository.save(duplicate);
+
+        List<MessageEntity> sourceMessages = messageRepository.findByConversation_IdOrderByIdAsc(conversationId);
+        Map<Long, Long> idMap = new HashMap<>();
+        List<MessageEntity> duplicatedMessages = new ArrayList<>();
+        for (MessageEntity sourceMessage : sourceMessages) {
+            MessageEntity duplicateMessage = new MessageEntity();
+            duplicateMessage.setConversation(savedConversation);
+            duplicateMessage.setRole(sourceMessage.getRole());
+            duplicateMessage.setContent(sourceMessage.getContent());
+            duplicateMessage.setMetadata(sourceMessage.getMetadata());
+            duplicateMessage.setToolCalls(sourceMessage.getToolCalls());
+            duplicateMessage.setToolCallId(sourceMessage.getToolCallId());
+            duplicateMessage.setToolName(sourceMessage.getToolName());
+            duplicateMessage.setCreatedAt(sourceMessage.getCreatedAt());
+            if (sourceMessage.getParentId() != null) {
+                duplicateMessage.setParentId(idMap.get(sourceMessage.getParentId()));
+            }
+            MessageEntity savedMessage = messageRepository.save(duplicateMessage);
+            idMap.put(sourceMessage.getId(), savedMessage.getId());
+            duplicatedMessages.add(savedMessage);
+        }
+
+        for (int index = 0; index < sourceMessages.size(); index += 1) {
+            MessageEntity sourceMessage = sourceMessages.get(index);
+            MessageEntity duplicatedMessage = duplicatedMessages.get(index);
+            if (sourceMessage.getActiveChildId() != null) {
+                duplicatedMessage.setActiveChildId(idMap.get(sourceMessage.getActiveChildId()));
+                messageRepository.save(duplicatedMessage);
+            }
+        }
+
+        if (source.getRootMessageId() != null) {
+            savedConversation.setRootMessageId(idMap.get(source.getRootMessageId()));
+        }
+        return conversationRepository.save(savedConversation);
+    }
+
+    @Transactional
     public void deleteConversation(String conversationId) {
         conversationRepository.delete(getConversationOrThrow(conversationId));
     }

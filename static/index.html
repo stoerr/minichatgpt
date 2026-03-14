@@ -29,6 +29,61 @@
           >
             Hide Sidebar
           </button>
+          <div class="position-relative">
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-light"
+              id="activityLogToggleBtn"
+              title="Show or hide the activity log"
+              aria-controls="activityLogPanel"
+              aria-expanded="false"
+            >
+              Activity Log
+              <span class="badge bg-secondary ms-1" id="activityLogCount">0</span>
+            </button>
+            <div id="activityLogPanel" class="activity-log-panel d-none" hidden>
+              <div class="activity-log-header d-flex align-items-center justify-content-between gap-2">
+                <div class="fw-semibold">Activity Log</div>
+                <button
+                  type="button"
+                  class="btn-close"
+                  id="closeActivityLogBtn"
+                  aria-label="Close"
+                  title="Close activity log"
+                ></button>
+              </div>
+              <div class="activity-log-body">
+                <textarea
+                  id="activityLog"
+                  class="form-control activity-log-textarea"
+                  rows="10"
+                  readonly
+                  placeholder="Events will appear here when the log is open."
+                ></textarea>
+                <div class="d-flex justify-content-between align-items-center mt-2 gap-2 flex-wrap">
+                  <small class="text-muted mb-0">Newest events appear at the bottom.</small>
+                  <div class="d-flex gap-2">
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline-secondary"
+                      id="copyActivityLogBtn"
+                      title="Copy activity log"
+                    >
+                      Copy Log
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline-secondary"
+                      id="clearActivityLogBtn"
+                      title="Clear activity log"
+                    >
+                      Clear Log
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
           <button type="button" class="btn btn-sm btn-outline-light" id="settingsBtn" title="Open settings">
             Settings
           </button>
@@ -38,6 +93,35 @@
 
     <main class="container-fluid py-4">
       <div class="chat-layout" id="chatLayout">
+        <div class="floating-sidebar-toolbar" aria-label="Message navigation">
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-secondary floating-sidebar-drag-handle"
+            id="floatingSidebarHandle"
+            title="Move message navigation"
+            aria-label="Move message navigation"
+          >
+            ⋮⋮
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-light floating-sidebar-btn"
+            id="jumpToPreviousMessageBtn"
+            title="Jump to the previous message"
+            aria-label="Jump to the previous message"
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-light floating-sidebar-btn"
+            id="jumpToNextMessageBtn"
+            title="Jump to the next message"
+            aria-label="Jump to the next message"
+          >
+            ↓
+          </button>
+        </div>
         <div class="chat-sidebar" id="chatSidebar">
           <div class="card shadow-sm">
             <div class="card-body">
@@ -100,6 +184,9 @@
                     </button>
                     <button class="btn btn-outline-warning btn-sm" id="compactBtn" title="Compact this conversation">
                       Compact
+                    </button>
+                    <button class="btn btn-outline-secondary btn-sm" id="duplicateBtn" title="Duplicate this conversation">
+                      Duplicate
                     </button>
                     <button class="btn btn-outline-secondary btn-sm" id="moveConversationBtn" title="Move conversation">
                       Move
@@ -309,46 +396,6 @@
               </div>
             </div>
           </div>
-        </div>
-      </div>
-      <div class="row mt-4">
-        <div class="col-12">
-          <details id="activityLogPanel" class="activity-log-panel">
-            <summary class="activity-log-summary d-flex align-items-center justify-content-between">
-              <span>Activity Log</span>
-              <span class="badge bg-secondary" id="activityLogCount">0</span>
-            </summary>
-              <div class="activity-log-body">
-                <textarea
-                  id="activityLog"
-                  class="form-control activity-log-textarea"
-                  rows="6"
-                  readonly
-                  placeholder="Events will appear here when the log is open."
-                ></textarea>
-              <div class="d-flex justify-content-between align-items-center mt-2 gap-2 flex-wrap">
-                <small class="text-muted mb-0">Newest events appear at the bottom.</small>
-                <div class="d-flex gap-2">
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-outline-secondary"
-                    id="copyActivityLogBtn"
-                    title="Copy activity log"
-                  >
-                    Copy Log
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-outline-secondary"
-                    id="clearActivityLogBtn"
-                    title="Clear activity log"
-                  >
-                    Clear Log
-                  </button>
-                </div>
-              </div>
-            </div>
-          </details>
         </div>
       </div>
     </main>
