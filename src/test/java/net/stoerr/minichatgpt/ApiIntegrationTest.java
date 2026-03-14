@@ -80,6 +80,37 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void duplicateConversationCopiesMessagesAndCreatesNewConversation() throws Exception {
+        MvcResult createResult = mockMvc.perform(post("/api/chat")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"Hello duplicate\"}"))
+                .andReturn();
+
+        JsonNode created = objectMapper.readTree(createResult.getResponse().getContentAsByteArray());
+        String conversationId = created.path("conversation_id").asText();
+
+        MvcResult duplicateResult = mockMvc.perform(post("/api/conversations/{id}/duplicate", conversationId)
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+
+        assertThat(duplicateResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode duplicated = objectMapper.readTree(duplicateResult.getResponse().getContentAsByteArray());
+        assertThat(duplicated.path("id").asText()).isNotEqualTo(conversationId);
+        assertThat(duplicated.path("title").asText()).isEqualTo(created.path("title").asText() + " (Copy)");
+        assertThat(duplicated.path("project_id").asText()).isEqualTo(created.path("project_id").asText());
+        assertThat(duplicated.path("messages")).hasSize(2);
+        assertThat(duplicated.path("messages").get(0).path("content").asText()).isEqualTo("Hello duplicate");
+        assertThat(duplicated.path("messages").get(1).path("content").asText()).isEqualTo("echo: Hello duplicate");
+
+        MvcResult listResult = mockMvc.perform(get("/api/conversations")
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        JsonNode conversations = objectMapper.readTree(listResult.getResponse().getContentAsByteArray());
+        assertThat(conversations).hasSize(2);
+    }
+
+    @Test
     void syncCrudAndDocumentLinkageWork() throws Exception {
         String contentBase64 = "aGVsbG8gc3luYw==";
         MvcResult create = mockMvc.perform(post("/api/projects/default/files")

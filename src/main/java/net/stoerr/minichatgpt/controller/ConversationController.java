@@ -124,6 +124,12 @@ public class ConversationController {
         return detail(conversationId);
     }
 
+    @PostMapping("/api/conversations/{conversationId}/duplicate")
+    public ConversationDetailDto duplicateConversation(@PathVariable String conversationId) {
+        ConversationEntity duplicated = conversationService.duplicateConversation(conversationId);
+        return detail(duplicated.getId());
+    }
+
     private ConversationDetailDto detail(String conversationId) {
         ConversationView view = conversationService.getConversationViewOrThrow(conversationId);
         return conversationMapper.toDetail(view, conversationService.branchInfo(conversationId));

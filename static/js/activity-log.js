@@ -3,6 +3,16 @@ import { selectors } from "./selectors.js";
 
 const LOG_LIMIT = 250;
 
+function setActivityLogOpen(isOpen) {
+  if (!selectors.activityLogPanel || !selectors.activityLogToggleBtn) {
+    return;
+  }
+  selectors.activityLogPanel.hidden = !isOpen;
+  selectors.activityLogPanel.classList.toggle("d-none", !isOpen);
+  selectors.activityLogToggleBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+  selectors.activityLogToggleBtn.classList.toggle("active", isOpen);
+}
+
 function formatLogEntry(entry) {
   const timestamp = entry.timestamp.toLocaleTimeString();
   return `[${timestamp}] [${entry.level}] ${entry.message}`;
@@ -49,8 +59,8 @@ export function logEvent(message, level = "info") {
     state.activityLogEntries.shift();
   }
   updateActivityLogUi();
-  if (entry.level === "ERROR" && selectors.activityLogPanel && !selectors.activityLogPanel.open) {
-    selectors.activityLogPanel.open = true;
+  if (entry.level === "ERROR") {
+    setActivityLogOpen(true);
   }
 }
 
@@ -86,6 +96,32 @@ export async function copyActivityLog() {
 export function registerActivityLogEvents() {
   selectors.clearActivityLogBtn?.addEventListener("click", clearActivityLog);
   selectors.copyActivityLogBtn?.addEventListener("click", copyActivityLog);
+  selectors.activityLogToggleBtn?.addEventListener("click", () => {
+    const isOpen = !selectors.activityLogPanel?.hidden;
+    setActivityLogOpen(!isOpen);
+  });
+  selectors.closeActivityLogBtn?.addEventListener("click", () => {
+    setActivityLogOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      setActivityLogOpen(false);
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if (!selectors.activityLogPanel || selectors.activityLogPanel.hidden) {
+      return;
+    }
+    const target = event.target;
+    if (
+      target instanceof Node &&
+      !selectors.activityLogPanel.contains(target) &&
+      !selectors.activityLogToggleBtn?.contains(target)
+    ) {
+      setActivityLogOpen(false);
+    }
+  });
+  setActivityLogOpen(false);
 }
 
 export function bindGlobalErrorLogging() {
@@ -99,4 +135,3 @@ export function bindGlobalErrorLogging() {
     logError("Unhandled promise rejection", event.reason || event);
   });
 }
-

@@ -2,10 +2,12 @@ import { selectors } from "./selectors.js";
 
 const SIDEBAR_WIDTH_KEY = "minichatgpt_sidebar_width";
 const SIDEBAR_COLLAPSED_KEY = "minichatgpt_sidebar_collapsed";
+const FLOATING_TOOLBAR_POSITION_KEY = "minichatgpt_floating_toolbar_position";
 const DEFAULT_SIDEBAR_WIDTH = 360;
 const MIN_SIDEBAR_WIDTH = 240;
 const MAX_SIDEBAR_WIDTH = 640;
 const KEYBOARD_STEP = 20;
+const FLOATING_TOOLBAR_MARGIN = 12;
 
 function clampSidebarWidth(width) {
   const layoutWidth = selectors.chatLayout?.clientWidth || MAX_SIDEBAR_WIDTH;
@@ -17,6 +19,9 @@ export function initializeSidebarLayout() {
   if (!selectors.chatLayout || !selectors.chatSidebar || !selectors.sidebarHandle || !selectors.toggleSidebarBtn) {
     return;
   }
+
+  const floatingToolbar = document.querySelector(".floating-sidebar-toolbar");
+  const floatingHandle = selectors.floatingSidebarHandle;
 
   const storedWidth = Number.parseInt(localStorage.getItem(SIDEBAR_WIDTH_KEY) || "", 10);
   let currentWidth = Number.isFinite(storedWidth) ? storedWidth : DEFAULT_SIDEBAR_WIDTH;
@@ -117,5 +122,98 @@ export function initializeSidebarLayout() {
 
   window.addEventListener("resize", () => {
     applyWidth(currentWidth);
+  });
+
+  if (!floatingToolbar || !floatingHandle) {
+    return;
+  }
+
+  function clampFloatingToolbarPosition(x, y) {
+    const toolbarWidth = floatingToolbar.offsetWidth || 0;
+    const toolbarHeight = floatingToolbar.offsetHeight || 0;
+    const maxX = Math.max(FLOATING_TOOLBAR_MARGIN, window.innerWidth - toolbarWidth - FLOATING_TOOLBAR_MARGIN);
+    const maxY = Math.max(FLOATING_TOOLBAR_MARGIN, window.innerHeight - toolbarHeight - FLOATING_TOOLBAR_MARGIN);
+    return {
+      x: Math.min(Math.max(x, FLOATING_TOOLBAR_MARGIN), maxX),
+      y: Math.min(Math.max(y, FLOATING_TOOLBAR_MARGIN), maxY),
+    };
+  }
+
+  function applyFloatingToolbarPosition(x, y) {
+    const next = clampFloatingToolbarPosition(x, y);
+    floatingToolbar.style.left = `${next.x}px`;
+    floatingToolbar.style.top = `${next.y}px`;
+    localStorage.setItem(FLOATING_TOOLBAR_POSITION_KEY, JSON.stringify(next));
+  }
+
+  function loadFloatingToolbarPosition() {
+    try {
+      const raw = localStorage.getItem(FLOATING_TOOLBAR_POSITION_KEY);
+      if (!raw) {
+        return null;
+      }
+      const parsed = JSON.parse(raw);
+      if (!Number.isFinite(parsed?.x) || !Number.isFinite(parsed?.y)) {
+        return null;
+      }
+      return parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  const storedPosition = loadFloatingToolbarPosition();
+  const defaultPosition = storedPosition || { x: 12, y: 84 };
+  window.requestAnimationFrame(() => {
+    applyFloatingToolbarPosition(defaultPosition.x, defaultPosition.y);
+  });
+
+  let toolbarDragging = false;
+  let toolbarPointerId = null;
+  let toolbarOffsetX = 0;
+  let toolbarOffsetY = 0;
+
+  function stopToolbarDragging() {
+    if (!toolbarDragging) {
+      return;
+    }
+    toolbarDragging = false;
+    toolbarPointerId = null;
+    document.body.classList.remove("dragging-floating-toolbar");
+  }
+
+  floatingHandle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 && event.pointerType !== "touch") {
+      return;
+    }
+    const rect = floatingToolbar.getBoundingClientRect();
+    toolbarDragging = true;
+    toolbarPointerId = event.pointerId;
+    toolbarOffsetX = event.clientX - rect.left;
+    toolbarOffsetY = event.clientY - rect.top;
+    floatingHandle.setPointerCapture(toolbarPointerId);
+    document.body.classList.add("dragging-floating-toolbar");
+    event.preventDefault();
+  });
+
+  floatingHandle.addEventListener("pointermove", (event) => {
+    if (!toolbarDragging || event.pointerId !== toolbarPointerId) {
+      return;
+    }
+    applyFloatingToolbarPosition(event.clientX - toolbarOffsetX, event.clientY - toolbarOffsetY);
+  });
+
+  floatingHandle.addEventListener("pointerup", (event) => {
+    if (event.pointerId !== toolbarPointerId) {
+      return;
+    }
+    stopToolbarDragging();
+  });
+
+  floatingHandle.addEventListener("pointercancel", stopToolbarDragging);
+
+  window.addEventListener("resize", () => {
+    const rect = floatingToolbar.getBoundingClientRect();
+    applyFloatingToolbarPosition(rect.left, rect.top);
   });
 }
