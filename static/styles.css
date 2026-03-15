@@ -263,6 +263,7 @@ body {
   gap: 1rem;
   align-items: stretch;
   min-height: 60vh;
+  --canvas-width: 420px;
 }
 
 .canvas-panel,
@@ -271,6 +272,43 @@ body {
   min-width: 260px;
   display: flex;
   flex-direction: column;
+}
+
+.canvas-panel {
+  flex: 0 0 var(--canvas-width);
+}
+
+.chat-panel {
+  flex: 1 1 auto;
+  min-width: 320px;
+}
+
+.canvas-splitter {
+  flex: 0 0 6px;
+  align-self: stretch;
+  border-radius: 999px;
+  background: #e9ecef;
+  cursor: col-resize;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.canvas-splitter:hover,
+.canvas-splitter:focus {
+  background: #ced4da;
+}
+
+.canvas-splitter:focus-visible {
+  outline: 2px solid #0d6efd;
+  outline-offset: 2px;
+}
+
+.resizing-canvas-splitter {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.resizing-canvas-splitter .canvas-splitter {
+  transform: scaleX(1.2);
 }
 
 .canvas-editor {
@@ -284,12 +322,25 @@ body {
   display: none;
 }
 
+.canvas-disabled .canvas-splitter {
+  display: none;
+}
+
 .canvas-disabled .chat-panel {
   flex: 1 1 auto;
 }
 
 .night-mode .canvas-header {
   background-color: var(--panel-bg);
+}
+
+.night-mode .canvas-splitter {
+  background: #2b3946;
+}
+
+.night-mode .canvas-splitter:hover,
+.night-mode .canvas-splitter:focus {
+  background: #3a4956;
 }
 
 .canvas-chat-layout .chat-log {
@@ -350,6 +401,16 @@ body {
 
   .canvas-chat-layout {
     flex-direction: column;
+  }
+
+  .canvas-panel,
+  .chat-panel {
+    flex-basis: auto;
+    min-width: 0;
+  }
+
+  .canvas-splitter {
+    display: none;
   }
 }
 

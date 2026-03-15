@@ -21,6 +21,7 @@ export const selectors = {
   canvasDictateBtn: document.getElementById("canvasDictateBtn"),
   canvasChatLayout: document.getElementById("canvasChatLayout"),
   canvasPanel: document.getElementById("canvasPanel"),
+  canvasSplitter: document.getElementById("canvasSplitter"),
   canvasHeader: document.getElementById("canvasHeader"),
   canvasEditor: document.getElementById("canvasEditor"),
   canvasLinkedDocumentLabel: document.getElementById("canvasLinkedDocumentLabel"),
