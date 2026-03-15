@@ -7,11 +7,127 @@ import { startDictationForTarget } from "./voice-controls.js";
 
 const CANVAS_ENABLED_KEY = "minichatgpt_canvas_enabled";
 const CANVAS_AI_EDIT_KEY = "minichatgpt_canvas_ai_edit";
+const CANVAS_WIDTH_KEY = "minichatgpt_canvas_width";
 const CANVAS_SAVE_DELAY_MS = 600;
+const CANVAS_MIN_WIDTH = 280;
+const CANVAS_MAX_WIDTH = 900;
+const CANVAS_KEYBOARD_STEP = 24;
+const CHAT_MIN_WIDTH = 320;
+const SPLITTER_MIN_VIEWPORT_WIDTH = 992;
 
 let saveTimer = null;
 let canvasPanelVisible = true;
 let canvasVisibilityObserver = null;
+
+function supportsCanvasSplitter() {
+  return window.innerWidth >= SPLITTER_MIN_VIEWPORT_WIDTH;
+}
+
+function clampCanvasWidth(width) {
+  const layoutWidth = selectors.canvasChatLayout?.clientWidth || CANVAS_MAX_WIDTH;
+  const splitterWidth = selectors.canvasSplitter?.offsetWidth || 8;
+  const maxWidth = Math.min(CANVAS_MAX_WIDTH, Math.max(CANVAS_MIN_WIDTH, layoutWidth - CHAT_MIN_WIDTH - splitterWidth));
+  return Math.min(Math.max(width, CANVAS_MIN_WIDTH), maxWidth);
+}
+
+function applyCanvasWidth(width, { persist = true } = {}) {
+  if (!selectors.canvasChatLayout) {
+    return;
+  }
+  const nextWidth = clampCanvasWidth(width);
+  selectors.canvasChatLayout.style.setProperty("--canvas-width", `${nextWidth}px`);
+  if (selectors.canvasSplitter) {
+    selectors.canvasSplitter.setAttribute("aria-valuenow", String(nextWidth));
+    selectors.canvasSplitter.setAttribute("aria-valuemin", String(CANVAS_MIN_WIDTH));
+    selectors.canvasSplitter.setAttribute("aria-valuemax", String(clampCanvasWidth(CANVAS_MAX_WIDTH)));
+  }
+  if (persist) {
+    localStorage.setItem(CANVAS_WIDTH_KEY, String(nextWidth));
+  }
+}
+
+function initializeCanvasSplitter() {
+  const layout = selectors.canvasChatLayout;
+  const splitter = selectors.canvasSplitter;
+  if (!layout || !splitter) {
+    return;
+  }
+
+  const storedWidth = Number.parseInt(localStorage.getItem(CANVAS_WIDTH_KEY) || "", 10);
+  applyCanvasWidth(Number.isFinite(storedWidth) ? storedWidth : 420, { persist: false });
+
+  let dragging = false;
+  let pointerId = null;
+  let startX = 0;
+  let startWidth = clampCanvasWidth(storedWidth || 420);
+
+  const stopDragging = () => {
+    if (!dragging) {
+      return;
+    }
+    dragging = false;
+    pointerId = null;
+    document.body.classList.remove("resizing-canvas-splitter");
+  };
+
+  splitter.addEventListener("pointerdown", (event) => {
+    if (!supportsCanvasSplitter()) {
+      return;
+    }
+    if (event.button !== 0 && event.pointerType !== "touch") {
+      return;
+    }
+    if (!state.canvasEnabled) {
+      return;
+    }
+    dragging = true;
+    pointerId = event.pointerId;
+    startX = event.clientX;
+    startWidth = selectors.canvasPanel?.getBoundingClientRect().width || clampCanvasWidth(storedWidth || 420);
+    splitter.setPointerCapture(pointerId);
+    document.body.classList.add("resizing-canvas-splitter");
+    event.preventDefault();
+  });
+
+  splitter.addEventListener("pointermove", (event) => {
+    if (!dragging || event.pointerId !== pointerId) {
+      return;
+    }
+    applyCanvasWidth(startWidth + (event.clientX - startX));
+  });
+
+  splitter.addEventListener("pointerup", (event) => {
+    if (event.pointerId !== pointerId) {
+      return;
+    }
+    stopDragging();
+  });
+
+  splitter.addEventListener("pointercancel", stopDragging);
+
+  splitter.addEventListener("keydown", (event) => {
+    if (!supportsCanvasSplitter() || !state.canvasEnabled) {
+      return;
+    }
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      applyCanvasWidth((selectors.canvasPanel?.getBoundingClientRect().width || 420) - CANVAS_KEYBOARD_STEP);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      applyCanvasWidth((selectors.canvasPanel?.getBoundingClientRect().width || 420) + CANVAS_KEYBOARD_STEP);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      applyCanvasWidth(CANVAS_MIN_WIDTH);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      applyCanvasWidth(CANVAS_MAX_WIDTH);
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    applyCanvasWidth(selectors.canvasPanel?.getBoundingClientRect().width || storedWidth || 420, { persist: false });
+  });
+}
 
 function defaultCanvasDocumentName() {
   const title = selectors.title?.textContent?.trim() || "canvas";
@@ -76,6 +192,10 @@ function updateCanvasLayout() {
     return;
   }
   selectors.canvasChatLayout.classList.toggle("canvas-disabled", !state.canvasEnabled);
+  if (selectors.canvasSplitter) {
+    selectors.canvasSplitter.hidden = !state.canvasEnabled || !supportsCanvasSplitter();
+    selectors.canvasSplitter.tabIndex = !state.canvasEnabled || !supportsCanvasSplitter() ? -1 : 0;
+  }
   if (selectors.canvasEditor) {
     selectors.canvasEditor.disabled = !state.canvasEnabled;
   }
@@ -92,6 +212,7 @@ function updateCanvasLayout() {
     selectors.canvasDictateBtn.disabled = !state.canvasEnabled;
   }
   updateCanvasStickyState();
+  applyCanvasWidth(selectors.canvasPanel?.getBoundingClientRect().width || 420, { persist: false });
 }
 
 function updateCanvasToggles() {
@@ -473,6 +594,7 @@ export function initializeCanvasUi() {
   updateUndoButton();
   updateCanvasStickyState();
   updateCanvasLinkedDocumentLabel();
+  initializeCanvasSplitter();
 
   if (canvasVisibilityObserver) {
     canvasVisibilityObserver.disconnect();

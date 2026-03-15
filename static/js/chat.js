@@ -396,40 +396,58 @@ function getMessageElements() {
   return Array.from(selectors.messageList.querySelectorAll(".chat-message"));
 }
 
-function getMessageScrollTop(container, message) {
+function getMessageOffsetTop(container, message) {
   if (!container || !message) {
     return 0;
   }
-  const containerRect = container.getBoundingClientRect();
-  const messageRect = message.getBoundingClientRect();
-  return container.scrollTop + (messageRect.top - containerRect.top);
+  return message.offsetTop - container.offsetTop;
 }
 
-function findTopAlignedMessageIndex(container, messages, threshold = 8) {
+function clampContainerScroll(container, scrollTop) {
+  if (!container) {
+    return 0;
+  }
+  const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+  return Math.min(Math.max(scrollTop, 0), maxScroll);
+}
+
+function getMessageTopScrollTop(container, message) {
+  if (!container || !message) {
+    return 0;
+  }
+  return clampContainerScroll(container, getMessageOffsetTop(container, message));
+}
+
+function findTopVisibleMessageIndex(container, messages, threshold = 8) {
   if (!container || !messages.length) {
     return -1;
   }
   const currentTop = container.scrollTop;
-  let closestIndex = -1;
-  let closestDistance = Number.POSITIVE_INFINITY;
-  messages.forEach((message, index) => {
-    const distance = Math.abs(getMessageScrollTop(container, message) - currentTop);
-    if (distance < closestDistance) {
-      closestDistance = distance;
-      closestIndex = index;
+  let firstVisibleIndex = messages.length - 1;
+  for (let index = 0; index < messages.length; index += 1) {
+    const messageTop = getMessageOffsetTop(container, messages[index]);
+    const messageBottom = messageTop + messages[index].offsetHeight;
+    if (messageBottom > currentTop + threshold) {
+      firstVisibleIndex = index;
+      break;
     }
-  });
-  return closestDistance <= threshold ? closestIndex : -1;
+  }
+
+  const firstVisibleTop = getMessageOffsetTop(container, messages[firstVisibleIndex]);
+  if (Math.abs(firstVisibleTop - currentTop) <= threshold) {
+    return firstVisibleIndex;
+  }
+  return Math.max(0, firstVisibleIndex - 1);
 }
 
-function scrollToMessage(target) {
+function scrollToMessage(target, behavior = "smooth") {
   const container = selectors.messageList;
   if (!container || !target) {
     return;
   }
   container.scrollTo({
-    top: getMessageScrollTop(container, target),
-    behavior: "smooth",
+    top: getMessageTopScrollTop(container, target),
+    behavior,
   });
 }
 
@@ -461,21 +479,8 @@ export function jumpToPreviousMessage() {
   if (!container || !messages.length) {
     return;
   }
-  const threshold = 8;
-  const topAlignedIndex = findTopAlignedMessageIndex(container, messages, threshold);
-  if (topAlignedIndex >= 0) {
-    scrollToMessage(messages[Math.max(0, topAlignedIndex - 1)]);
-    return;
-  }
-  const currentTop = container.scrollTop;
-  let target = messages[0];
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (getMessageScrollTop(container, messages[index]) < currentTop - threshold) {
-      target = messages[index];
-      break;
-    }
-  }
-  scrollToMessage(target);
+  const activeIndex = findTopVisibleMessageIndex(container, messages);
+  scrollToMessage(messages[Math.max(0, activeIndex - 1)]);
 }
 
 export function jumpToNextMessage() {
@@ -484,16 +489,8 @@ export function jumpToNextMessage() {
   if (!container || !messages.length) {
     return;
   }
-  const threshold = 8;
-  const topAlignedIndex = findTopAlignedMessageIndex(container, messages, threshold);
-  if (topAlignedIndex >= 0) {
-    scrollToMessage(messages[Math.min(messages.length - 1, topAlignedIndex + 1)]);
-    return;
-  }
-  const currentTop = container.scrollTop;
-  const target = messages.find((message) => getMessageScrollTop(container, message) > currentTop + threshold)
-    || messages[messages.length - 1];
-  scrollToMessage(target);
+  const activeIndex = findTopVisibleMessageIndex(container, messages);
+  scrollToMessage(messages[Math.min(messages.length - 1, activeIndex + 1)]);
 }
 
 export function renderMessages(messages = [], options = {}) {
@@ -656,28 +653,17 @@ export function renderMessages(messages = [], options = {}) {
   });
   updateEditNotice();
 
-  // Scroll behavior: if the last assistant message exists and the message list is scrollable,
-  // align the start of that assistant message with the top of the message window and
-  // also ensure the page scrolls so the message is visible at the top of the viewport.
+  // Scroll behavior: align the newest assistant message with the top of the chat
+  // viewport so navbar navigation and auto-scroll use the same positioning model.
   try {
     if (preserveScroll) {
-      const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
-      container.scrollTop = Math.min(previousScrollTop, maxScroll);
+      container.scrollTop = clampContainerScroll(container, previousScrollTop);
       return;
     }
     const assistantMessages = selectors.messageList.querySelectorAll(".chat-message.assistant");
     if (assistantMessages && assistantMessages.length) {
       const lastAssistant = assistantMessages[assistantMessages.length - 1];
-      if (container.scrollHeight > container.clientHeight) {
-        // position the container so the assistant message starts at the top
-        container.scrollTop = lastAssistant.offsetTop;
-        // also scroll the page so the message is at the top of the viewport
-        // use scrollIntoView to let the browser pick the best scrollable ancestor
-        lastAssistant.scrollIntoView({ behavior: "auto", block: "start" });
-      } else {
-        // fallback to bottom when not scrollable
-        container.scrollTop = container.scrollHeight;
-      }
+      scrollToMessage(lastAssistant, "auto");
     } else {
       selectors.messageList.scrollTop = selectors.messageList.scrollHeight;
     }
