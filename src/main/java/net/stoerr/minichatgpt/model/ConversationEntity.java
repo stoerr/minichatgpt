@@ -31,6 +31,9 @@ public class ConversationEntity {
     @Column(name = "search_agent_enabled", nullable = false)
     private boolean searchAgentEnabled;
 
+    @Column(name = "favorite", nullable = false)
+    private boolean favorite;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "memory_scope", nullable = false, length = 32)
     private MemoryScope memoryScope = MemoryScope.NONE;
@@ -70,6 +73,8 @@ public class ConversationEntity {
     public void setProject(ProjectEntity project) { this.project = project; }
     public boolean isSearchAgentEnabled() { return searchAgentEnabled; }
     public void setSearchAgentEnabled(boolean searchAgentEnabled) { this.searchAgentEnabled = searchAgentEnabled; }
+    public boolean isFavorite() { return favorite; }
+    public void setFavorite(boolean favorite) { this.favorite = favorite; }
     public MemoryScope getMemoryScope() { return memoryScope; }
     public void setMemoryScope(MemoryScope memoryScope) { this.memoryScope = memoryScope == null ? MemoryScope.NONE : memoryScope; }
     public boolean isAutomaticMemoryRead() { return automaticMemoryRead; }

@@ -7,6 +7,7 @@ import net.stoerr.minichatgpt.dto.CanvasDocumentLoadRequestDto;
 import net.stoerr.minichatgpt.dto.CanvasDocumentUploadRequestDto;
 import net.stoerr.minichatgpt.dto.CanvasUpdateRequestDto;
 import net.stoerr.minichatgpt.dto.ConversationDetailDto;
+import net.stoerr.minichatgpt.dto.ConversationFavoriteDto;
 import net.stoerr.minichatgpt.dto.ConversationMemorySettingsDto;
 import net.stoerr.minichatgpt.dto.ConversationSummaryDto;
 import net.stoerr.minichatgpt.dto.InterruptAssistantRequestDto;
@@ -139,6 +140,12 @@ public class ConversationController {
         }
         ConversationEntity conversation = conversationService.setSearchAgentEnabled(conversationId, payload.enabled());
         return new SearchAgentStatusDto(conversation.isSearchAgentEnabled());
+    }
+
+    @PostMapping("/api/conversations/{conversationId}/favorite")
+    public ConversationFavoriteDto toggleFavorite(@PathVariable String conversationId, @RequestBody ConversationFavoriteDto payload) {
+        ConversationEntity conversation = conversationService.setFavorite(conversationId, payload.favorite());
+        return new ConversationFavoriteDto(conversation.isFavorite());
     }
 
     @PostMapping("/api/conversations/{conversationId}/memory-settings")

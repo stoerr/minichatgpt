@@ -192,6 +192,7 @@ public class ChatService {
                 updatedView.conversation().getTitle(),
                 updatedView.conversation().getUpdatedAt().toString(),
                 updatedView.conversation().getProject().getId(),
+                updatedView.conversation().isFavorite(),
                 reply,
                 conversationMapper.toDetail(updatedView, conversationService.branchInfo(conversationId)).messages(),
                 updatedView.conversation().isSearchAgentEnabled(),

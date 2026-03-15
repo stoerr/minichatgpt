@@ -43,9 +43,9 @@ public class ConversationService {
     @Transactional(readOnly = true)
     public List<ConversationEntity> listConversations(String projectId) {
         if (projectId == null || projectId.isBlank()) {
-            return conversationRepository.findAllByOrderByUpdatedAtDesc();
+            return conversationRepository.findAllByOrderByFavoriteDescUpdatedAtDesc();
         }
-        return conversationRepository.findByProject_IdOrderByUpdatedAtDesc(projectId);
+        return conversationRepository.findByProject_IdOrderByFavoriteDescUpdatedAtDesc(projectId);
     }
 
     @Transactional(readOnly = true)
@@ -69,6 +69,7 @@ public class ConversationService {
         entity.setTitle(title);
         entity.setProject(project);
         entity.setSearchAgentEnabled(false);
+        entity.setFavorite(false);
         entity.setMemoryScope(MemoryScope.NONE);
         entity.setAutomaticMemoryRead(false);
         entity.setMemoryWriteEnabled(false);
@@ -108,6 +109,7 @@ public class ConversationService {
         duplicate.setTitle(source.getTitle() + " (Copy)");
         duplicate.setProject(source.getProject());
         duplicate.setSearchAgentEnabled(source.isSearchAgentEnabled());
+        duplicate.setFavorite(false);
         duplicate.setMemoryScope(source.getMemoryScope());
         duplicate.setAutomaticMemoryRead(source.isAutomaticMemoryRead());
         duplicate.setMemoryWriteEnabled(source.isMemoryWriteEnabled());
@@ -204,6 +206,13 @@ public class ConversationService {
         ConversationEntity conversation = getConversationOrThrow(conversationId);
         conversation.setSearchAgentEnabled(enabled);
         conversation.setUpdatedAt(Support.now());
+        return conversationRepository.save(conversation);
+    }
+
+    @Transactional
+    public ConversationEntity setFavorite(String conversationId, boolean favorite) {
+        ConversationEntity conversation = getConversationOrThrow(conversationId);
+        conversation.setFavorite(favorite);
         return conversationRepository.save(conversation);
     }
 

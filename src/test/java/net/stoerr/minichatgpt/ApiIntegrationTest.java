@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
+import java.util.stream.StreamSupport;
 import net.stoerr.minichatgpt.ai.ChatClientFacade;
 import net.stoerr.minichatgpt.ai.DocumentSummarizer;
 import net.stoerr.minichatgpt.ai.EmbeddingService;
@@ -146,6 +147,56 @@ class ApiIntegrationTest {
         assertThat(detail.path("memory_scope").asText()).isEqualTo("global");
         assertThat(detail.path("automatic_memory_read").asBoolean()).isFalse();
         assertThat(detail.path("memory_write_enabled").asBoolean()).isTrue();
+    }
+
+    @Test
+    void conversationsCanBeMarkedAsFavoriteAndListFavoritesFirst() throws Exception {
+        MvcResult firstCreate = mockMvc.perform(post("/api/chat")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"First chat\"}"))
+                .andReturn();
+        String firstConversationId = objectMapper.readTree(firstCreate.getResponse().getContentAsByteArray())
+                .path("conversation_id").asText();
+
+        MvcResult secondCreate = mockMvc.perform(post("/api/chat")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"Second chat\"}"))
+                .andReturn();
+        String secondConversationId = objectMapper.readTree(secondCreate.getResponse().getContentAsByteArray())
+                .path("conversation_id").asText();
+
+        MvcResult favoriteResult = mockMvc.perform(post("/api/conversations/{id}/favorite", firstConversationId)
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"favorite\":true}"))
+                .andReturn();
+
+        assertThat(favoriteResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode favoritePayload = objectMapper.readTree(favoriteResult.getResponse().getContentAsByteArray());
+        assertThat(favoritePayload.path("favorite").asBoolean()).isTrue();
+
+        MvcResult detailResult = mockMvc.perform(get("/api/conversations/{id}", firstConversationId)
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        JsonNode detail = objectMapper.readTree(detailResult.getResponse().getContentAsByteArray());
+        assertThat(detail.path("favorite").asBoolean()).isTrue();
+
+        MvcResult listResult = mockMvc.perform(get("/api/conversations")
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        JsonNode conversations = objectMapper.readTree(listResult.getResponse().getContentAsByteArray());
+        List<JsonNode> matchingConversations = StreamSupport.stream(conversations.spliterator(), false)
+                .filter(node -> {
+                    String id = node.path("id").asText();
+                    return firstConversationId.equals(id) || secondConversationId.equals(id);
+                })
+                .toList();
+        assertThat(matchingConversations).hasSize(2);
+        assertThat(matchingConversations.get(0).path("id").asText()).isEqualTo(firstConversationId);
+        assertThat(matchingConversations.get(0).path("favorite").asBoolean()).isTrue();
+        assertThat(matchingConversations.get(1).path("id").asText()).isEqualTo(secondConversationId);
     }
 
     @Test

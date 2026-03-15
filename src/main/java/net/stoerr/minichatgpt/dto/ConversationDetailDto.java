@@ -12,6 +12,7 @@ public record ConversationDetailDto(
         String projectId,
         String createdAt,
         String updatedAt,
+        boolean favorite,
         boolean searchAgentEnabled,
         MemoryScope memoryScope,
         boolean automaticMemoryRead,

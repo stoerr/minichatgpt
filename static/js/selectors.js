@@ -50,6 +50,7 @@ export const selectors = {
   editNoticeText: document.getElementById("editNoticeText"),
   cancelEditBtn: document.getElementById("cancelEditBtn"),
   messageList: document.getElementById("messageList"),
+  favoriteConversationBtn: document.getElementById("favoriteConversationBtn"),
   title: document.getElementById("currentConversationTitle"),
   lastUpdated: document.getElementById("lastUpdated"),
   conversationHeader: document.getElementById("conversationHeader"),

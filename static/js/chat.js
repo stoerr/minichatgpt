@@ -15,6 +15,21 @@ import { applyCanvasFromChatResponse, loadCanvasFromConversation, resetCanvasFor
 
 let conversationListRequestId = 0;
 
+function updateFavoriteConversationUi() {
+  const button = selectors.favoriteConversationBtn;
+  if (!button) {
+    return;
+  }
+  const hasConversation = !!state.conversationId;
+  const isFavorite = hasConversation && !!state.conversationFavorite;
+  button.disabled = !hasConversation;
+  button.classList.toggle("is-favorite", isFavorite);
+  button.innerHTML = isFavorite ? "&#9733;" : "&#9734;";
+  button.title = isFavorite ? "Remove from favorites" : "Add to favorites";
+  button.setAttribute("aria-label", button.title);
+  button.setAttribute("aria-pressed", isFavorite ? "true" : "false");
+}
+
 function getSearchAgentModal() {
   if (!selectors.searchAgentModal || !window.bootstrap?.Modal) {
     return null;
@@ -106,6 +121,11 @@ function applyConversationMemorySettings(payload = {}) {
   state.automaticMemoryRead = !!payload.automatic_memory_read;
   state.memoryWriteEnabled = !!payload.memory_write_enabled;
   updateMemoryControlsUi();
+}
+
+function applyConversationFavorite(payload = {}) {
+  state.conversationFavorite = !!payload.favorite;
+  updateFavoriteConversationUi();
 }
 
 async function setMemorySettings(nextSettings = {}) {
@@ -240,6 +260,7 @@ export async function sendChatMessage(message) {
     });
     state.conversationId = payload.conversation_id;
     state.conversationProjectId = payload.project_id;
+    applyConversationFavorite(payload);
     state.searchAgentEnabled = !!payload.search_agent_enabled;
     state.pendingSearchAgentEnabled = null;
     updateSearchAgentToggleUi();
@@ -364,6 +385,7 @@ async function selectMessageVersion(messageId) {
     state.pendingSearchAgentEnabled = null;
     updateSearchAgentToggleUi();
     applyConversationMemorySettings(payload);
+    applyConversationFavorite(payload);
     clearEditingContext();
     renderMessages(payload.messages);
     selectors.title.textContent = payload.title;
@@ -673,6 +695,38 @@ export function renderMessages(messages = [], options = {}) {
   }
 }
 
+function renderConversationSection(title, conversations = []) {
+  const fragment = document.createDocumentFragment();
+  const section = document.createElement("div");
+  section.className = "conversation-list-section";
+  const heading = document.createElement("div");
+  heading.className = "conversation-list-section-title";
+  heading.textContent = title;
+  section.appendChild(heading);
+  const list = document.createElement("div");
+  list.className = "list-group";
+  conversations.forEach((convo) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "list-group-item list-group-item-action";
+    if (convo.id === state.conversationId) {
+      item.classList.add("active");
+    }
+    item.innerHTML = `
+      <div class=\"d-flex w-100 justify-content-between gap-2\">
+        <strong>${escapeHtml(convo.title || "Untitled")}</strong>
+        <small>${new Date(convo.updated_at).toLocaleString()}</small>
+      </div>
+      <div class=\"text-muted\">${escapeHtml(convo.id)}</div>
+    `;
+    item.addEventListener("click", () => selectConversation(convo.id));
+    list.appendChild(item);
+  });
+  section.appendChild(list);
+  fragment.appendChild(section);
+  return fragment;
+}
+
 function renderConversationList(conversations = []) {
   selectors.conversationList.innerHTML = "";
   if (!state.selectedProjectId) {
@@ -684,22 +738,29 @@ function renderConversationList(conversations = []) {
     selectors.conversationList.innerHTML = '<div class=\"text-muted\">No conversations yet.</div>';
     return;
   }
-  conversations.forEach((convo) => {
-    const item = document.createElement("button");
-    item.className = "list-group-item list-group-item-action";
-    if (convo.id === state.conversationId) {
-      item.classList.add("active");
+  const favorites = conversations.filter((convo) => convo.favorite);
+  const regular = conversations.filter((convo) => !convo.favorite);
+  if (favorites.length) {
+    selectors.conversationList.appendChild(renderConversationSection("Favorites", favorites));
+  }
+  if (regular.length) {
+    selectors.conversationList.appendChild(renderConversationSection("Conversations", regular));
+  }
+}
+
+async function toggleConversationFavorite(conversationId, favorite) {
+  try {
+    const response = await apiRequest(`/conversations/${conversationId}/favorite`, {
+      method: "POST",
+      body: JSON.stringify({ favorite }),
+    });
+    if (conversationId === state.conversationId) {
+      applyConversationFavorite(response);
     }
-    item.innerHTML = `
-      <div class=\"d-flex w-100 justify-content-between\">
-        <strong>${escapeHtml(convo.title || "Untitled")}</strong>
-        <small>${new Date(convo.updated_at).toLocaleString()}</small>
-      </div>
-      <div class=\"text-muted\">${convo.id}</div>
-    `;
-    item.onclick = () => selectConversation(convo.id);
-    selectors.conversationList.appendChild(item);
-  });
+    await loadConversations();
+  } catch (error) {
+    alertAndLogError(error, `Failed to ${favorite ? "favorite" : "unfavorite"} conversation`);
+  }
 }
 
 export async function loadConversations() {
@@ -733,6 +794,7 @@ async function selectConversation(conversationId) {
     }
     state.conversationId = conversationId;
     state.conversationProjectId = convo.project_id;
+    applyConversationFavorite(convo);
     state.searchAgentEnabled = !!convo.search_agent_enabled;
     state.pendingSearchAgentEnabled = null;
     updateSearchAgentToggleUi();
@@ -792,6 +854,7 @@ async function duplicateConversation() {
     });
     state.conversationId = detail.id;
     state.conversationProjectId = detail.project_id;
+    applyConversationFavorite(detail);
     state.searchAgentEnabled = !!detail.search_agent_enabled;
     state.pendingSearchAgentEnabled = null;
     updateSearchAgentToggleUi();
@@ -818,7 +881,9 @@ export function prepareNewConversation() {
   clearEditingContext();
   state.conversationId = null;
   state.conversationProjectId = state.selectedProjectId;
+  state.conversationFavorite = false;
   state.pendingSearchAgentEnabled = state.searchAgentEnabled;
+  updateFavoriteConversationUi();
   updateSearchAgentToggleUi();
   updateMemoryControlsUi();
   state.activeProjectId = null;
@@ -913,6 +978,7 @@ async function submitMoveConversation(event) {
       body: JSON.stringify({ project_id: target.id }),
     });
     state.conversationProjectId = detail.project_id;
+    applyConversationFavorite(detail);
     applyConversationMemorySettings(detail);
     selectors.title.textContent = detail.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
@@ -943,6 +1009,7 @@ export async function interruptConversation(spokenText) {
       body: JSON.stringify({ spoken_text: spoken }),
     });
     state.conversationId = detail.id;
+    applyConversationFavorite(detail);
     applyConversationMemorySettings(detail);
     selectors.title.textContent = detail.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
@@ -1049,6 +1116,12 @@ export function registerChatEvents() {
     selectors.messageInput.value = "";
   });
   selectors.renameBtn.addEventListener("click", renameConversation);
+  selectors.favoriteConversationBtn?.addEventListener("click", () => {
+    if (!state.conversationId) {
+      return;
+    }
+    toggleConversationFavorite(state.conversationId, !state.conversationFavorite);
+  });
   selectors.deleteBtn.addEventListener("click", deleteConversation);
   selectors.compactBtn.addEventListener("click", compactConversation);
   selectors.duplicateBtn?.addEventListener("click", duplicateConversation);
@@ -1067,4 +1140,5 @@ export function registerChatEvents() {
     setMemorySettings({ memoryWriteEnabled: event.target.checked });
   });
   updateMemoryControlsUi();
+  updateFavoriteConversationUi();
 }

@@ -11,6 +11,7 @@ public record ChatResponseDto(
         String title,
         String updatedAt,
         String projectId,
+        boolean favorite,
         String reply,
         List<MessageDto> messages,
         boolean searchAgentEnabled,
