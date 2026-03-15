@@ -7,6 +7,7 @@ import java.util.List;
 import net.stoerr.minichatgpt.dto.ChatRequestDto;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MessageEntity;
+import net.stoerr.minichatgpt.model.MemoryScope;
 import net.stoerr.minichatgpt.model.ProjectEntity;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -31,6 +32,9 @@ class PromptAssemblyServiceTest {
                 null,
                 null,
                 null,
+                MemoryScope.NONE,
+                null,
+                null,
                 "Speech system",
                 null,
                 true,
@@ -42,7 +46,8 @@ class PromptAssemblyServiceTest {
                 conversation,
                 List.of(user),
                 request,
-                List.of("tool_one()", "tool_two()")
+                List.of("tool_one()", "tool_two()"),
+                null
         );
 
         assertThat(prompt).hasSize(5);
@@ -80,13 +85,16 @@ class PromptAssemblyServiceTest {
                 null,
                 null,
                 null,
+                MemoryScope.NONE,
+                null,
+                null,
                 null,
                 null,
                 null,
                 null
         );
 
-        List<Message> prompt = service.buildPrompt(project, conversation, List.of(user, assistant, tool), request, List.of());
+        List<Message> prompt = service.buildPrompt(project, conversation, List.of(user, assistant, tool), request, List.of(), null);
 
         assertThat(prompt.get(0)).isInstanceOf(UserMessage.class);
         UserMessage userMessage = (UserMessage) prompt.get(0);
@@ -111,6 +119,45 @@ class PromptAssemblyServiceTest {
         });
     }
 
+    @Test
+    void buildPromptInsertsTemporaryMemoryMessageBeforeLastUserMessage() {
+        ProjectEntity project = project("");
+        ConversationEntity conversation = conversation("");
+        MessageEntity assistant = message("assistant", "Earlier answer");
+        MessageEntity user = message("user", "Latest question");
+        ChatRequestDto request = new ChatRequestDto(
+                null,
+                null,
+                "ignored",
+                null,
+                null,
+                null,
+                MemoryScope.PROJECT,
+                true,
+                false,
+                null,
+                null,
+                null,
+                null
+        );
+
+        List<Message> prompt = service.buildPrompt(
+                project,
+                conversation,
+                List.of(assistant, user),
+                request,
+                List.of(),
+                "Possibly relevant system memories\n----------------------------------------\n- fact\n----------------------------------------"
+        );
+
+        assertThat(prompt).hasSize(3);
+        assertThat(prompt.get(0)).isInstanceOf(AssistantMessage.class);
+        assertThat(prompt.get(1)).isInstanceOf(SystemMessage.class);
+        assertThat(prompt.get(1).getText()).contains("Possibly relevant system memories");
+        assertThat(prompt.get(2)).isInstanceOf(UserMessage.class);
+        assertThat(prompt.get(2).getText()).isEqualTo("Latest question");
+    }
+
     private ProjectEntity project(String systemPrompt) {
         ProjectEntity project = new ProjectEntity();
         project.setId("default");
@@ -123,6 +170,7 @@ class PromptAssemblyServiceTest {
         ConversationEntity conversation = new ConversationEntity();
         conversation.setId("conversation-1");
         conversation.setCanvasMarkdown(canvasMarkdown);
+        conversation.setMemoryScope(MemoryScope.NONE);
         conversation.setCreatedAt(Instant.parse("2026-01-01T00:00:00Z"));
         conversation.setUpdatedAt(Instant.parse("2026-01-01T00:00:00Z"));
         return conversation;

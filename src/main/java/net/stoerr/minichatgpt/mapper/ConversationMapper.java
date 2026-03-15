@@ -35,7 +35,10 @@ public class ConversationMapper {
                 entity.getProject().getId(),
                 timeMapper.format(entity.getCreatedAt()),
                 timeMapper.format(entity.getUpdatedAt()),
-                entity.isSearchAgentEnabled()
+                entity.isSearchAgentEnabled(),
+                entity.getMemoryScope(),
+                entity.isAutomaticMemoryRead(),
+                entity.isMemoryWriteEnabled()
         );
     }
 
@@ -53,6 +56,9 @@ public class ConversationMapper {
                 timeMapper.format(entity.getCreatedAt()),
                 timeMapper.format(entity.getUpdatedAt()),
                 entity.isSearchAgentEnabled(),
+                entity.getMemoryScope(),
+                entity.isAutomaticMemoryRead(),
+                entity.isMemoryWriteEnabled(),
                 visibleMessages.stream()
                         .map(message -> {
                             ConversationService.BranchInfo info = branchInfo.get(message.getId());

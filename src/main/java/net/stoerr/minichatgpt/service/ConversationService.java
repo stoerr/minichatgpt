@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import net.stoerr.minichatgpt.model.ConversationEntity;
+import net.stoerr.minichatgpt.model.MemoryScope;
 import net.stoerr.minichatgpt.model.MessageEntity;
 import net.stoerr.minichatgpt.model.ProjectEntity;
 import net.stoerr.minichatgpt.repository.ConversationRepository;
@@ -68,6 +69,9 @@ public class ConversationService {
         entity.setTitle(title);
         entity.setProject(project);
         entity.setSearchAgentEnabled(false);
+        entity.setMemoryScope(MemoryScope.NONE);
+        entity.setAutomaticMemoryRead(false);
+        entity.setMemoryWriteEnabled(false);
         entity.setCanvasMarkdown("");
         entity.setLinkedDocumentId(null);
         entity.setCreatedAt(now);
@@ -104,6 +108,9 @@ public class ConversationService {
         duplicate.setTitle(source.getTitle() + " (Copy)");
         duplicate.setProject(source.getProject());
         duplicate.setSearchAgentEnabled(source.isSearchAgentEnabled());
+        duplicate.setMemoryScope(source.getMemoryScope());
+        duplicate.setAutomaticMemoryRead(source.isAutomaticMemoryRead());
+        duplicate.setMemoryWriteEnabled(source.isMemoryWriteEnabled());
         duplicate.setCanvasMarkdown(source.getCanvasMarkdown());
         duplicate.setCanvasUpdatedAt(source.getCanvasUpdatedAt());
         duplicate.setCanvasUpdatedBy(source.getCanvasUpdatedBy());
@@ -198,6 +205,36 @@ public class ConversationService {
         conversation.setSearchAgentEnabled(enabled);
         conversation.setUpdatedAt(Support.now());
         return conversationRepository.save(conversation);
+    }
+
+    @Transactional
+    public ConversationEntity updateMemorySettings(
+            String conversationId,
+            MemoryScope memoryScope,
+            boolean automaticMemoryRead,
+            boolean memoryWriteEnabled
+    ) {
+        ConversationEntity conversation = getConversationOrThrow(conversationId);
+        applyMemorySettings(conversation, memoryScope, automaticMemoryRead, memoryWriteEnabled);
+        conversation.setUpdatedAt(Support.now());
+        return conversationRepository.save(conversation);
+    }
+
+    public void applyMemorySettings(
+            ConversationEntity conversation,
+            MemoryScope memoryScope,
+            boolean automaticMemoryRead,
+            boolean memoryWriteEnabled
+    ) {
+        MemoryScope scope = memoryScope == null ? MemoryScope.NONE : memoryScope;
+        conversation.setMemoryScope(scope);
+        if (scope == MemoryScope.NONE) {
+            conversation.setAutomaticMemoryRead(false);
+            conversation.setMemoryWriteEnabled(false);
+            return;
+        }
+        conversation.setAutomaticMemoryRead(automaticMemoryRead);
+        conversation.setMemoryWriteEnabled(memoryWriteEnabled);
     }
 
     @Transactional

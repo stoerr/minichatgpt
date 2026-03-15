@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import net.stoerr.minichatgpt.model.ConversationEntity;
+import net.stoerr.minichatgpt.model.MemoryScope;
 import net.stoerr.minichatgpt.model.MessageEntity;
 import net.stoerr.minichatgpt.model.ProjectEntity;
 import net.stoerr.minichatgpt.repository.ConversationRepository;
@@ -130,6 +131,16 @@ class ConversationServiceTest {
         verify(messageRepository).delete(assistant);
         verify(messageRepository).save(user);
         verify(conversationRepository).save(conversation);
+    }
+
+    @Test
+    void applyMemorySettingsTurnsSwitchesOffWhenScopeIsNone() {
+        ConversationEntity conversation = conversation("conversation-1", 1L);
+        conversationService.applyMemorySettings(conversation, MemoryScope.NONE, true, true);
+
+        assertThat(conversation.getMemoryScope()).isEqualTo(MemoryScope.NONE);
+        assertThat(conversation.isAutomaticMemoryRead()).isFalse();
+        assertThat(conversation.isMemoryWriteEnabled()).isFalse();
     }
 
     private ConversationEntity conversation(String id, Long rootMessageId) {

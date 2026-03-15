@@ -9,6 +9,7 @@ import net.stoerr.minichatgpt.dto.ChatResponseDto;
 import net.stoerr.minichatgpt.mapper.ConversationMapper;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MessageEntity;
+import net.stoerr.minichatgpt.model.MemoryScope;
 import net.stoerr.minichatgpt.model.ProjectEntity;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.http.HttpStatus;
@@ -28,6 +29,7 @@ public class ChatService {
     private final DocumentSearchService documentSearchService;
     private final SearchAgentClient searchAgentClient;
     private final TitleGenerationService titleGenerationService;
+    private final MemoryService memoryService;
     private final PromptAssemblyService promptAssemblyService;
     private final ToolExecutionService toolExecutionService;
     private final ConversationMapper conversationMapper;
@@ -40,6 +42,7 @@ public class ChatService {
             DocumentSearchService documentSearchService,
             SearchAgentClient searchAgentClient,
             TitleGenerationService titleGenerationService,
+            MemoryService memoryService,
             PromptAssemblyService promptAssemblyService,
             ToolExecutionService toolExecutionService,
             ConversationMapper conversationMapper,
@@ -51,6 +54,7 @@ public class ChatService {
         this.documentSearchService = documentSearchService;
         this.searchAgentClient = searchAgentClient;
         this.titleGenerationService = titleGenerationService;
+        this.memoryService = memoryService;
         this.promptAssemblyService = promptAssemblyService;
         this.toolExecutionService = toolExecutionService;
         this.conversationMapper = conversationMapper;
@@ -89,17 +93,24 @@ public class ChatService {
         if (!Boolean.FALSE.equals(request.canvasEnabled()) && Boolean.TRUE.equals(request.canvasAiEditEnabled())) {
             toolExecutionService.registerCanvasUpdate(toolContext, conversationService, conversation.getId(), canvasUpdateState);
         }
+        if (memoryService.memoryEnabled(history.conversation())) {
+            toolExecutionService.registerMemoryTools(toolContext, memoryService, history.conversation());
+        }
         List<SearchToolRun> searchRuns = new ArrayList<>();
         if (history.conversation().isSearchAgentEnabled() && searchAgentClient.isConfigured()) {
             toolExecutionService.registerSearchAgent(toolContext, searchAgentClient, searchRuns);
         }
+        String memoryPrompt = memoryService.formatTemporarySystemMessage(
+                memoryService.automaticRead(history.conversation(), request.message())
+        );
 
         Prompt prompt = new Prompt(promptAssemblyService.buildPrompt(
                 project,
                 history.conversation(),
                 history.activeMessages(),
                 request,
-                toolContext.instructions()
+                toolContext.instructions(),
+                memoryPrompt
         ));
         modelLoggingService.write("chat-prompt-" + conversation.getId() + ".txt", prompt.toString());
         String reply = chatClientFacade.generateReply(prompt, toolContext.toolObjects());
@@ -131,6 +142,14 @@ public class ChatService {
         if (request.searchAgentEnabled() != null) {
             conversation = conversationService.setSearchAgentEnabled(conversation.getId(), request.searchAgentEnabled());
         }
+        if (request.memoryScope() != null || request.automaticMemoryRead() != null || request.memoryWriteEnabled() != null) {
+            conversationService.applyMemorySettings(
+                    conversation,
+                    request.memoryScope() == null ? conversation.getMemoryScope() : request.memoryScope(),
+                    request.automaticMemoryRead() == null ? conversation.isAutomaticMemoryRead() : request.automaticMemoryRead(),
+                    request.memoryWriteEnabled() == null ? conversation.isMemoryWriteEnabled() : request.memoryWriteEnabled()
+            );
+        }
         return new ChatContext(conversation, project, resolveParentId(request, conversation));
     }
 
@@ -144,6 +163,12 @@ public class ChatService {
         projectService.getProjectOrThrow(projectId);
         String title = titleGenerationService.titleFor(request.message());
         ConversationEntity conversation = conversationService.createConversation(projectId, title);
+        conversationService.applyMemorySettings(
+                conversation,
+                request.memoryScope() == null ? MemoryScope.NONE : request.memoryScope(),
+                Boolean.TRUE.equals(request.automaticMemoryRead()),
+                Boolean.TRUE.equals(request.memoryWriteEnabled())
+        );
         conversationService.seedDatetimeToolCall(conversation);
         return conversation;
     }
@@ -170,6 +195,9 @@ public class ChatService {
                 reply,
                 conversationMapper.toDetail(updatedView, conversationService.branchInfo(conversationId)).messages(),
                 updatedView.conversation().isSearchAgentEnabled(),
+                updatedView.conversation().getMemoryScope(),
+                updatedView.conversation().isAutomaticMemoryRead(),
+                updatedView.conversation().isMemoryWriteEnabled(),
                 updatedView.conversation().getCanvasMarkdown(),
                 canvasUpdateState.getUpdatedBy()
         );

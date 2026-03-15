@@ -1,6 +1,7 @@
 package net.stoerr.minichatgpt.dto;
 
 import java.util.List;
+import net.stoerr.minichatgpt.model.MemoryScope;
 
 /**
  * DTO for full conversation details.
@@ -12,6 +13,9 @@ public record ConversationDetailDto(
         String createdAt,
         String updatedAt,
         boolean searchAgentEnabled,
+        MemoryScope memoryScope,
+        boolean automaticMemoryRead,
+        boolean memoryWriteEnabled,
         List<MessageDto> messages,
         String canvasMarkdown,
         String canvasUpdatedAt,

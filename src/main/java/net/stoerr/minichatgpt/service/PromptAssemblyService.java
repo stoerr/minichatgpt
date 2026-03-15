@@ -24,7 +24,8 @@ public class PromptAssemblyService {
             ConversationEntity conversation,
             List<MessageEntity> history,
             ChatRequestDto request,
-            List<String> toolInstructions
+            List<String> toolInstructions,
+            String temporaryMemorySystemMessage
     ) {
         List<Message> prompt = new ArrayList<>();
         if (project.getSystemPrompt() != null && !project.getSystemPrompt().isBlank()) {
@@ -46,12 +47,31 @@ public class PromptAssemblyService {
             prompt.add(new SystemMessage(
                     "Canvas (markdown). You can reference this document and update it via update_canvas if allowed. Do not repeat the canvas content unless the user asks for it:\n\n"
                             + conversation.getCanvasMarkdown()
-            ));
+                ));
         }
-        for (MessageEntity message : history) {
-            prompt.add(toMessage(message));
+        int memoryInsertionIndex = memoryInsertionIndex(history, temporaryMemorySystemMessage);
+        for (int index = 0; index < history.size(); index += 1) {
+            if (index == memoryInsertionIndex) {
+                prompt.add(new SystemMessage(temporaryMemorySystemMessage));
+            }
+            prompt.add(toMessage(history.get(index)));
+        }
+        if (memoryInsertionIndex == history.size()) {
+            prompt.add(new SystemMessage(temporaryMemorySystemMessage));
         }
         return prompt;
+    }
+
+    private int memoryInsertionIndex(List<MessageEntity> history, String temporaryMemorySystemMessage) {
+        if (temporaryMemorySystemMessage == null || temporaryMemorySystemMessage.isBlank()) {
+            return -1;
+        }
+        for (int index = history.size() - 1; index >= 0; index -= 1) {
+            if ("user".equals(history.get(index).getRole())) {
+                return index;
+            }
+        }
+        return history.size();
     }
 
     private Message toMessage(MessageEntity message) {

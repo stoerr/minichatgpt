@@ -114,7 +114,6 @@
             >
               ⋮⋮
             </button>
-            <span class="floating-sidebar-toolbar-label">Nav</span>
             <button
               type="button"
               class="btn btn-sm btn-light floating-sidebar-toggle-btn"
@@ -371,6 +370,22 @@
                           <div class="form-check form-switch mb-0 me-auto">
                             <input class="form-check-input" type="checkbox" role="switch" id="ttsToggle" />
                             <label class="form-check-label" for="ttsToggle">TTS</label>
+                          </div>
+                          <div class="d-flex align-items-center gap-2">
+                            <label class="form-label mb-0 small" for="memoryScopeSelect">Memory</label>
+                            <select class="form-select form-select-sm" id="memoryScopeSelect" style="width: auto">
+                              <option value="none">No memory</option>
+                              <option value="project">Project memory</option>
+                              <option value="global">Global memory</option>
+                            </select>
+                          </div>
+                          <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="automaticMemoryReadToggle" />
+                            <label class="form-check-label" for="automaticMemoryReadToggle">Automatic Memory Read</label>
+                          </div>
+                          <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="memoryWriteToggle" />
+                            <label class="form-check-label" for="memoryWriteToggle">Memory Write</label>
                           </div>
                           <button type="button" class="btn btn-outline-primary" id="speechBtn" title="Speech input">
                             🎤 Speech
