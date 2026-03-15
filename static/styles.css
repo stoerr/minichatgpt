@@ -419,6 +419,42 @@ body {
   overflow-y: auto;
 }
 
+.conversation-list-section + .conversation-list-section {
+  margin-top: 0.85rem;
+}
+
+.conversation-list-section-title {
+  margin-bottom: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #6c757d;
+}
+
+.conversation-header-favorite-btn {
+  min-width: 2rem;
+  padding: 0.15rem 0.45rem;
+  line-height: 1;
+  font-size: 1rem;
+}
+
+.conversation-header-favorite-btn.is-favorite {
+  color: #f59f00;
+  border-color: #f8c146;
+  background: rgba(245, 159, 0, 0.08);
+}
+
+.night-mode .conversation-list-section-title {
+  color: var(--muted);
+}
+
+.night-mode .conversation-header-favorite-btn.is-favorite {
+  color: #ffd166;
+  border-color: #ffd166;
+  background: rgba(255, 209, 102, 0.12);
+}
+
 .project-list {
   max-height: 30vh;
   overflow-y: auto;

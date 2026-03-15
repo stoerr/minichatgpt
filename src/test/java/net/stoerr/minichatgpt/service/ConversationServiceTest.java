@@ -143,6 +143,18 @@ class ConversationServiceTest {
         assertThat(conversation.isMemoryWriteEnabled()).isFalse();
     }
 
+    @Test
+    void setFavoriteUpdatesConversationFlagWithoutTouchingTimestamp() {
+        ConversationEntity conversation = conversation("conversation-1", 1L);
+        when(conversationRepository.findWithProjectById(conversation.getId())).thenReturn(Optional.of(conversation));
+        when(conversationRepository.save(any(ConversationEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ConversationEntity updated = conversationService.setFavorite(conversation.getId(), true);
+
+        assertThat(updated.isFavorite()).isTrue();
+        verify(conversationRepository).save(conversation);
+    }
+
     private ConversationEntity conversation(String id, Long rootMessageId) {
         ConversationEntity conversation = new ConversationEntity();
         conversation.setId(id);

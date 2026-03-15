@@ -2,6 +2,7 @@ export const state = {
   token: localStorage.getItem("minichatgpt_token") || "",
   conversationId: null,
   conversationProjectId: null,
+  conversationFavorite: false,
   projects: [],
   selectedProjectId: null,
   activeProjectId: null,
