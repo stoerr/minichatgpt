@@ -111,6 +111,44 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void memorySettingsPersistOnConversationAndCanBeUpdated() throws Exception {
+        MvcResult createResult = mockMvc.perform(post("/api/chat")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"message":"Remember me","memory_scope":"project","automatic_memory_read":true,"memory_write_enabled":false}
+                                """))
+                .andReturn();
+
+        JsonNode created = objectMapper.readTree(createResult.getResponse().getContentAsByteArray());
+        String conversationId = created.path("conversation_id").asText();
+        assertThat(created.path("memory_scope").asText()).isEqualTo("project");
+        assertThat(created.path("automatic_memory_read").asBoolean()).isTrue();
+        assertThat(created.path("memory_write_enabled").asBoolean()).isFalse();
+
+        MvcResult updateResult = mockMvc.perform(post("/api/conversations/{id}/memory-settings", conversationId)
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"memory_scope":"global","automatic_memory_read":false,"memory_write_enabled":true}
+                                """))
+                .andReturn();
+
+        JsonNode updated = objectMapper.readTree(updateResult.getResponse().getContentAsByteArray());
+        assertThat(updated.path("memory_scope").asText()).isEqualTo("global");
+        assertThat(updated.path("automatic_memory_read").asBoolean()).isFalse();
+        assertThat(updated.path("memory_write_enabled").asBoolean()).isTrue();
+
+        MvcResult detailResult = mockMvc.perform(get("/api/conversations/{id}", conversationId)
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        JsonNode detail = objectMapper.readTree(detailResult.getResponse().getContentAsByteArray());
+        assertThat(detail.path("memory_scope").asText()).isEqualTo("global");
+        assertThat(detail.path("automatic_memory_read").asBoolean()).isFalse();
+        assertThat(detail.path("memory_write_enabled").asBoolean()).isTrue();
+    }
+
+    @Test
     void syncCrudAndDocumentLinkageWork() throws Exception {
         String contentBase64 = "aGVsbG8gc3luYw==";
         MvcResult create = mockMvc.perform(post("/api/projects/default/files")

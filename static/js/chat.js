@@ -73,6 +73,80 @@ export function updateSearchAgentToggleUi() {
   selectors.searchToolToggle.title = state.conversationId ? "" : "Applies when the next reply is sent.";
 }
 
+function updateMemoryControlsUi() {
+  const scope = state.memoryScope || "none";
+  const enabled = scope !== "none";
+  if (selectors.memoryScopeSelect) {
+    selectors.memoryScopeSelect.value = scope;
+    selectors.memoryScopeSelect.disabled = false;
+    selectors.memoryScopeSelect.title = state.conversationId ? "" : "Applies when the next reply is sent.";
+  }
+  if (selectors.automaticMemoryReadToggle) {
+    selectors.automaticMemoryReadToggle.checked = enabled && !!state.automaticMemoryRead;
+    selectors.automaticMemoryReadToggle.disabled = !enabled;
+    selectors.automaticMemoryReadToggle.title = enabled
+      ? state.conversationId
+        ? ""
+        : "Applies when the next reply is sent."
+      : "Enable Memory first.";
+  }
+  if (selectors.memoryWriteToggle) {
+    selectors.memoryWriteToggle.checked = enabled && !!state.memoryWriteEnabled;
+    selectors.memoryWriteToggle.disabled = !enabled;
+    selectors.memoryWriteToggle.title = enabled
+      ? state.conversationId
+        ? ""
+        : "Applies when the next reply is sent."
+      : "Enable Memory first.";
+  }
+}
+
+function applyConversationMemorySettings(payload = {}) {
+  state.memoryScope = payload.memory_scope || "none";
+  state.automaticMemoryRead = !!payload.automatic_memory_read;
+  state.memoryWriteEnabled = !!payload.memory_write_enabled;
+  updateMemoryControlsUi();
+}
+
+async function setMemorySettings(nextSettings = {}) {
+  const previous = {
+    memoryScope: state.memoryScope,
+    automaticMemoryRead: state.automaticMemoryRead,
+    memoryWriteEnabled: state.memoryWriteEnabled,
+  };
+  state.memoryScope = nextSettings.memoryScope ?? state.memoryScope ?? "none";
+  if (state.memoryScope === "none") {
+    state.automaticMemoryRead = false;
+    state.memoryWriteEnabled = false;
+  } else {
+    state.automaticMemoryRead = !!(nextSettings.automaticMemoryRead ?? state.automaticMemoryRead);
+    state.memoryWriteEnabled = !!(nextSettings.memoryWriteEnabled ?? state.memoryWriteEnabled);
+  }
+  updateMemoryControlsUi();
+  if (!state.conversationId) {
+    logEvent("Memory settings will apply when the next reply is sent.");
+    return;
+  }
+  try {
+    const response = await apiRequest(`/conversations/${state.conversationId}/memory-settings`, {
+      method: "POST",
+      body: JSON.stringify({
+        memory_scope: state.memoryScope,
+        automatic_memory_read: state.automaticMemoryRead,
+        memory_write_enabled: state.memoryWriteEnabled,
+      }),
+    });
+    applyConversationMemorySettings(response);
+    logEvent(`Memory mode updated to ${state.memoryScope}.`, "success");
+  } catch (error) {
+    state.memoryScope = previous.memoryScope;
+    state.automaticMemoryRead = previous.automaticMemoryRead;
+    state.memoryWriteEnabled = previous.memoryWriteEnabled;
+    updateMemoryControlsUi();
+    alertAndLogError(error, "Failed to update memory settings");
+  }
+}
+
 async function setSearchAgentEnabled(enabled) {
   if (!selectors.searchToolToggle) return;
   const desired = !!enabled;
@@ -139,6 +213,9 @@ export async function sendChatMessage(message) {
       conversation_id: state.conversationId,
       message: trimmed,
       search_agent_enabled: state.searchAgentEnabled,
+      memory_scope: state.memoryScope,
+      automatic_memory_read: state.automaticMemoryRead,
+      memory_write_enabled: state.memoryWriteEnabled,
       canvas_markdown: state.canvasMarkdown,
       canvas_enabled: state.canvasEnabled,
       canvas_ai_edit_enabled: state.canvasEnabled && state.canvasAiEditEnabled,
@@ -166,6 +243,7 @@ export async function sendChatMessage(message) {
     state.searchAgentEnabled = !!payload.search_agent_enabled;
     state.pendingSearchAgentEnabled = null;
     updateSearchAgentToggleUi();
+    applyConversationMemorySettings(payload);
     clearEditingContext();
     if (state.selectedProjectId !== payload.project_id) {
       state.selectedProjectId = payload.project_id;
@@ -285,6 +363,7 @@ async function selectMessageVersion(messageId) {
     state.searchAgentEnabled = !!payload.search_agent_enabled;
     state.pendingSearchAgentEnabled = null;
     updateSearchAgentToggleUi();
+    applyConversationMemorySettings(payload);
     clearEditingContext();
     renderMessages(payload.messages);
     selectors.title.textContent = payload.title;
@@ -321,13 +400,26 @@ function getMessageScrollTop(container, message) {
   if (!container || !message) {
     return 0;
   }
-  let top = 0;
-  let node = message;
-  while (node && node !== container) {
-    top += node.offsetTop || 0;
-    node = node.offsetParent;
+  const containerRect = container.getBoundingClientRect();
+  const messageRect = message.getBoundingClientRect();
+  return container.scrollTop + (messageRect.top - containerRect.top);
+}
+
+function findTopAlignedMessageIndex(container, messages, threshold = 8) {
+  if (!container || !messages.length) {
+    return -1;
   }
-  return top;
+  const currentTop = container.scrollTop;
+  let closestIndex = -1;
+  let closestDistance = Number.POSITIVE_INFINITY;
+  messages.forEach((message, index) => {
+    const distance = Math.abs(getMessageScrollTop(container, message) - currentTop);
+    if (distance < closestDistance) {
+      closestDistance = distance;
+      closestIndex = index;
+    }
+  });
+  return closestDistance <= threshold ? closestIndex : -1;
 }
 
 function scrollToMessage(target) {
@@ -369,16 +461,19 @@ export function jumpToPreviousMessage() {
   if (!container || !messages.length) {
     return;
   }
-  const currentTop = container.scrollTop;
   const threshold = 8;
+  const topAlignedIndex = findTopAlignedMessageIndex(container, messages, threshold);
+  if (topAlignedIndex >= 0) {
+    scrollToMessage(messages[Math.max(0, topAlignedIndex - 1)]);
+    return;
+  }
+  const currentTop = container.scrollTop;
   let target = messages[0];
-  for (let index = 0; index < messages.length; index += 1) {
-    const message = messages[index];
-    if (getMessageScrollTop(container, message) >= currentTop - threshold) {
-      target = index > 0 ? messages[index - 1] : messages[0];
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (getMessageScrollTop(container, messages[index]) < currentTop - threshold) {
+      target = messages[index];
       break;
     }
-    target = message;
   }
   scrollToMessage(target);
 }
@@ -389,11 +484,15 @@ export function jumpToNextMessage() {
   if (!container || !messages.length) {
     return;
   }
-  const currentTop = container.scrollTop;
   const threshold = 8;
-  const target =
-    messages.find((message) => getMessageScrollTop(container, message) > currentTop + threshold) ||
-    messages[messages.length - 1];
+  const topAlignedIndex = findTopAlignedMessageIndex(container, messages, threshold);
+  if (topAlignedIndex >= 0) {
+    scrollToMessage(messages[Math.min(messages.length - 1, topAlignedIndex + 1)]);
+    return;
+  }
+  const currentTop = container.scrollTop;
+  const target = messages.find((message) => getMessageScrollTop(container, message) > currentTop + threshold)
+    || messages[messages.length - 1];
   scrollToMessage(target);
 }
 
@@ -651,6 +750,7 @@ async function selectConversation(conversationId) {
     state.searchAgentEnabled = !!convo.search_agent_enabled;
     state.pendingSearchAgentEnabled = null;
     updateSearchAgentToggleUi();
+    applyConversationMemorySettings(convo);
     if (state.selectedProjectId !== convo.project_id) {
       state.selectedProjectId = convo.project_id;
       updateSelectedProjectLabel();
@@ -709,6 +809,7 @@ async function duplicateConversation() {
     state.searchAgentEnabled = !!detail.search_agent_enabled;
     state.pendingSearchAgentEnabled = null;
     updateSearchAgentToggleUi();
+    applyConversationMemorySettings(detail);
     clearEditingContext();
     selectors.title.textContent = detail.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
@@ -733,6 +834,7 @@ export function prepareNewConversation() {
   state.conversationProjectId = state.selectedProjectId;
   state.pendingSearchAgentEnabled = state.searchAgentEnabled;
   updateSearchAgentToggleUi();
+  updateMemoryControlsUi();
   state.activeProjectId = null;
   selectors.title.textContent = "Start chatting";
   selectors.lastUpdated.textContent = "New conversation";
@@ -825,6 +927,7 @@ async function submitMoveConversation(event) {
       body: JSON.stringify({ project_id: target.id }),
     });
     state.conversationProjectId = detail.project_id;
+    applyConversationMemorySettings(detail);
     selectors.title.textContent = detail.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
     renderMessages(detail.messages);
@@ -854,6 +957,7 @@ export async function interruptConversation(spokenText) {
       body: JSON.stringify({ spoken_text: spoken }),
     });
     state.conversationId = detail.id;
+    applyConversationMemorySettings(detail);
     selectors.title.textContent = detail.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(detail.updated_at).toLocaleString()}`;
     renderMessages(detail.messages);
@@ -967,4 +1071,14 @@ export function registerChatEvents() {
   selectors.searchToolToggle?.addEventListener("change", (event) => {
     setSearchAgentEnabled(event.target.checked);
   });
+  selectors.memoryScopeSelect?.addEventListener("change", (event) => {
+    setMemorySettings({ memoryScope: event.target.value || "none" });
+  });
+  selectors.automaticMemoryReadToggle?.addEventListener("change", (event) => {
+    setMemorySettings({ automaticMemoryRead: event.target.checked });
+  });
+  selectors.memoryWriteToggle?.addEventListener("change", (event) => {
+    setMemorySettings({ memoryWriteEnabled: event.target.checked });
+  });
+  updateMemoryControlsUi();
 }

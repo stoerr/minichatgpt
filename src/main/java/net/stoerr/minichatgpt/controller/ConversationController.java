@@ -7,6 +7,7 @@ import net.stoerr.minichatgpt.dto.CanvasDocumentLoadRequestDto;
 import net.stoerr.minichatgpt.dto.CanvasDocumentUploadRequestDto;
 import net.stoerr.minichatgpt.dto.CanvasUpdateRequestDto;
 import net.stoerr.minichatgpt.dto.ConversationDetailDto;
+import net.stoerr.minichatgpt.dto.ConversationMemorySettingsDto;
 import net.stoerr.minichatgpt.dto.ConversationSummaryDto;
 import net.stoerr.minichatgpt.dto.InterruptAssistantRequestDto;
 import net.stoerr.minichatgpt.dto.MessageBranchSelectDto;
@@ -138,6 +139,24 @@ public class ConversationController {
         }
         ConversationEntity conversation = conversationService.setSearchAgentEnabled(conversationId, payload.enabled());
         return new SearchAgentStatusDto(conversation.isSearchAgentEnabled());
+    }
+
+    @PostMapping("/api/conversations/{conversationId}/memory-settings")
+    public ConversationMemorySettingsDto updateMemorySettings(
+            @PathVariable String conversationId,
+            @Valid @RequestBody ConversationMemorySettingsDto payload
+    ) {
+        ConversationEntity conversation = conversationService.updateMemorySettings(
+                conversationId,
+                payload.memoryScope(),
+                payload.automaticMemoryRead(),
+                payload.memoryWriteEnabled()
+        );
+        return new ConversationMemorySettingsDto(
+                conversation.getMemoryScope(),
+                conversation.isAutomaticMemoryRead(),
+                conversation.isMemoryWriteEnabled()
+        );
     }
 
     @PostMapping("/api/conversations/{conversationId}/move")

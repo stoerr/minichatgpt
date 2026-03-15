@@ -2,6 +2,8 @@ package net.stoerr.minichatgpt.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -28,6 +30,16 @@ public class ConversationEntity {
 
     @Column(name = "search_agent_enabled", nullable = false)
     private boolean searchAgentEnabled;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "memory_scope", nullable = false, length = 32)
+    private MemoryScope memoryScope = MemoryScope.NONE;
+
+    @Column(name = "automatic_memory_read", nullable = false)
+    private boolean automaticMemoryRead;
+
+    @Column(name = "memory_write_enabled", nullable = false)
+    private boolean memoryWriteEnabled;
 
     @Column(name = "canvas_markdown", nullable = false, columnDefinition = "clob")
     private String canvasMarkdown = "";
@@ -58,6 +70,12 @@ public class ConversationEntity {
     public void setProject(ProjectEntity project) { this.project = project; }
     public boolean isSearchAgentEnabled() { return searchAgentEnabled; }
     public void setSearchAgentEnabled(boolean searchAgentEnabled) { this.searchAgentEnabled = searchAgentEnabled; }
+    public MemoryScope getMemoryScope() { return memoryScope; }
+    public void setMemoryScope(MemoryScope memoryScope) { this.memoryScope = memoryScope == null ? MemoryScope.NONE : memoryScope; }
+    public boolean isAutomaticMemoryRead() { return automaticMemoryRead; }
+    public void setAutomaticMemoryRead(boolean automaticMemoryRead) { this.automaticMemoryRead = automaticMemoryRead; }
+    public boolean isMemoryWriteEnabled() { return memoryWriteEnabled; }
+    public void setMemoryWriteEnabled(boolean memoryWriteEnabled) { this.memoryWriteEnabled = memoryWriteEnabled; }
     public String getCanvasMarkdown() { return canvasMarkdown; }
     public void setCanvasMarkdown(String canvasMarkdown) { this.canvasMarkdown = canvasMarkdown; }
     public Instant getCanvasUpdatedAt() { return canvasUpdatedAt; }

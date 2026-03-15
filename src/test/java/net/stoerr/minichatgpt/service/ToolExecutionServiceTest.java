@@ -7,6 +7,10 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.List;
 import net.stoerr.minichatgpt.ai.SearchAgentClient;
+import net.stoerr.minichatgpt.model.ConversationEntity;
+import net.stoerr.minichatgpt.model.MemoryEntity;
+import net.stoerr.minichatgpt.model.MemoryScope;
+import net.stoerr.minichatgpt.model.ProjectEntity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -23,6 +27,9 @@ class ToolExecutionServiceTest {
 
     @Mock
     private SearchAgentClient searchAgentClient;
+
+    @Mock
+    private MemoryService memoryService;
 
     @Test
     void currentDateTimeToolReturnsIsoTimestamp() {
@@ -68,5 +75,50 @@ class ToolExecutionServiceTest {
         assertThat(result).isEqualTo("result text");
         assertThat(runs).containsExactly(new SearchToolRun("latest facts", "result text"));
         verify(searchAgentClient).search("latest facts");
+    }
+
+    @Test
+    void memorySearchToolReturnsJsonPayload() {
+        ConversationEntity conversation = conversation(MemoryScope.PROJECT, false);
+        MemorySearchResponse response = new MemorySearchResponse(List.of(
+                new MemorySearchResult("mem-1", "project", "default", 0.9, "Summary", "Content", "2026-01-01T00:00:00Z")
+        ));
+        when(memoryService.search(conversation, "preference", 3)).thenReturn(response);
+
+        String json = new ToolExecutionService.MemoryTools(memoryService, conversation)
+                .search_memory(" preference ", 3);
+
+        assertThat(json).contains("\"mem-1\"").contains("\"scope\":\"project\"");
+        verify(memoryService).search(conversation, "preference", 3);
+    }
+
+    @Test
+    void memorySaveToolReturnsSavedMemoryId() {
+        ConversationEntity conversation = conversation(MemoryScope.GLOBAL, true);
+        MemoryEntity saved = new MemoryEntity();
+        saved.setId("mem-2");
+        when(memoryService.save(conversation, "Remember this", "Summary")).thenReturn(saved);
+
+        String json = new ToolExecutionService.MemoryTools(memoryService, conversation)
+                .save_memory("Remember this", "Summary");
+
+        assertThat(json).isEqualTo("{\"status\":\"ok\",\"memory_id\":\"mem-2\"}");
+        verify(memoryService).save(conversation, "Remember this", "Summary");
+    }
+
+    private ConversationEntity conversation(MemoryScope scope, boolean writeEnabled) {
+        ConversationEntity conversation = new ConversationEntity();
+        conversation.setId("conversation-1");
+        conversation.setProject(project("default"));
+        conversation.setMemoryScope(scope);
+        conversation.setMemoryWriteEnabled(writeEnabled);
+        return conversation;
+    }
+
+    private ProjectEntity project(String id) {
+        ProjectEntity project = new ProjectEntity();
+        project.setId(id);
+        project.setName("Project");
+        return project;
     }
 }

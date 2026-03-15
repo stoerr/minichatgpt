@@ -3,6 +3,8 @@ package net.stoerr.minichatgpt.service;
 import java.util.ArrayList;
 import java.util.List;
 import net.stoerr.minichatgpt.ai.SearchAgentClient;
+import net.stoerr.minichatgpt.model.ConversationEntity;
+import net.stoerr.minichatgpt.model.MemoryEntity;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Service;
@@ -35,6 +37,12 @@ public class ToolExecutionService {
     public void registerSearchAgent(ToolContext context, SearchAgentClient searchAgentClient, List<SearchToolRun> searchRuns) {
         context.toolObjects().add(new SearchAgentTools(searchAgentClient, searchRuns));
         context.instructions().add("ask_search_agent(search_task): run a live web search. The search_task should be a clear instruction for the subagent, specifying the topic, required data points, constraints, and preferred source types.");
+    }
+
+    public void registerMemoryTools(ToolContext context, MemoryService memoryService, ConversationEntity conversation) {
+        context.toolObjects().add(new MemoryTools(memoryService, conversation));
+        context.instructions().add("search_memory(query, top_k?): retrieve relevant remembered facts from the currently selected memory scope before answering personalized questions.");
+        context.instructions().add("save_memory(content, summary?): persist a stable fact or preference in the selected memory scope. If Memory Write is disabled, this tool returns an error.");
     }
 
     public record ToolContext(List<Object> toolObjects, List<String> instructions) { }
@@ -116,6 +124,33 @@ public class ToolExecutionService {
             String answer = searchAgentClient.search(task);
             searchRuns.add(new SearchToolRun(task, answer));
             return answer;
+        }
+    }
+
+    static class MemoryTools {
+        private final MemoryService memoryService;
+        private final ConversationEntity conversation;
+
+        MemoryTools(MemoryService memoryService, ConversationEntity conversation) {
+            this.memoryService = memoryService;
+            this.conversation = conversation;
+        }
+
+        @Tool(name = "search_memory", description = "Search the selected persistent memory scope and return JSON results.")
+        public String search_memory(
+                @ToolParam(description = "Natural language description of which remembered facts to retrieve.") String query,
+                @ToolParam(description = "Number of matches to retrieve, between 1 and 10.") Integer topK
+        ) {
+            return JsonSupport.write(memoryService.search(conversation, query == null ? "" : query.trim(), topK));
+        }
+
+        @Tool(name = "save_memory", description = "Persist a stable fact or preference in the selected memory scope.")
+        public String save_memory(
+                @ToolParam(description = "The stable fact, preference, or decision to remember.") String content,
+                @ToolParam(description = "Optional short summary for retrieval.") String summary
+        ) {
+            MemoryEntity saved = memoryService.save(conversation, content, summary);
+            return "{\"status\":\"ok\",\"memory_id\":" + JsonSupport.quote(saved.getId()) + "}";
         }
     }
 }

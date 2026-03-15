@@ -1,6 +1,7 @@
 package net.stoerr.minichatgpt.dto;
 
 import java.util.List;
+import net.stoerr.minichatgpt.model.MemoryScope;
 
 /**
  * DTO for chat responses.
@@ -13,6 +14,9 @@ public record ChatResponseDto(
         String reply,
         List<MessageDto> messages,
         boolean searchAgentEnabled,
+        MemoryScope memoryScope,
+        boolean automaticMemoryRead,
+        boolean memoryWriteEnabled,
         String canvasMarkdown,
         String canvasUpdatedBy
 ) { }
