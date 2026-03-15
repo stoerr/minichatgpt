@@ -96,6 +96,9 @@ function updateMemoryControlsUi() {
     selectors.memoryScopeSelect.disabled = false;
     selectors.memoryScopeSelect.title = state.conversationId ? "" : "Applies when the next reply is sent.";
   }
+  if (selectors.automaticMemoryReadGroup) {
+    selectors.automaticMemoryReadGroup.classList.toggle("d-none", !enabled);
+  }
   if (selectors.automaticMemoryReadToggle) {
     selectors.automaticMemoryReadToggle.checked = enabled && !!state.automaticMemoryRead;
     selectors.automaticMemoryReadToggle.disabled = !enabled;
@@ -104,6 +107,9 @@ function updateMemoryControlsUi() {
         ? ""
         : "Applies when the next reply is sent."
       : "Enable Memory first.";
+  }
+  if (selectors.memoryWriteGroup) {
+    selectors.memoryWriteGroup.classList.toggle("d-none", !enabled);
   }
   if (selectors.memoryWriteToggle) {
     selectors.memoryWriteToggle.checked = enabled && !!state.memoryWriteEnabled;

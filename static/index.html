@@ -402,13 +402,41 @@
                               <option value="global">Global memory</option>
                             </select>
                           </div>
-                          <div class="form-check form-switch mb-0">
-                            <input class="form-check-input" type="checkbox" role="switch" id="automaticMemoryReadToggle" />
-                            <label class="form-check-label" for="automaticMemoryReadToggle">Automatic Memory Read</label>
+                          <div
+                            class="form-check form-switch mb-0"
+                            id="automaticMemoryReadGroup"
+                            title="Automatically read stored memory for this chat before generating a reply."
+                          >
+                            <input
+                              class="form-check-input"
+                              type="checkbox"
+                              role="switch"
+                              id="automaticMemoryReadToggle"
+                              title="Automatically read stored memory for this chat before generating a reply."
+                            />
+                            <label
+                              class="form-check-label"
+                              for="automaticMemoryReadToggle"
+                              title="Automatically read stored memory for this chat before generating a reply."
+                            >Auto Mem. Read</label>
                           </div>
-                          <div class="form-check form-switch mb-0">
-                            <input class="form-check-input" type="checkbox" role="switch" id="memoryWriteToggle" />
-                            <label class="form-check-label" for="memoryWriteToggle">Memory Write</label>
+                          <div
+                            class="form-check form-switch mb-0"
+                            id="memoryWriteGroup"
+                            title="Allow this chat to save new memories from the conversation."
+                          >
+                            <input
+                              class="form-check-input"
+                              type="checkbox"
+                              role="switch"
+                              id="memoryWriteToggle"
+                              title="Allow this chat to save new memories from the conversation."
+                            />
+                            <label
+                              class="form-check-label"
+                              for="memoryWriteToggle"
+                              title="Allow this chat to save new memories from the conversation."
+                            >Mem. Write</label>
                           </div>
                           <button type="button" class="btn btn-outline-primary" id="speechBtn" title="Speech input">
                             🎤 Speech
