@@ -25,10 +25,12 @@ public class MemoryService {
 
     private final MemoryRepository memoryRepository;
     private final EmbeddingService embeddingService;
+    private final ProjectService projectService;
 
-    public MemoryService(MemoryRepository memoryRepository, EmbeddingService embeddingService) {
+    public MemoryService(MemoryRepository memoryRepository, EmbeddingService embeddingService, ProjectService projectService) {
         this.memoryRepository = memoryRepository;
         this.embeddingService = embeddingService;
+        this.projectService = projectService;
     }
 
     public boolean memoryEnabled(ConversationEntity conversation) {
@@ -67,13 +69,54 @@ public class MemoryService {
         memory.setId(Support.uuid());
         memory.setScope(conversation.getMemoryScope());
         memory.setProject(resolveProject(conversation));
-        memory.setContent(normalizedContent);
-        memory.setSummary(normalizedSummary);
-        memory.setEmbedding(embedding);
-        memory.setEmbeddingNorm(Support.norm(embedding));
-        memory.setCreatedAt(now);
-        memory.setUpdatedAt(now);
-        return memoryRepository.save(memory);
+        return populateAndSave(memory, normalizedSummary, normalizedContent, now);
+    }
+
+    @Transactional
+    public MemoryEntity create(MemoryScope scope, String projectId, String summary, String content) {
+        if (scope == null || scope == MemoryScope.NONE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Memory scope must be global or project");
+        }
+        ProjectEntity project = null;
+        if (scope == MemoryScope.PROJECT) {
+            String normalizedProjectId = projectId == null ? "" : projectId.trim();
+            if (normalizedProjectId.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Project ID is required for project memories");
+            }
+            project = projectService.getProjectOrThrow(normalizedProjectId);
+        }
+        MemoryEntity memory = new MemoryEntity();
+        memory.setId(Support.uuid());
+        memory.setScope(scope);
+        memory.setProject(project);
+        return populateAndSave(memory, summary, content, Support.now());
+    }
+
+    @Transactional(readOnly = true)
+    public List<MemoryEntity> list(MemoryScope scope, String projectId) {
+        if (scope == null || scope == MemoryScope.NONE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Memory scope must be global or project");
+        }
+        if (scope == MemoryScope.GLOBAL) {
+            return memoryRepository.findByScopeOrderByUpdatedAtDesc(MemoryScope.GLOBAL);
+        }
+        String normalizedProjectId = projectId == null ? "" : projectId.trim();
+        if (normalizedProjectId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Project ID is required for project memories");
+        }
+        projectService.getProjectOrThrow(normalizedProjectId);
+        return memoryRepository.findByProject_IdAndScopeOrderByUpdatedAtDesc(normalizedProjectId, MemoryScope.PROJECT);
+    }
+
+    @Transactional
+    public MemoryEntity update(String memoryId, String summary, String content) {
+        MemoryEntity memory = getMemoryOrThrow(memoryId);
+        return populateAndSave(memory, summary, content, memory.getCreatedAt() == null ? Support.now() : memory.getCreatedAt());
+    }
+
+    @Transactional
+    public void delete(String memoryId) {
+        memoryRepository.delete(getMemoryOrThrow(memoryId));
     }
 
     public String formatTemporarySystemMessage(List<MemorySearchResult> memories) {
@@ -127,6 +170,11 @@ public class MemoryService {
         return results.stream().limit(clampedTopK).toList();
     }
 
+    private MemoryEntity getMemoryOrThrow(String memoryId) {
+        return memoryRepository.findWithProjectById(memoryId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Memory not found"));
+    }
+
     private List<MemoryEntity> candidates(ConversationEntity conversation) {
         return switch (conversation.getMemoryScope()) {
             case PROJECT -> memoryRepository.findByProject_IdAndScopeOrderByUpdatedAtDesc(
@@ -140,6 +188,27 @@ public class MemoryService {
 
     private ProjectEntity resolveProject(ConversationEntity conversation) {
         return conversation.getMemoryScope() == MemoryScope.PROJECT ? conversation.getProject() : null;
+    }
+
+    private MemoryEntity populateAndSave(MemoryEntity memory, String summary, String content, Instant createdAt) {
+        String normalizedContent = content == null ? "" : content.strip();
+        if (normalizedContent.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Memory content must not be empty");
+        }
+        String normalizedSummary = summary == null ? "" : summary.strip();
+        List<Double> embedding = embeddingService.embed(embeddingText(normalizedSummary, normalizedContent));
+        Instant now = Support.now();
+        memory.setSummary(normalizedSummary);
+        memory.setContent(normalizedContent);
+        memory.setEmbedding(embedding);
+        memory.setEmbeddingNorm(Support.norm(embedding));
+        memory.setCreatedAt(createdAt == null ? now : createdAt);
+        memory.setUpdatedAt(now);
+        return memoryRepository.save(memory);
+    }
+
+    private String embeddingText(String summary, String content) {
+        return summary == null || summary.isBlank() ? content : summary + "\n\n" + content;
     }
 
     private double cosineSimilarity(List<Double> query, double queryNorm, List<Double> candidate, double candidateNorm) {

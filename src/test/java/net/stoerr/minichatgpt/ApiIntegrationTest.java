@@ -15,6 +15,11 @@ import net.stoerr.minichatgpt.ai.EmbeddingService;
 import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import net.stoerr.minichatgpt.ai.SpeechTranscriptionService;
 import net.stoerr.minichatgpt.ai.TextToSpeechService;
+import net.stoerr.minichatgpt.model.MemoryEntity;
+import net.stoerr.minichatgpt.model.MemoryScope;
+import net.stoerr.minichatgpt.model.ProjectEntity;
+import net.stoerr.minichatgpt.repository.MemoryRepository;
+import net.stoerr.minichatgpt.repository.ProjectRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -46,6 +51,12 @@ class ApiIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private MemoryRepository memoryRepository;
+
+    @Autowired
+    private ProjectRepository projectRepository;
 
     @Test
     void requiresAppToken() throws Exception {
@@ -299,6 +310,76 @@ class ApiIntegrationTest {
         assertThat(ttsResult.getResponse().getStatus()).isEqualTo(200);
         assertThat(ttsResult.getResponse().getContentType()).isEqualTo("audio/wav");
         assertThat(ttsResult.getResponse().getContentAsByteArray()).isEqualTo("stub audio".getBytes());
+    }
+
+    @Test
+    void memoryManagementEndpointsListUpdateAndDeleteMemories() throws Exception {
+        ProjectEntity project = projectRepository.findById("default").orElseThrow();
+        MemoryEntity globalMemory = memory("global-memory", MemoryScope.GLOBAL, null, "Global content", "global_key");
+        MemoryEntity projectMemory = memory("project-memory", MemoryScope.PROJECT, project, "Project content", "project_key");
+        memoryRepository.save(globalMemory);
+        memoryRepository.save(projectMemory);
+
+        MvcResult globalListResult = mockMvc.perform(get("/api/memories")
+                        .header("X-APP-TOKEN", "test-token")
+                        .param("scope", "global"))
+                .andReturn();
+        JsonNode globalList = objectMapper.readTree(globalListResult.getResponse().getContentAsByteArray());
+        assertThat(globalListResult.getResponse().getStatus()).isEqualTo(200);
+        assertThat(globalList).anySatisfy(item -> assertThat(item.path("id").asText()).isEqualTo("global-memory"));
+
+        MvcResult projectListResult = mockMvc.perform(get("/api/memories")
+                        .header("X-APP-TOKEN", "test-token")
+                        .param("scope", "project")
+                        .param("projectId", "default"))
+                .andReturn();
+        JsonNode projectList = objectMapper.readTree(projectListResult.getResponse().getContentAsByteArray());
+        assertThat(projectListResult.getResponse().getStatus()).isEqualTo(200);
+        assertThat(projectList).anySatisfy(item -> assertThat(item.path("id").asText()).isEqualTo("project-memory"));
+
+        MvcResult updateResult = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/memories/{id}", "project-memory")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"summary":"updated_key","content":"Updated project content"}
+                                """))
+                .andReturn();
+        JsonNode updated = objectMapper.readTree(updateResult.getResponse().getContentAsByteArray());
+        assertThat(updateResult.getResponse().getStatus()).isEqualTo(200);
+        assertThat(updated.path("summary").asText()).isEqualTo("updated_key");
+        assertThat(updated.path("content").asText()).isEqualTo("Updated project content");
+
+        MvcResult createResult = mockMvc.perform(post("/api/memories")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"scope":"project","project_id":"default","summary":"created_key","content":"Created memory"}
+                                """))
+                .andReturn();
+        JsonNode created = objectMapper.readTree(createResult.getResponse().getContentAsByteArray());
+        assertThat(createResult.getResponse().getStatus()).isEqualTo(201);
+        assertThat(created.path("summary").asText()).isEqualTo("created_key");
+        assertThat(created.path("project_id").asText()).isEqualTo("default");
+
+        MvcResult deleteResult = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/memories/{id}", "global-memory")
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        assertThat(deleteResult.getResponse().getStatus()).isEqualTo(204);
+        assertThat(memoryRepository.findById("global-memory")).isEmpty();
+    }
+
+    private MemoryEntity memory(String id, MemoryScope scope, ProjectEntity project, String content, String summary) {
+        MemoryEntity entity = new MemoryEntity();
+        entity.setId(id);
+        entity.setScope(scope);
+        entity.setProject(project);
+        entity.setContent(content);
+        entity.setSummary(summary);
+        entity.setEmbedding(List.of(1.0, 2.0, 3.0));
+        entity.setEmbeddingNorm(Math.sqrt(14.0));
+        entity.setCreatedAt(java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        entity.setUpdatedAt(java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        return entity;
     }
 
     @TestConfiguration

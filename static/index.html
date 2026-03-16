@@ -94,6 +94,9 @@
           >
             Hide Nav
           </button>
+          <button type="button" class="btn btn-sm btn-outline-light" id="memoriesBtn" title="Open memories">
+            Memories
+          </button>
           <button type="button" class="btn btn-sm btn-outline-light" id="settingsBtn" title="Open settings">
             Settings
           </button>
@@ -527,6 +530,37 @@
         </div>
       </div>
     </main>
+
+    <div class="modal fade" id="memoriesModal" tabindex="-1" aria-labelledby="memoriesModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable memory-manager-dialog">
+        <div class="modal-content memory-manager-content">
+          <div class="modal-header">
+            <div class="d-flex align-items-center gap-3 flex-wrap w-100">
+              <h5 class="modal-title me-auto" id="memoriesModalLabel">Memories</h5>
+              <label class="small text-muted" for="memoriesScopeSelect">Scope</label>
+              <select class="form-select form-select-sm memories-scope-select" id="memoriesScopeSelect"></select>
+              <button type="button" class="btn btn-sm btn-outline-primary" id="newMemoryBtn" title="Create a new memory">
+                New Memory
+              </button>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button>
+            </div>
+          </div>
+          <div class="modal-body">
+            <div class="memory-manager-grid memory-manager-grid-header">
+              <div>Key</div>
+              <div>Memory</div>
+              <div>Actions</div>
+            </div>
+            <div id="memoriesList" class="memory-manager-list">
+              <div class="text-muted">No memories loaded.</div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <div class="modal fade" id="settingsModal" tabindex="-1" aria-labelledby="settingsModalLabel" aria-hidden="true">
       <div class="modal-dialog modal-lg modal-dialog-centered">
