@@ -21,6 +21,7 @@ import {
 } from "./projects.js";
 import { initializeVoiceUi, registerVoiceEvents, setVoiceChatHandlers } from "./voice-controls.js";
 import { initializeSettingsUi, registerSettingsEvents } from "./settings.js";
+import { initializeMemoriesUi, registerMemoriesEvents } from "./memories.js";
 import { initializeSidebarLayout } from "./layout.js";
 import { initializeCanvasUi, resetCanvasForNewConversation } from "./canvas.js";
 
@@ -61,6 +62,7 @@ function bootstrap() {
 
   initializeVoiceUi();
   initializeSettingsUi();
+  initializeMemoriesUi();
   initializeSidebarLayout();
   initializeCanvasUi();
   bindGlobalErrorLogging();
@@ -70,6 +72,7 @@ function bootstrap() {
   registerChatEvents();
   registerVoiceEvents();
   registerSettingsEvents();
+  registerMemoriesEvents();
   updateSearchAgentToggleUi();
 
   if (state.token) {

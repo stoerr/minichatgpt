@@ -13,6 +13,7 @@ import net.stoerr.minichatgpt.model.MemoryEntity;
 import net.stoerr.minichatgpt.model.MemoryScope;
 import net.stoerr.minichatgpt.model.ProjectEntity;
 import net.stoerr.minichatgpt.repository.MemoryRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -29,9 +30,18 @@ class MemoryServiceTest {
     @Mock
     private EmbeddingService embeddingService;
 
+    @Mock
+    private ProjectService projectService;
+
+    private MemoryService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new MemoryService(memoryRepository, embeddingService, projectService);
+    }
+
     @Test
     void automaticReadUsesConversationScopeAndReturnsRankedResults() {
-        MemoryService service = new MemoryService(memoryRepository, embeddingService);
         ConversationEntity conversation = conversation(MemoryScope.PROJECT, true, false);
         MemoryEntity stronger = memory("m-1", MemoryScope.PROJECT, project("default"), "Use du", "Tone");
         stronger.setEmbedding(List.of(1.0, 0.0));
@@ -52,7 +62,6 @@ class MemoryServiceTest {
 
     @Test
     void saveRejectsWritesWhenDisabled() {
-        MemoryService service = new MemoryService(memoryRepository, embeddingService);
         ConversationEntity conversation = conversation(MemoryScope.PROJECT, false, false);
 
         assertThatThrownBy(() -> service.save(conversation, "Remember this", "summary"))
@@ -62,7 +71,6 @@ class MemoryServiceTest {
 
     @Test
     void savePersistsGlobalMemoryWithoutProject() {
-        MemoryService service = new MemoryService(memoryRepository, embeddingService);
         ConversationEntity conversation = conversation(MemoryScope.GLOBAL, false, true);
         when(embeddingService.embed("summary\n\nRemember this")).thenReturn(List.of(1.0, 2.0));
         when(memoryRepository.save(org.mockito.ArgumentMatchers.any(MemoryEntity.class)))
@@ -75,6 +83,38 @@ class MemoryServiceTest {
         assertThat(captor.getValue().getScope()).isEqualTo(MemoryScope.GLOBAL);
         assertThat(captor.getValue().getProject()).isNull();
         assertThat(saved.getEmbeddingNorm()).isGreaterThan(0.0);
+    }
+
+    @Test
+    void updateRecomputesEmbeddingAndTimestamp() {
+        MemoryEntity existing = memory("m-1", MemoryScope.GLOBAL, null, "Old content", "Old summary");
+        when(memoryRepository.findWithProjectById("m-1")).thenReturn(java.util.Optional.of(existing));
+        when(embeddingService.embed("New summary\n\nNew content")).thenReturn(List.of(3.0, 4.0));
+        when(memoryRepository.save(org.mockito.ArgumentMatchers.any(MemoryEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        MemoryEntity updated = service.update("m-1", "New summary", "New content");
+
+        assertThat(updated.getSummary()).isEqualTo("New summary");
+        assertThat(updated.getContent()).isEqualTo("New content");
+        assertThat(updated.getEmbeddingNorm()).isGreaterThan(0.0);
+        verify(memoryRepository).save(existing);
+    }
+
+    @Test
+    void createProjectMemoryAssignsProjectAndComputesEmbedding() {
+        ProjectEntity project = project("default");
+        when(projectService.getProjectOrThrow("default")).thenReturn(project);
+        when(embeddingService.embed("new_key\n\nNew memory")).thenReturn(List.of(1.0, 1.0));
+        when(memoryRepository.save(org.mockito.ArgumentMatchers.any(MemoryEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        MemoryEntity created = service.create(MemoryScope.PROJECT, "default", "new_key", "New memory");
+
+        assertThat(created.getScope()).isEqualTo(MemoryScope.PROJECT);
+        assertThat(created.getProject()).isEqualTo(project);
+        assertThat(created.getSummary()).isEqualTo("new_key");
+        assertThat(created.getContent()).isEqualTo("New memory");
     }
 
     private ConversationEntity conversation(MemoryScope scope, boolean automaticRead, boolean writeEnabled) {
