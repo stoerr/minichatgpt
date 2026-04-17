@@ -85,7 +85,7 @@ class ToolExecutionServiceTest {
         ));
         when(memoryService.search(conversation, "preference", 3)).thenReturn(response);
 
-        String json = new ToolExecutionService.MemoryTools(memoryService, conversation)
+        String json = new ToolExecutionService.MemorySearchTools(memoryService, conversation)
                 .search_memory(" preference ", 3);
 
         assertThat(json).contains("\"mem-1\"").contains("\"scope\":\"project\"");
@@ -99,7 +99,7 @@ class ToolExecutionServiceTest {
         saved.setId("mem-2");
         when(memoryService.save(conversation, "Remember this", "Summary")).thenReturn(saved);
 
-        String json = new ToolExecutionService.MemoryTools(memoryService, conversation)
+        String json = new ToolExecutionService.MemoryWriteTools(memoryService, conversation)
                 .save_memory("Remember this", "Summary");
 
         assertThat(json).isEqualTo("{\"status\":\"ok\",\"memory_id\":\"mem-2\"}");
