@@ -64,6 +64,7 @@ public class AiConfiguration {
         OpenAiChatOptions options = OpenAiChatOptions.builder()
                 .model(properties.getOpenai().getChatModel())
                 .internalToolExecutionEnabled(true)
+                .parallelToolCalls(true)
                 .build();
         return new OpenAiChatModel(openAiApi, options, org.springframework.ai.model.tool.ToolCallingManager.builder().build(),
                 org.springframework.ai.retry.RetryUtils.DEFAULT_RETRY_TEMPLATE, observationRegistry);
