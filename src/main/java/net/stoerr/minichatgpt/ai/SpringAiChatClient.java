@@ -24,6 +24,7 @@ public class SpringAiChatClient implements ChatClientFacade {
         OpenAiChatOptions options = OpenAiChatOptions.builder()
                 .model(model)
                 .internalToolExecutionEnabled(true)
+                .parallelToolCalls(true)
                 .build();
         Prompt requestPrompt = new Prompt(prompt.getInstructions(), options);
         ChatClient.ChatClientRequestSpec request = chatClient.prompt(requestPrompt);
