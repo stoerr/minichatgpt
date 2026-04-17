@@ -44,9 +44,12 @@ public class ToolExecutionService {
     }
 
     public void registerMemoryTools(ToolContext context, MemoryService memoryService, ConversationEntity conversation) {
-        context.toolObjects().add(new MemoryTools(memoryService, conversation));
+        context.toolObjects().add(new MemorySearchTools(memoryService, conversation));
         context.instructions().add("search_memory(query, top_k?): retrieve relevant remembered facts from the currently selected memory scope before answering personalized questions.");
-        context.instructions().add("save_memory(content, summary?): persist a stable fact or preference in the selected memory scope. If Memory Write is disabled, this tool returns an error.");
+        if (conversation.isMemoryWriteEnabled()) {
+            context.toolObjects().add(new MemoryWriteTools(memoryService, conversation));
+            context.instructions().add("save_memory(content, summary?): persist a stable fact or preference in the selected memory scope.");
+        }
     }
 
     public record ToolContext(List<Object> toolObjects, List<String> instructions) { }
@@ -131,11 +134,11 @@ public class ToolExecutionService {
         }
     }
 
-    static class MemoryTools {
+    static class MemorySearchTools {
         private final MemoryService memoryService;
         private final ConversationEntity conversation;
 
-        MemoryTools(MemoryService memoryService, ConversationEntity conversation) {
+        MemorySearchTools(MemoryService memoryService, ConversationEntity conversation) {
             this.memoryService = memoryService;
             this.conversation = conversation;
         }
@@ -151,6 +154,16 @@ public class ToolExecutionService {
                 log.warn("search_memory failed: {}", e.getMessage());
                 return "{\"status\":\"error\",\"message\":" + JsonSupport.quote(e.getMessage()) + "}";
             }
+        }
+    }
+
+    static class MemoryWriteTools {
+        private final MemoryService memoryService;
+        private final ConversationEntity conversation;
+
+        MemoryWriteTools(MemoryService memoryService, ConversationEntity conversation) {
+            this.memoryService = memoryService;
+            this.conversation = conversation;
         }
 
         @Tool(name = "save_memory", description = "Persist a stable fact or preference in the selected memory scope.")
