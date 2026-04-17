@@ -3,8 +3,6 @@ package net.stoerr.minichatgpt.model;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -24,7 +22,7 @@ public class MemoryEntity {
     @Id
     private String id;
 
-    @Enumerated(EnumType.STRING)
+    @Convert(converter = MemoryScopeConverter.class)
     @Column(nullable = false, length = 32)
     private MemoryScope scope;
 

@@ -24,14 +24,40 @@ public enum MemoryScope {
 
     @JsonCreator
     public static MemoryScope fromApiValue(String value) {
-        if (value == null || value.isBlank()) {
+        String normalized = normalize(value);
+        if (normalized == null) {
             return NONE;
         }
+        MemoryScope scope = findMatching(normalized);
+        if (scope != null) {
+            return scope;
+        }
+        throw new IllegalArgumentException("Unknown memory scope: " + value);
+    }
+
+    public static MemoryScope fromStoredValue(String value) {
+        String normalized = normalize(value);
+        if (normalized == null) {
+            return NONE;
+        }
+        MemoryScope scope = findMatching(normalized);
+        return scope == null ? NONE : scope;
+    }
+
+    private static String normalize(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static MemoryScope findMatching(String value) {
         for (MemoryScope scope : values()) {
             if (scope.apiValue.equalsIgnoreCase(value) || scope.name().equalsIgnoreCase(value)) {
                 return scope;
             }
         }
-        throw new IllegalArgumentException("Unknown memory scope: " + value);
+        return null;
     }
 }
