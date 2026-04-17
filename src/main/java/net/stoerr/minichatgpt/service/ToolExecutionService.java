@@ -5,6 +5,8 @@ import java.util.List;
 import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MemoryEntity;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Service;
@@ -14,6 +16,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class ToolExecutionService {
+
+    private static final Logger log = LoggerFactory.getLogger(ToolExecutionService.class);
 
     public ToolContext createToolContext() {
         return new ToolContext(new ArrayList<>(), new ArrayList<>());
@@ -141,7 +145,12 @@ public class ToolExecutionService {
                 @ToolParam(description = "Natural language description of which remembered facts to retrieve.") String query,
                 @ToolParam(description = "Number of matches to retrieve, between 1 and 10.") Integer topK
         ) {
-            return JsonSupport.write(memoryService.search(conversation, query == null ? "" : query.trim(), topK));
+            try {
+                return JsonSupport.write(memoryService.search(conversation, query == null ? "" : query.trim(), topK));
+            } catch (Exception e) {
+                log.warn("search_memory failed: {}", e.getMessage());
+                return "{\"status\":\"error\",\"message\":" + JsonSupport.quote(e.getMessage()) + "}";
+            }
         }
 
         @Tool(name = "save_memory", description = "Persist a stable fact or preference in the selected memory scope.")
@@ -149,8 +158,13 @@ public class ToolExecutionService {
                 @ToolParam(description = "The stable fact, preference, or decision to remember.") String content,
                 @ToolParam(description = "Optional short summary for retrieval.") String summary
         ) {
-            MemoryEntity saved = memoryService.save(conversation, content, summary);
-            return "{\"status\":\"ok\",\"memory_id\":" + JsonSupport.quote(saved.getId()) + "}";
+            try {
+                MemoryEntity saved = memoryService.save(conversation, content, summary);
+                return "{\"status\":\"ok\",\"memory_id\":" + JsonSupport.quote(saved.getId()) + "}";
+            } catch (Exception e) {
+                log.warn("save_memory failed: {}", e.getMessage());
+                return "{\"status\":\"error\",\"message\":" + JsonSupport.quote(e.getMessage()) + "}";
+            }
         }
     }
 }

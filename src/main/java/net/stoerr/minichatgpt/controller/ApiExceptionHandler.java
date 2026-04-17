@@ -12,6 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * Maps common server exceptions to API error responses.
@@ -42,8 +43,17 @@ public class ApiExceptionHandler {
         return ResponseEntity.badRequest().body(Map.of("detail", exception.getMessage()));
     }
 
+    @ExceptionHandler(NoResourceFoundException.class)
+    ResponseEntity<Map<String, String>> handleNoResource(NoResourceFoundException exception, HttpServletRequest request) {
+        log.debug("No resource found for {}", requestDescription(request));
+        return ResponseEntity.notFound().build();
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<Map<String, String>> handleUnexpected(Exception exception, HttpServletRequest request) {
+        if (exception instanceof ResponseStatusException rse) {
+            return handleResponseStatus(rse, request);
+        }
         log.error("Unhandled exception for {}", requestDescription(request), exception);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("detail", "Internal Server Error"));
     }
