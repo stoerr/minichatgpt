@@ -1,8 +1,8 @@
 # Resolved Architecture Questions
 
 **Generated:** 2026-04-17
-**Resolved in this pass:** 10
-**Still open:** 4 (require human decision)
+**Resolved in this pass:** 12
+**Still open:** 2 (require human decision)
 
 ---
 
@@ -10,6 +10,8 @@
 
 | Question | Severity | Resolution Method | ADR Needed? |
 |----------|----------|-------------------|-------------|
+| Q-1 | Blocking | resolved-from-human-decision | no |
+| Q-2 | Blocking | resolved-from-human-decision | no |
 | Q-4 | Blocking | resolved-by-derivation | no |
 | Q-5 | Important | resolved-from-sources | no |
 | Q-6 | Important | resolved-from-sources | yes — ADR-001 |
@@ -24,6 +26,48 @@
 ---
 
 ## Resolved Questions
+
+### Q-1: Technology rationale for core stack choices is entirely undocumented
+
+- **Original severity:** Blocking
+- **Arc42 Section:** §04 Solution Strategy
+- **Resolution method:** resolved-from-human-decision
+- **Answer:** The core stack choices (Spring Boot, Spring AI, H2, Flyway, Vanilla JS + Bootstrap) are driven by three key principles: **lightweight operation, AI coding support, and readability without extensive domain knowledge**.
+  - **H2 over PostgreSQL/SQLite:** Embedded database provides lightweight deployment without external infrastructure. Suitable for single-user, local operation.
+  - **Spring AI over direct OpenAI client:** Spring framework abstractions support AI coding patterns and enable provider flexibility while maintaining readability.
+  - **Vanilla JS + Bootstrap over React/Vue/Svelte:** Avoids build pipeline complexity; static files are lightweight and embeddable in the JAR. Readable without JavaScript framework expertise.
+  - **Flyway over Liquibase:** Standard Spring Boot convention; simple, readable schema migration approach.
+- **Evidence:** Direct statement from Hans-Peter Stoerr (project author): "lightweight and AI coding supported, and easily readable without too much knowledge."
+- **Confidence:** high (explicit decision statement)
+- **ADR candidate:** no — this is the rationale for the existing stack; no decision to formalize (stack already chosen). However, these principles should be documented as §04 design drivers.
+- **Impact on arc42:** §04 Solution Strategy should state that the solution optimizes for: (1) lightweight single-user deployment, (2) AI-coding-friendly abstractions (Spring AI), (3) low learning curve for new contributors (Vanilla JS, standard frameworks). These become the justification for each technology choice.
+
+---
+
+### Q-2: Deployment infrastructure is entirely undocumented
+
+- **Original severity:** Blocking
+- **Arc42 Section:** §07 Deployment View
+- **Resolution method:** resolved-from-human-decision
+- **Answer:** The current deployment strategy is **manual rsync + shell script**:
+  1. Build the executable JAR (`mvn clean package` produces `target/*-exec.jar`).
+  2. Copy the JAR to the target server directory via `rsync` (or equivalent file transfer).
+  3. Start the application via `bin/start.sh` (which invokes the JAR; likely wraps `java -jar target/*-exec.jar`).
+  4. Environment variables control runtime behavior: `APP_DATA_PATH`, `APP_STATIC_DIR`, `OPENAI_API_KEY`, `APP_TOKEN`, etc.
+  
+  No Docker, no CI/CD pipeline, no staging environment is currently in place. The deployment is manual and stateful (H2 database file persists on the target server).
+- **Evidence:** Direct statement from Hans-Peter Stoerr (operator): "copied via rsync to directory on server, script bin/start.sh starts it."
+- **Confidence:** high (explicit deployment statement)
+- **ADR candidate:** no — this is the current operational model, not a strategic decision requiring formalization. However, it should be documented in §07 as the baseline deployment architecture.
+- **Impact on arc42:** §07 Deployment View should describe:
+  - **Deployment process:** manual JAR copy (rsync) to target directory; startup via `bin/start.sh`.
+  - **Runtime environment:** JVM on server (bare metal or VM); no containerization currently.
+  - **Data persistence:** H2 file database at `APP_DATA_PATH`; responsibility of operator to backup.
+  - **Configuration:** environment variables at startup time.
+  - **Scaling / HA:** single instance; no load balancing or clustering.
+  - **Future considerations:** Container (Docker) packaging and CI/CD automation are possible extensions.
+
+---
 
 ### Q-4: No glossary exists for eight domain-specific terms
 
@@ -214,39 +258,6 @@
 ## Still Open
 
 Questions that could not be resolved from available evidence and require human decision.
-
-### Q-1: Technology rationale for core stack choices is entirely undocumented
-
-- **What is known:**
-  - H2 with `MODE=PostgreSQL`: embedded operation (no external DB); PostgreSQL-compatible SQL syntax suggests either familiarity with PostgreSQL or potential future migration path; prior migration from SQLite is documented.
-  - Spring AI: provides `ChatClientFacade` abstraction; only OpenAI is configured but the abstraction would allow substitution.
-  - Vanilla JS + Bootstrap: no build pipeline; static files served from `static/` or `APP_STATIC_DIR`; native ES module imports.
-  - Flyway: standard Spring Boot migration approach; `ddl-auto: none` confirms Flyway manages all schema changes.
-- **Options:**
-  1. **Author ADRs** — One per decision (H2, Spring AI, Vanilla JS, Flyway). ~30 minutes of writing. Enables accurate §04 and §09.
-  2. **Brief §04 prose** — Write §04 as a narrative of inferred rationale (marked as author's interpretation). Faster but less rigorous.
-- **Recommended:** Option 1 — author ADRs. Even a paragraph per decision is sufficient.
-- **Needed from:** Hans-Peter Stoerr (project author, who made the original choices).
-- **Blocks:** §04 Solution Strategy and §09 Architecture Decisions cannot be fully drafted without this.
-
----
-
-### Q-2: Deployment infrastructure is entirely undocumented
-
-- **What is known:**
-  - JAR launched via `bin/run.sh` / `bin/start.sh`.
-  - Listens on port 3010.
-  - Data at `APP_DATA_PATH` (env var, default `./data`).
-  - Static files at `APP_STATIC_DIR` (env var, default `./static`).
-  - No Dockerfile found in repository. No `.github/` directory found (no CI/CD configuration).
-- **Options:**
-  1. **Document current deployment** — Describe actual production environment (OS, systemd/init, reverse proxy, backup, update process). Enables accurate §07.
-  2. **Document intended deployment** — Describe the intended target environment even if not yet set up. Still enables §07 drafting.
-- **Recommended:** Option 1 — even a brief description (e.g., "runs as a systemd service on a Linux VPS behind nginx, no CI/CD currently") unblocks §07.
-- **Needed from:** Hans-Peter Stoerr (operator of the system).
-- **Blocks:** §07 Deployment View cannot be drafted without this.
-
----
 
 ### Q-3: No Architecture Decision Records exist for five key decisions
 
