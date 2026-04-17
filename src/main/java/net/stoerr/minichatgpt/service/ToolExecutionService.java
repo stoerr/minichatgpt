@@ -44,8 +44,10 @@ public class ToolExecutionService {
     }
 
     public void registerMemoryTools(ToolContext context, MemoryService memoryService, ConversationEntity conversation) {
-        context.toolObjects().add(new MemorySearchTools(memoryService, conversation));
-        context.instructions().add("search_memory(query, top_k?): retrieve relevant remembered facts from the currently selected memory scope before answering personalized questions.");
+        if (conversation.isAutomaticMemoryRead()) {
+            context.toolObjects().add(new MemorySearchTools(memoryService, conversation));
+            context.instructions().add("search_memory(query, top_k?): retrieve relevant remembered facts from the currently selected memory scope before answering personalized questions.");
+        }
         if (conversation.isMemoryWriteEnabled()) {
             context.toolObjects().add(new MemoryWriteTools(memoryService, conversation));
             context.instructions().add("save_memory(content, summary?): persist a stable fact or preference in the selected memory scope.");
