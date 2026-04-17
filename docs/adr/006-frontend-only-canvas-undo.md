@@ -41,7 +41,7 @@ When the AI updates the canvas, the previous state is saved in `state.canvasUndo
 - **Sufficient for typical workflows:** users typically undo within a session, not after a page reload.
 
 ### Negative
-- **No persistence:** undo state is lost on page refresh, browser close, or navigation to a different page. Users cannot undo after reloading the page.
+- **No persistence:** undo state is lost on page refresh, browser close, or navigation to a different page. Users cannot undo after reloading the page. Combined with ADR-001 (last-write-wins), this means a user whose canvas edit is silently overwritten by the AI has no recovery path if they reload the page before noticing the loss.
 - **No multi-device undo:** if the user opens the same conversation on a different device, the undo state from the first device is not available.
 - **Single-level undo:** only one previous state is retained. Multiple undo steps are not supported.
 - **No redo:** there is no "Redo" feature to re-apply an undone change.
@@ -88,8 +88,8 @@ When the AI updates the canvas, the previous state is saved in `state.canvasUndo
 
 ## Related ADRs
 
-- ADR-001: Canvas Conflict Resolution — covers concurrent canvas edits.
-- Future ADR candidates: multi-device canvas synchronization strategy.
+- ADR-001: Canvas Conflict Resolution — covers concurrent canvas edits; undo is the only recovery path but does not protect against data loss after page reload (see Consequences section).
+- Future ADR candidates: multi-device canvas synchronization strategy, persistent undo stack for recovery across page reloads.
 
 ---
 

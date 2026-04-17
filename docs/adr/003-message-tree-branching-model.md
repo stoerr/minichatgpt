@@ -12,8 +12,8 @@ The application supports conversation branching: users can edit a message at any
 
 **Current Implementation:**
 - `MessageEntity` has two key fields:
-  - `parent_id` (Long): foreign key to the parent message
-  - `active_child_id` (Long): foreign key to the currently-active child message
+  - `parent_id` (Long): logical reference to the parent message (application-enforced; no database FK constraint declared)
+  - `active_child_id` (Long): logical reference to the currently-active child message (application-enforced; no database FK constraint declared)
 - `ConversationEntity` has `root_message_id` to identify the tree root.
 - `ConversationService.activePath()` traverses the tree from root to leaf, following `active_child_id` links.
 - `ConversationService.branchInfo()` computes the branch index and sibling count for UI display.
@@ -46,7 +46,7 @@ Messages form a DAG where each message has at most one active child. Non-active 
 - **Complex tree traversal:** reconstructing the conversation tree requires in-memory assembly from flat message rows (not a SQL JOIN-friendly operation).
 - **Orphaned branches:** when a user edits a message and creates a new branch, the old branch becomes inactive but is never deleted. Over time, conversations accumulate orphaned messages.
 - **No efficient query for "all branches":** listing all conversation paths requires application-level tree traversal.
-- **Potential data anomalies:** if `active_child_id` pointers become inconsistent (due to bugs), the tree structure can break.
+- **Potential data anomalies:** if `parent_id` or `active_child_id` pointers become inconsistent (due to bugs), the tree structure can break. No database-level referential integrity enforcement (constraints are not declared).
 
 ### Neutral
 - **Schema versioning:** future changes to the tree structure (e.g., adding branch metadata) would require schema migrations.
@@ -102,6 +102,6 @@ Messages form a DAG where each message has at most one active child. Non-active 
 
 ## Follow-Up Actions
 
-1. **Document tree invariants:** add comments to `MessageEntity` explaining the parent-child relationship and active-child semantics.
-2. **Consider cleanup policy:** decide whether to permanently delete orphaned branches or archive them (e.g., after N days of inactivity).
-3. **Add validation:** ensure `active_child_id` points to a valid child message; add referential integrity checks if not already present in Flyway migrations.
+1. **Add database-level validation:** ensure `parent_id` and `active_child_id` point to valid messages; consider adding explicit referential integrity checks in Flyway migrations (currently missing).
+2. **Document tree invariants:** add comments to `MessageEntity` explaining the parent-child relationship and active-child semantics and noting the absence of database FK constraints.
+3. **Consider cleanup policy:** decide whether to permanently delete orphaned branches or archive them (e.g., after N days of inactivity).

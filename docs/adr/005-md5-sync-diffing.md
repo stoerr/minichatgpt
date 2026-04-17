@@ -11,11 +11,11 @@
 The application supports syncing a local Knowledge Base directory with the server. Users configure a sync path (e.g., `~/myproject/.minichatgpt.sync`), and the client periodically uploads new/changed files and deletes removed files on the server.
 
 **Current Implementation:**
-- Client (Node.js script in `package/` directory) computes MD5 hash of each local file.
-- Client sends file metadata (name, MD5) to the server via REST API.
-- Server compares client-provided MD5 against stored state.
-- If client MD5 differs from server MD5, the file is considered changed and is re-uploaded.
-- No server-side change log; state is determined by comparing MD5 hashes.
+- Client (Node.js script in `tools/synctool` directory) computes MD5 hash of each local file.
+- Client fetches the server's file metadata via `GET /api/projects/{projectId}/files`.
+- Client compares local MD5 hashes against server-stored MD5 hashes (diff happens client-side).
+- Client uploads new/changed files via `POST` (new) or `PUT` (known file ID); deletes removed files via `DELETE`.
+- No server-side change log; state is determined by comparing MD5 hashes; server is stateless (only receives and stores what the client sends).
 
 **Why This Matters:**
 The sync strategy affects reliability, efficiency, and conflict resolution. Alternatives include:
@@ -30,7 +30,7 @@ The sync strategy affects reliability, efficiency, and conflict resolution. Alte
 
 **Use client-computed MD5 hashes with stateless pull-diffing to determine file changes.**
 
-The client computes the MD5 hash of each file in the sync directory. The client sends the list of files (name, size, MD5) to the server. The server compares the provided MD5 against the last known MD5 for each file. If the MD5 differs, the file is considered changed. The server stores the latest MD5 for each file; the client is the source of truth for the current state.
+The client computes the MD5 hash of each file in the sync directory. The client issues a `GET /api/projects/{projectId}/files` request to fetch the server's stored file metadata (name, size, MD5). The client performs the diff locally: any local file whose MD5 differs from the server's stored MD5 is re-uploaded via `POST` (new) or `PUT` (existing); any local file absent from the server is created; any server file absent locally is deleted via `DELETE`. The server is stateless with respect to the sync protocol — it stores the final state and returns it on request, but plays no role in change detection.
 
 ---
 
@@ -90,7 +90,7 @@ The client computes the MD5 hash of each file in the sync directory. The client 
 - **Source documents:**
   - `docs/features/Sync.md` — describes the KB sync protocol and client/server interaction
   - `KnowledgeBaseFileService.java` — sync logic implementation
-  - `package/` directory — Node.js sync client implementation
+  - `tools/synctool` directory — Node.js sync client implementation
   - `docs/APIs.md` — KB sync API endpoints
 
 ---
@@ -104,6 +104,7 @@ The client computes the MD5 hash of each file in the sync directory. The client 
 
 ## Follow-Up Actions
 
-1. **Consider SHA256 instead of MD5:** MD5 is fast but has known collision vulnerabilities. Evaluate switching to SHA256 for better security (though collision risk is low in practice).
-2. **Document sync limitations:** add to `docs/features/Sync.md` a note about eventual consistency, no conflict detection, and the automatic delete behavior.
-3. **If real-time sync is needed:** create an ADR to supersede this decision, evaluating event-driven or Git-based alternatives.
+1. **Clarify sync state model:** Add to `docs/features/Sync.md` and REST API docs that the client is the authoritative source of truth for the sync directory state; the server is a passive storage layer that receives and returns file metadata.
+2. **Consider SHA256 instead of MD5:** MD5 is fast but has known collision vulnerabilities. Evaluate switching to SHA256 for better security (though collision risk is low in practice).
+3. **Document sync limitations:** add to `docs/features/Sync.md` a note about eventual consistency, no conflict detection for out-of-band server changes, and the automatic delete behavior.
+4. **If real-time sync is needed:** create an ADR to supersede this decision, evaluating event-driven or Git-based alternatives.

@@ -3,6 +3,7 @@
 **Status:** Proposed (Pending Confirmation)
 **Date:** 2026-04-17
 **Triggered by:** Q-3 (No Architecture Decision Records exist for five key decisions) — Decision #1: H2 as persistence store
+**Assumed H2 Version:** H2 2.x (note: `.mv.db` files from H2 v1.x are not directly compatible with v2.x; migration via export/re-import required)
 
 ---
 
@@ -100,6 +101,8 @@ H2 is configured in PostgreSQL compatibility mode (`MODE=PostgreSQL`) to support
 
 ## Follow-Up Actions
 
-1. **Document backup strategy:** create `docs/deployment.md` or add to §07 explaining H2 backup procedure (file copy).
-2. **If multi-user support is planned:** create an ADR to supersede this decision, evaluating PostgreSQL migration strategy.
-3. **Schema migration:** ensure Flyway migrations remain PostgreSQL-compatible for future portability.
+1. **Version management:** document the assumed H2 version (2.x) in deployment procedures and alert operators to the v1→v2 migration requirement for any legacy databases.
+2. **Document backup strategy:** create `docs/deployment.md` or add to §07 explaining H2 backup procedure (file copy), recovery procedure, and version-specific import/export steps.
+3. **Consider AUTO_SERVER mode:** if multi-process access is ever needed, evaluate H2's `AUTO_SERVER=TRUE` mode (trades embedded mode simplicity for network overhead in exchange for multi-process capability).
+4. **If multi-user support is planned:** create an ADR to supersede this decision, evaluating PostgreSQL migration strategy.
+5. **Schema migration:** ensure Flyway migrations remain PostgreSQL-compatible for future portability.
