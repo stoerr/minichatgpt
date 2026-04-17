@@ -36,7 +36,7 @@ Tools are implemented as Spring-managed beans (or inner classes) and invoked syn
 
 ### Positive
 - **Low latency:** tool invocation is immediate (no network round-trip or serialization overhead).
-- **Transaction safety:** tools execute within the same database transaction as the chat request, ensuring consistency.
+- **Transaction safety:** tools execute within the same database transaction as the chat request, ensuring ACID properties within that transaction. (Note: this does not prevent cross-request conflicts like the canvas race condition in ADR-001, which occurs between separate HTTP requests and thus separate transactions.)
 - **Simple implementation:** no service boundary management, no inter-process communication protocol, no deployment coordination.
 - **Easy testing:** tools can be unit-tested in isolation or integration-tested with the chat flow.
 - **Direct access to application state:** tools can access and modify database state directly via repositories.
@@ -97,7 +97,7 @@ Tools are implemented as Spring-managed beans (or inner classes) and invoked syn
 
 ## Related ADRs
 
-- ADR-001: Canvas Conflict Resolution — `update_canvas` is an in-process tool.
+- ADR-001: Canvas Conflict Resolution — `update_canvas` is an in-process tool; the transaction safety provided by in-process execution does not prevent the cross-request canvas conflicts documented in ADR-001.
 - Future ADR candidates: tool error handling policy, tool timeout strategy, tool performance monitoring.
 
 ---

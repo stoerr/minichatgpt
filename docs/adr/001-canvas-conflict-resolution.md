@@ -1,6 +1,6 @@
 # ADR-001: Canvas Conflict Resolution Strategy
 
-**Status:** Proposed
+**Status:** Proposed (Pending Confirmation)
 **Date:** 2026-04-17
 **Triggered by:** Q-6 (Canvas edit conflict resolution when user and AI edit simultaneously)
 
@@ -53,9 +53,9 @@ The Canvas uses unconditional last-write-wins semantics:
 - **Suitable for single-user:** in a single-user session, simultaneous canvas edits are rare (only possible if user edits while AI response is in-flight).
 
 ### Negative
-- **Potential silent data loss:** if the user edits the canvas while an AI response with `update_canvas` is in-flight, one edit's changes will be lost without warning.
+- **Potential silent data loss:** if the user edits the canvas while an AI response with `update_canvas` is in-flight, one edit's changes will be lost without warning. The frontend undo mechanism (ADR-006) does not mitigate this after page reload, as undo state is session-local.
 - **No multi-device support:** if the same conversation is opened on multiple devices, edits from one device will silently overwrite the other.
-- **No undo for conflicts:** the user cannot recover a lost canvas state (unless they had backed it up or remember the content).
+- **No undo for conflicts:** the user cannot recover a lost canvas state after page reload (unless they had backed it up or remember the content).
 
 ### Neutral
 - **Documented behavior contradicts implementation:** the source documentation (`docs/features/Canvas.md`) describes a "fallback to suggestions" mechanism that is not implemented. This must be corrected.
@@ -76,7 +76,7 @@ The Canvas uses unconditional last-write-wins semantics:
 
 ### Alternative 1: Optimistic Locking (Version/Timestamp Check)
 - **Description:** Add a `canvas_version` field to `ConversationEntity`. When updating the canvas, the server checks that the provided version matches the current version. If not, reject the write or return a conflict error. The client detects the conflict and either retries, discards the edit, or merges.
-- **Rejected because:** Adds complexity (version field, conflict detection, client merge logic) for a rare scenario (single-user deployment). The added latency (server conflict check) and state management are not justified for the infrequent concurrent-edit case. Implementation cost: ~2 hours of work; benefit: very low (single-user context).
+- **Rejected because:** Adds complexity (version field, conflict detection, client merge logic) for a rare scenario (single-user deployment). The added latency (server conflict check) and state management are not justified for the infrequent concurrent-edit case. Implementation cost: ~2 hours of work; benefit: very low (single-user context). The silent data-loss risk is accepted as low because: (1) concurrent edits require the user to type during a live AI response; (2) single-user deployment makes multi-device races absent; (3) the undo mechanism provides immediate recovery for the expected case where the user notices before page reload.
 
 ### Alternative 2: Soft Conflict (AI Suggests Instead of Overwrites)
 - **Description:** When the AI calls `update_canvas`, check if the canvas has been modified since the request started. If yes, instead of overwriting, add a text suggestion to the chat message: _"I suggest updating the canvas to [markdown]. Please review and apply manually."_
@@ -101,7 +101,8 @@ The Canvas uses unconditional last-write-wins semantics:
 
 ## Related ADRs
 
-- *None yet* — this is the first ADR in the minichatgpt project.
+- ADR-004: In-Process Tool Execution — documents the execution model of the `update_canvas` tool that creates the conflict scenarios described in this ADR.
+- ADR-006: Frontend-Only Canvas Undo — the frontend undo mechanism is a recovery path, but provides no protection if the page is reloaded after a silent conflict (see Consequences section).
 
 ---
 
