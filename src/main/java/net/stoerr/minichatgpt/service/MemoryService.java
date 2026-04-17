@@ -10,6 +10,7 @@ import net.stoerr.minichatgpt.model.MemoryEntity;
 import net.stoerr.minichatgpt.model.MemoryScope;
 import net.stoerr.minichatgpt.model.ProjectEntity;
 import net.stoerr.minichatgpt.repository.MemoryRepository;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,7 +38,7 @@ public class MemoryService {
         return conversation != null && conversation.getMemoryScope() != null && conversation.getMemoryScope() != MemoryScope.NONE;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = Exception.class)
     public MemorySearchResponse search(ConversationEntity conversation, String query, Integer topK) {
         return new MemorySearchResponse(searchResults(conversation, query, topK == null ? DEFAULT_TOP_K : topK));
     }
@@ -50,7 +51,7 @@ public class MemoryService {
         return searchResults(conversation, query, DEFAULT_TOP_K);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = Exception.class)
     public MemoryEntity save(ConversationEntity conversation, String content, String summary) {
         if (!memoryEnabled(conversation)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Memory is disabled for this conversation");
@@ -224,9 +225,6 @@ public class MemoryService {
     }
 
     private String truncate(String value, int maxLength) {
-        if (value.length() <= maxLength) {
-            return value;
-        }
-        return value.substring(0, maxLength - 3) + "...";
+        return StringUtils.abbreviateMiddle(value, "...", maxLength);
     }
 }
