@@ -10,11 +10,11 @@
 
 | Severity | Count |
 |----------|-------|
-| Blocking (must resolve before drafting) | 3 |
-| Important (should resolve before drafting) | 1 |
+| Blocking (must resolve before drafting) | 1 |
+| Important (should resolve before drafting) | 0 |
 | Clarification (can resolve during drafting) | 0 |
 | Auto-resolved (answered by library docs) | 1 |
-| Resolved 2026-04-17 | 10 |
+| Resolved 2026-04-17 | 13 |
 | **Total** | **15** |
 
 ---
@@ -35,40 +35,6 @@
 ## Blocking Questions
 
 Must be resolved before the affected arc42 section(s) can be drafted.
-
----
-
-### Q-1: Technology rationale for core stack choices is entirely undocumented
-
-- **Arc42 Section:** §04 Solution Strategy
-- **Category:** architectural-decision
-- **What sources say:** `README.md` states the stack (Spring Boot 3.5.11, Spring AI 1.1.2, H2 database, Flyway, Vanilla JS + Bootstrap). It notes the project was previously SQLite-based and migrated to H2. No document explains the *why* behind any of these choices.
-- **What's missing:** §04 requires the rationale behind principal technology decisions — not just what was chosen but why it was chosen over alternatives. Without this, §04 cannot be written with confidence; it would consist entirely of unverifiable assumptions.
-  - **H2 over PostgreSQL (or back to PostgreSQL):** H2 runs embedded without external infrastructure, which suits a single-user local deployment, but it has constraints (limited concurrency, proprietary backup model). The migration note from SQLite to H2 (not to PostgreSQL) suggests a deliberate preference for embedded operation, but the reasoning is not stated.
-  - **Spring AI over direct OpenAI Java client:** Spring AI introduces an abstraction layer that enables provider substitution but also adds a dependency on the Spring AI release cycle and its interpretation of the OpenAI API. No document states whether provider flexibility or developer ergonomics was the deciding factor.
-  - **Vanilla JS + Bootstrap over React/Vue/Svelte:** The choice avoids a build pipeline and keeps the frontend as static files, simplifying deployment and embedding the UI in the Spring Boot JAR. No document confirms this reasoning.
-  - **Flyway over Liquibase or schema generation:** Flyway is the standard Spring Boot migration choice, but no rationale is stated.
-- **Suggested resolution:** Author a brief §04 section or a set of ADRs (one per decision) capturing: context at time of decision, alternatives considered, reasons for choice, and known trade-offs.
-- **Who should answer:** Developer / architect who made these choices (Hans-Peter Stoerr, the project author).
-- **Blocks:** §04 Solution Strategy cannot be drafted without this information.
-
----
-
-### Q-2: Deployment infrastructure is entirely undocumented
-
-- **Arc42 Section:** §07 Deployment View
-- **Category:** stakeholder-input
-- **What sources say:** `README.md` describes `bin/run.sh` and `bin/start.sh` as the launch mechanism, `APP_DATA_PATH` for the H2 data directory, and port 3010. It mentions the executable JAR (`target/*-exec.jar`). No other deployment information exists in any source document.
-- **What's missing:** §07 requires a deployment view that describes where the system runs and how it is operated. The following are entirely undocumented:
-  - **Containerisation:** Is there a `Dockerfile`? Is the system expected to run in Docker, Podman, or directly as a JVM process on bare metal/VM?
-  - **CI/CD pipeline:** Is there automated building, testing, or deployment? What triggers it? Where does it run (GitHub Actions, Jenkins, local script)?
-  - **Environment topology:** Is there a staging environment separate from production? Are there environment-specific configuration profiles?
-  - **Reverse proxy / TLS:** Does the application terminate TLS itself, or is it fronted by nginx, Caddy, or a cloud load balancer?
-  - **H2 database backup:** H2's file-based database (`minichatgpt.mv.db`) has no built-in backup mechanism. What is the backup strategy?
-  - **Update/upgrade process:** How is the JAR updated in place? Is there a zero-downtime deployment strategy?
-- **Suggested resolution:** Author a `docs/deployment.md` or a §07 arc42 section. Even a brief description (e.g., "runs as a systemd service on a Linux VPS behind nginx") would unblock drafting.
-- **Who should answer:** Operator / developer responsible for running the system.
-- **Blocks:** §07 Deployment View cannot be drafted without this information.
 
 ---
 
@@ -99,8 +65,13 @@ Must be resolved before the affected arc42 section(s) can be drafted.
 
 ## Resolved Questions (2026-04-17)
 
-The following 10 questions have been resolved via source code analysis and context7 library documentation. Detailed resolutions are in `architecture/questions/resolved-questions.md`.
+The following 13 questions have been resolved via source code analysis, context7 library documentation, and human decision. Detailed resolutions are in `architecture/questions/resolved-questions.md`.
 
+**From human decision (2026-04-17):**
+- Q-1 → resolved (technology rationale: lightweight, AI-coding-friendly, readable)
+- Q-2 → resolved (deployment: manual rsync + bin/start.sh)
+
+**From source analysis & library docs (2026-04-17):**
 - Q-4 → resolved, see resolved-questions.md (glossary terms defined from code & docs)
 - Q-5 → resolved, see resolved-questions.md (canvas update timing: explicit-only)
 - Q-6 → resolved, see resolved-questions.md (canvas conflict: last-write-wins; ADR-001 candidate)
