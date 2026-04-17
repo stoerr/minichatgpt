@@ -5,7 +5,6 @@ import java.util.List;
 import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MemoryEntity;
-import net.stoerr.minichatgpt.model.MemoryScope;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.annotation.Tool;
@@ -41,7 +40,7 @@ public class ToolExecutionService {
     }
 
     public void registerMemoryTools(ToolContext context, MemoryService memoryService, ConversationEntity conversation) {
-        if (conversation.getMemoryScope() != null && conversation.getMemoryScope() != MemoryScope.NONE) {
+        if (conversation.isAutomaticMemoryRead()) {
             context.toolObjects().add(new MemorySearchTools(memoryService, conversation));
         }
         if (conversation.isMemoryWriteEnabled()) {
