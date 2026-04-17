@@ -2,23 +2,6 @@
 
 This file provides guidance to Claude Code when working in this repository.
 
-## Quick Reference
-
-```bash
-bd ready              # Find available work
-bd show <id>          # View issue details
-bd update <id> --status in_progress  # Claim work
-bd close <id>         # Complete work
-```
-
-## Workflow
-
-1. Check `bd ready` for unblocked tasks before starting new work
-2. Claim work with `bd update <id> --status in_progress`
-3. Make atomic commits linking to issue: `feat(<id>): description`
-4. Run tests and linting before committing
-5. Close completed work: `bd close <id> --reason "summary"`
-
 ## Code Quality
 
 - Write tests for new functionality
