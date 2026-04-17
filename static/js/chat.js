@@ -276,7 +276,7 @@ export async function sendChatMessage(message) {
       state.selectedProjectId = payload.project_id;
       updateSelectedProjectLabel();
     }
-    renderMessages(payload.messages, { preserveScroll: true });
+    renderMessages(payload.messages, { scrollTargetRole: "user" });
     selectors.title.textContent = payload.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(payload.updated_at).toLocaleString()}`;
     updateConversationProjectLabel();
@@ -523,7 +523,7 @@ export function jumpToNextMessage() {
 
 export function renderMessages(messages = [], options = {}) {
   showConversationView();
-  const { preserveScroll = false } = options || {};
+  const { preserveScroll = false, scrollTargetRole = null } = options || {};
   const container = selectors.messageList;
   const previousScrollTop = preserveScroll ? container.scrollTop : 0;
   selectors.messageList.innerHTML = "";
@@ -681,17 +681,23 @@ export function renderMessages(messages = [], options = {}) {
   });
   updateEditNotice();
 
-  // Scroll behavior: align the newest assistant message with the top of the chat
-  // viewport so navbar navigation and auto-scroll use the same positioning model.
+  // Scroll behavior: by default align the newest assistant message with the top
+  // of the chat viewport. Specific flows can override that target role.
   try {
     if (preserveScroll) {
       container.scrollTop = clampContainerScroll(container, previousScrollTop);
       return;
     }
+    const targetRole = scrollTargetRole || "assistant";
+    const targetMessages = selectors.messageList.querySelectorAll(`.chat-message.${targetRole}`);
+    if (targetMessages && targetMessages.length) {
+      const targetMessage = targetMessages[targetMessages.length - 1];
+      scrollToMessage(targetMessage, "auto");
+      return;
+    }
     const assistantMessages = selectors.messageList.querySelectorAll(".chat-message.assistant");
     if (assistantMessages && assistantMessages.length) {
-      const lastAssistant = assistantMessages[assistantMessages.length - 1];
-      scrollToMessage(lastAssistant, "auto");
+      scrollToMessage(assistantMessages[assistantMessages.length - 1], "auto");
     } else {
       selectors.messageList.scrollTop = selectors.messageList.scrollHeight;
     }

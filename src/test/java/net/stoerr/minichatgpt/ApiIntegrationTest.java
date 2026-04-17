@@ -30,6 +30,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -57,6 +58,9 @@ class ApiIntegrationTest {
 
     @Autowired
     private ProjectRepository projectRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void requiresAppToken() throws Exception {
@@ -158,6 +162,47 @@ class ApiIntegrationTest {
         assertThat(detail.path("memory_scope").asText()).isEqualTo("global");
         assertThat(detail.path("automatic_memory_read").asBoolean()).isFalse();
         assertThat(detail.path("memory_write_enabled").asBoolean()).isTrue();
+    }
+
+    @Test
+    void memorySettingsRecoverFromDirtyStoredScopeValues() throws Exception {
+        MvcResult createResult = mockMvc.perform(post("/api/chat")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{" +
+                                "\"message\":\"Remember padded scope\"," +
+                                "\"memory_scope\":\"project\"," +
+                                "\"automatic_memory_read\":true," +
+                                "\"memory_write_enabled\":true}"))
+                .andReturn();
+
+        String conversationId = objectMapper.readTree(createResult.getResponse().getContentAsByteArray())
+                .path("conversation_id").asText();
+
+        jdbcTemplate.update("update conversations set memory_scope = ? where id = ?", " project ", conversationId);
+
+        MvcResult paddedDetailResult = mockMvc.perform(get("/api/conversations/{id}", conversationId)
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+
+        assertThat(paddedDetailResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode paddedDetail = objectMapper.readTree(paddedDetailResult.getResponse().getContentAsByteArray());
+        assertThat(paddedDetail.path("memory_scope").asText()).isEqualTo("project");
+
+        jdbcTemplate.update("update conversations set memory_scope = ? where id = ?", "mystery", conversationId);
+
+        MvcResult updateResult = mockMvc.perform(post("/api/conversations/{id}/memory-settings", conversationId)
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{" +
+                                "\"memory_scope\":\"global\"," +
+                                "\"automatic_memory_read\":false," +
+                                "\"memory_write_enabled\":true}"))
+                .andReturn();
+
+        assertThat(updateResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode updated = objectMapper.readTree(updateResult.getResponse().getContentAsByteArray());
+        assertThat(updated.path("memory_scope").asText()).isEqualTo("global");
     }
 
     @Test

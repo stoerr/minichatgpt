@@ -20,11 +20,19 @@ class MemoryScopeConverterTest {
         assertThat(converter.convertToEntityAttribute("NONE")).isEqualTo(MemoryScope.NONE);
         assertThat(converter.convertToEntityAttribute("project")).isEqualTo(MemoryScope.PROJECT);
         assertThat(converter.convertToEntityAttribute("GLOBAL")).isEqualTo(MemoryScope.GLOBAL);
+        assertThat(converter.convertToEntityAttribute(" project ")).isEqualTo(MemoryScope.PROJECT);
     }
 
     @Test
     void convertToEntityAttributeMapsNullToNone() {
         assertThat(converter.convertToEntityAttribute(null)).isEqualTo(MemoryScope.NONE);
+    }
+
+    @Test
+    void convertToEntityAttributeMapsUnexpectedStoredValuesToNone() {
+        assertThat(converter.convertToEntityAttribute("")).isEqualTo(MemoryScope.NONE);
+        assertThat(converter.convertToEntityAttribute("   ")).isEqualTo(MemoryScope.NONE);
+        assertThat(converter.convertToEntityAttribute("mystery")).isEqualTo(MemoryScope.NONE);
     }
 }
 

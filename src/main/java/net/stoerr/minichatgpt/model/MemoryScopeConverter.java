@@ -17,7 +17,7 @@ public class MemoryScopeConverter implements AttributeConverter<MemoryScope, Str
 
     @Override
     public MemoryScope convertToEntityAttribute(String dbData) {
-        return MemoryScope.fromApiValue(dbData);
+        return MemoryScope.fromStoredValue(dbData);
     }
 }
 
