@@ -12,6 +12,7 @@ import {
 import { getSpeechSystemPromptForRequest } from "./settings.js";
 import { maybeSpeakAssistantReply } from "./voice-controls.js";
 import { applyCanvasFromChatResponse, loadCanvasFromConversation, resetCanvasForNewConversation } from "./canvas.js";
+import { notifyAgentsOfNewMessages } from "./agents.js";
 
 let conversationListRequestId = 0;
 
@@ -282,6 +283,7 @@ export async function sendChatMessage(message) {
     updateConversationProjectLabel();
     applyCanvasFromChatResponse(payload);
     maybeSpeakAssistantReply(payload.reply, state.overlayVisible);
+    notifyAgentsOfNewMessages(payload.messages);
     await loadConversations();
     logEvent(`Assistant response received${payload.title ? ` for \"${payload.title}\"` : ""}`, "success");
     return true;
