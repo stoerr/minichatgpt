@@ -24,6 +24,7 @@ import { initializeSettingsUi, registerSettingsEvents } from "./settings.js";
 import { initializeMemoriesUi, registerMemoriesEvents } from "./memories.js";
 import { initializeSidebarLayout } from "./layout.js";
 import { initializeCanvasUi, resetCanvasForNewConversation } from "./canvas.js";
+import { initializeAgentsUi, resetAgents } from "./agents.js";
 
 async function refreshWorkspace() {
   state.documentsByProject.clear();
@@ -46,6 +47,7 @@ function bootstrap() {
   setConversationClearedHandler(() => {
     renderMessages([]);
     resetCanvasForNewConversation();
+    resetAgents();
   });
   setProjectSelectionHandler(() => {
     updateSearchAgentToggleUi();
@@ -65,6 +67,7 @@ function bootstrap() {
   initializeMemoriesUi();
   initializeSidebarLayout();
   initializeCanvasUi();
+  initializeAgentsUi();
   bindGlobalErrorLogging();
   updateActivityLogUi();
   registerActivityLogEvents();

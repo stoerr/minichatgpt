@@ -877,3 +877,11 @@ body {
   max-height: 40vh;
   overflow: auto;
 }
+
+.agents-bar {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  padding-top: 0.35rem;
+  flex-wrap: wrap;
+}
