@@ -56,7 +56,7 @@ public class AgentController {
         agentConfigService.deleteAgent(id);
     }
 
-    @PostMapping("/api/agents/reset")
+    @PostMapping("/api/agents/reset-to-defaults")
     public void resetAgents() {
         agentConfigService.resetToDefaults();
     }
