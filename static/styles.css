@@ -885,3 +885,95 @@ body {
   padding-top: 0.35rem;
   flex-wrap: wrap;
 }
+
+.agent-editor-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 90%;
+  max-width: 900px;
+  max-height: 90vh;
+  border: 1px solid #ccc;
+  border-radius: 0.25rem;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+  z-index: 1050;
+  padding: 0;
+}
+
+.agent-editor-modal::backdrop {
+  background-color: rgba(0, 0, 0, 0.5);
+}
+
+.agent-editor-modal .modal-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.agent-editor-modal .modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem;
+  border-bottom: 1px solid #dee2e6;
+}
+
+.agent-editor-modal .modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem;
+}
+
+.agent-editor-modal .modal-footer {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  padding: 1rem;
+  border-top: 1px solid #dee2e6;
+}
+
+.agent-editor-modal table {
+  margin-bottom: 1rem;
+}
+
+.agent-editor-modal .agent-icon {
+  font-size: 1.2rem;
+  text-align: center;
+}
+
+.agent-editor-modal .agent-prompt {
+  resize: vertical;
+  min-height: 60px;
+}
+
+.night-mode .agent-editor-modal {
+  background-color: var(--panel-bg);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.night-mode .agent-editor-modal .modal-header {
+  border-bottom-color: var(--border);
+}
+
+.night-mode .agent-editor-modal .modal-footer {
+  border-top-color: var(--border);
+}
+
+.night-mode .agent-editor-modal .table {
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.night-mode .agent-editor-modal .form-control {
+  background-color: #1a2332;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.night-mode .agent-editor-modal .form-control:focus {
+  background-color: #1a2332;
+  color: var(--text);
+  border-color: var(--accent);
+}
