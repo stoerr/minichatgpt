@@ -3,43 +3,24 @@ import { state } from "./state.js";
 import { logError } from "./activity-log.js";
 import { selectors } from "./selectors.js";
 
-const AGENT_DEFINITIONS = [
-  {
-    id: "critic",
-    icon: "🧐",
-    name: "Critic",
-    systemPrompt:
-      "You are a critical thinking assistant monitoring a chat conversation. " +
-      "Identify any logical fallacies, incorrect assumptions, unclear reasoning, or areas where the assistant or user could think more clearly. " +
-      "Be concise and specific. If you find nothing problematic, reply with exactly: OK",
-  },
-  {
-    id: "ideas",
-    icon: "💡",
-    name: "Idea Sparker",
-    systemPrompt:
-      "You are a creative assistant monitoring a chat conversation. " +
-      "Suggest one novel, unexplored angle, question, or next step relevant to the discussion. " +
-      "Be concise. If the conversation is just starting or you have nothing meaningful to add, reply with exactly: OK",
-  },
-  {
-    id: "facts",
-    icon: "⚠️",
-    name: "Fact Checker",
-    systemPrompt:
-      "You are a fact-checking assistant monitoring a chat conversation. " +
-      "Identify specific factual claims that should be verified or challenged. " +
-      "Be concise and cite the claim. If there are no factual claims to check, reply with exactly: OK",
-  },
-];
-
+let agentDefinitions = [];
 const agentState = {};
-for (const def of AGENT_DEFINITIONS) {
-  agentState[def.id] = { message: null, pending: false };
+
+export async function initializeAgentsUi() {
+  await loadAgents();
+  renderAgentsBar();
 }
 
-export function initializeAgentsUi() {
-  renderAgentsBar();
+async function loadAgents() {
+  try {
+    agentDefinitions = await apiRequest("/agents");
+    for (const def of agentDefinitions) {
+      agentState[def.id] = { message: null, pending: false };
+    }
+  } catch (error) {
+    logError("Failed to load agents", error);
+    agentDefinitions = [];
+  }
 }
 
 function renderAgentsBar() {
@@ -55,7 +36,7 @@ function renderAgentsBar() {
   bar.classList.remove("d-none");
   bar.innerHTML = "";
 
-  for (const def of AGENT_DEFINITIONS) {
+  for (const def of agentDefinitions) {
     const s = agentState[def.id];
     const btn = document.createElement("button");
     btn.type = "button";
@@ -78,6 +59,14 @@ function renderAgentsBar() {
 
     bar.appendChild(btn);
   }
+
+  const settingsBtn = document.createElement("button");
+  settingsBtn.type = "button";
+  settingsBtn.className = "btn btn-sm btn-outline-secondary";
+  settingsBtn.title = "Configure agents";
+  settingsBtn.textContent = "⚙️";
+  settingsBtn.addEventListener("click", openAgentEditor);
+  bar.appendChild(settingsBtn);
 }
 
 function showAgentMessage(def) {
@@ -96,7 +85,7 @@ export async function notifyAgentsOfNewMessages(messages) {
     content: m.content || "",
   }));
 
-  await Promise.all(AGENT_DEFINITIONS.map((def) => runAgent(def, messageFilter)));
+  await Promise.all(agentDefinitions.map((def) => runAgent(def, messageFilter)));
 }
 
 async function runAgent(def, messages) {
@@ -125,8 +114,192 @@ async function runAgent(def, messages) {
 }
 
 export function resetAgents() {
-  for (const def of AGENT_DEFINITIONS) {
+  for (const def of agentDefinitions) {
     agentState[def.id] = { message: null, pending: false };
   }
   renderAgentsBar();
+}
+
+function openAgentEditor() {
+  const modal = createEditorModal();
+  document.body.appendChild(modal);
+  modal.showModal();
+}
+
+function createEditorModal() {
+  const dialog = document.createElement("dialog");
+  dialog.id = "agentEditorModal";
+  dialog.className = "agent-editor-modal";
+
+  dialog.innerHTML = `
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Configure Agents</h5>
+        <button type="button" class="btn-close" data-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <table class="table table-sm">
+          <thead>
+            <tr>
+              <th>Icon</th>
+              <th>Name</th>
+              <th>System Prompt</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="agentTableBody">
+          </tbody>
+        </table>
+        <button type="button" class="btn btn-sm btn-primary" id="addAgentBtn">+ Add Agent</button>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-secondary" id="resetBtn">Reset Defaults</button>
+        <button type="button" class="btn btn-sm btn-primary" id="saveBtn">Save & Close</button>
+      </div>
+    </div>
+  `;
+
+  const closeBtn = dialog.querySelector(".btn-close");
+  closeBtn.addEventListener("click", () => dialog.close());
+
+  const saveBtn = dialog.querySelector("#saveBtn");
+  saveBtn.addEventListener("click", async () => {
+    await saveAgents();
+    dialog.close();
+  });
+
+  const resetBtn = dialog.querySelector("#resetBtn");
+  resetBtn.addEventListener("click", async () => {
+    if (confirm("Reset all agents to defaults?")) {
+      await apiRequest("/agents/reset", { method: "POST" });
+      await loadAgents();
+      renderAgentsBar();
+      populateAgentTable(dialog);
+    }
+  });
+
+  const addBtn = dialog.querySelector("#addAgentBtn");
+  addBtn.addEventListener("click", () => addAgentRow(dialog));
+
+  populateAgentTable(dialog);
+
+  return dialog;
+}
+
+function populateAgentTable(dialog) {
+  const tbody = dialog.querySelector("#agentTableBody");
+  tbody.innerHTML = "";
+
+  for (const def of agentDefinitions) {
+    const row = document.createElement("tr");
+    row.dataset.agentId = def.id;
+    row.innerHTML = `
+      <td>
+        <input type="text" class="form-control form-control-sm agent-icon" value="${escapeHtml(def.icon)}" style="width: 60px;" maxlength="2">
+      </td>
+      <td>
+        <input type="text" class="form-control form-control-sm agent-name" value="${escapeHtml(def.name)}">
+      </td>
+      <td>
+        <textarea class="form-control form-control-sm agent-prompt" rows="2">${escapeHtml(def.systemPrompt)}</textarea>
+      </td>
+      <td>
+        <button type="button" class="btn btn-sm btn-danger delete-btn">Delete</button>
+      </td>
+    `;
+
+    const deleteBtn = row.querySelector(".delete-btn");
+    deleteBtn.addEventListener("click", () => {
+      row.remove();
+    });
+
+    tbody.appendChild(row);
+  }
+}
+
+function addAgentRow(dialog) {
+  const tbody = dialog.querySelector("#agentTableBody");
+  const newId = "agent-" + Date.now();
+  const row = document.createElement("tr");
+  row.dataset.agentId = newId;
+  row.innerHTML = `
+    <td>
+      <input type="text" class="form-control form-control-sm agent-icon" value="" style="width: 60px;" maxlength="2" placeholder="🔧">
+    </td>
+    <td>
+      <input type="text" class="form-control form-control-sm agent-name" value="" placeholder="Agent name">
+    </td>
+    <td>
+      <textarea class="form-control form-control-sm agent-prompt" rows="2" placeholder="System prompt..."></textarea>
+    </td>
+    <td>
+      <button type="button" class="btn btn-sm btn-danger delete-btn">Delete</button>
+    </td>
+  `;
+
+  const deleteBtn = row.querySelector(".delete-btn");
+  deleteBtn.addEventListener("click", () => {
+    row.remove();
+  });
+
+  tbody.appendChild(row);
+}
+
+async function saveAgents() {
+  const dialog = document.getElementById("agentEditorModal");
+  const rows = dialog.querySelectorAll("#agentTableBody tr");
+  const agents = [];
+
+  for (const row of rows) {
+    const id = row.dataset.agentId;
+    const icon = row.querySelector(".agent-icon").value.trim();
+    const name = row.querySelector(".agent-name").value.trim();
+    const systemPrompt = row.querySelector(".agent-prompt").value.trim();
+
+    if (!icon || !name || !systemPrompt) {
+      alert("All fields are required");
+      return;
+    }
+
+    agents.push({ id, icon, name, system_prompt: systemPrompt });
+  }
+
+  try {
+    // Delete agents not in the new list
+    const currentIds = new Set(agentDefinitions.map((a) => a.id));
+    const newIds = new Set(agents.map((a) => a.id));
+
+    for (const id of currentIds) {
+      if (!newIds.has(id)) {
+        await apiRequest(`/agents/${id}`, { method: "DELETE" });
+      }
+    }
+
+    // Save/update agents
+    for (const agent of agents) {
+      if (currentIds.has(agent.id)) {
+        await apiRequest(`/agents/${agent.id}`, {
+          method: "PUT",
+          body: JSON.stringify(agent),
+        });
+      } else {
+        await apiRequest("/agents", {
+          method: "POST",
+          body: JSON.stringify(agent),
+        });
+      }
+    }
+
+    await loadAgents();
+    renderAgentsBar();
+  } catch (error) {
+    logError("Failed to save agents", error);
+    alert("Error saving agents");
+  }
+}
+
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.innerHTML;
 }
