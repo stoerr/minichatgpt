@@ -171,10 +171,15 @@ function createEditorModal() {
   const resetBtn = dialog.querySelector("#resetBtn");
   resetBtn.addEventListener("click", async () => {
     if (confirm("Reset all agents to defaults?")) {
-      await apiRequest("/agents/reset", { method: "POST" });
-      await loadAgents();
-      renderAgentsBar();
-      populateAgentTable(dialog);
+      try {
+        await apiRequest("/agents/reset-to-defaults", { method: "POST" });
+        await loadAgents();
+        renderAgentsBar();
+        populateAgentTable(dialog);
+      } catch (error) {
+        logError("Failed to reset agents", error);
+        alert("Error resetting agents");
+      }
     }
   });
 
