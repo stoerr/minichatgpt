@@ -57,7 +57,8 @@ public class AgentController {
     }
 
     @PostMapping("/api/agents/reset-to-defaults")
-    public void resetAgents() {
+    public List<AgentDto> resetAgents() {
         agentConfigService.resetToDefaults();
+        return agentConfigService.getAllAgents();
     }
 }
