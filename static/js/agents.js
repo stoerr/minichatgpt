@@ -98,7 +98,7 @@ async function runAgent(def, messages) {
       method: "POST",
       body: JSON.stringify({
         messages,
-        system_prompt: def.systemPrompt,
+        system_prompt: def.system_prompt,
       }),
     });
 
@@ -201,7 +201,7 @@ function populateAgentTable(dialog) {
         <input type="text" class="form-control form-control-sm agent-name" value="${escapeHtml(def.name)}">
       </td>
       <td>
-        <textarea class="form-control form-control-sm agent-prompt" rows="2">${escapeHtml(def.systemPrompt)}</textarea>
+        <textarea class="form-control form-control-sm agent-prompt" rows="2">${escapeHtml(def.system_prompt)}</textarea>
       </td>
       <td>
         <button type="button" class="btn btn-sm btn-danger delete-btn">Delete</button>
