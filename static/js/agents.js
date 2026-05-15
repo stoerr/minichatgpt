@@ -15,7 +15,7 @@ async function loadAgents() {
   try {
     agentDefinitions = await apiRequest("/agents");
     for (const def of agentDefinitions) {
-      agentState[def.id] = { message: null, pending: false };
+      agentState[def.id] = { message: null, pending: false, popoverInstance: null };
     }
   } catch (error) {
     logError("Failed to load agents", error);
@@ -34,6 +34,16 @@ function renderAgentsBar() {
   }
 
   bar.classList.remove("d-none");
+
+  // Dispose any existing popovers before clearing HTML
+  for (const def of agentDefinitions) {
+    const s = agentState[def.id];
+    if (s.popoverInstance) {
+      s.popoverInstance.dispose();
+      s.popoverInstance = null;
+    }
+  }
+
   bar.innerHTML = "";
 
   for (const def of agentDefinitions) {
@@ -50,7 +60,7 @@ function renderAgentsBar() {
       btn.className = "btn btn-sm btn-warning fw-bold";
       btn.title = `${def.name}: click to read`;
       btn.textContent = def.icon;
-      btn.addEventListener("click", () => showAgentMessage(def));
+      btn.addEventListener("click", () => showAgentMessage(def, btn));
     } else {
       btn.className = "btn btn-sm btn-outline-secondary";
       btn.title = def.name;
@@ -69,12 +79,46 @@ function renderAgentsBar() {
   bar.appendChild(settingsBtn);
 }
 
-function showAgentMessage(def) {
+function showAgentMessage(def, btn) {
   const s = agentState[def.id];
-  if (!s.message) return;
-  alert(`${def.icon} ${def.name}:\n\n${s.message}`);
-  s.message = null;
-  renderAgentsBar();
+  if (!s.message || !btn) return;
+
+  // Dispose any existing popover
+  if (s.popoverInstance) {
+    s.popoverInstance.dispose();
+  }
+
+  // Create Bootstrap Popover
+  s.popoverInstance = new window.bootstrap.Popover(btn, {
+    title: `${def.icon} ${def.name}`,
+    content: s.message,
+    trigger: "manual",
+    placement: "top",
+    html: false,
+  });
+  s.popoverInstance.show();
+
+  // Close on click outside
+  const closePopover = () => {
+    if (s.popoverInstance) {
+      s.popoverInstance.hide();
+      s.popoverInstance.dispose();
+      s.popoverInstance = null;
+    }
+    s.message = null;
+    renderAgentsBar();
+    document.removeEventListener("click", clickHandler);
+  };
+
+  const clickHandler = (e) => {
+    // Close if click is outside the popover and button
+    if (!btn.contains(e.target) && !e.target.closest(".popover")) {
+      closePopover();
+    }
+  };
+
+  // Attach click handler with small delay to avoid immediate re-trigger
+  setTimeout(() => document.addEventListener("click", clickHandler), 100);
 }
 
 export async function notifyAgentsOfNewMessages(messages) {
@@ -115,7 +159,12 @@ async function runAgent(def, messages) {
 
 export function resetAgents() {
   for (const def of agentDefinitions) {
-    agentState[def.id] = { message: null, pending: false };
+    const s = agentState[def.id];
+    if (s.popoverInstance) {
+      s.popoverInstance.dispose();
+      s.popoverInstance = null;
+    }
+    agentState[def.id] = { message: null, pending: false, popoverInstance: null };
   }
   renderAgentsBar();
 }
