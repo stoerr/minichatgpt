@@ -69,3 +69,38 @@ Warning: unable to query latest released Dolt version |
 
 ---
 
+## 2026-05-11 17:50:45 `streb update` - ✗ Failed
+
+| Field | Value |
+|-------|-------|
+| **Date** | Mon, 11 May 2026 17:50:45 CEST |
+| **User** | hans-peter.stoerr |
+| **streb Version** | 0.9.33 |
+| **Platform** | darwin/arm64 |
+| **Duration** | 19.5s |
+| **Result** | Failed |
+
+### Error
+
+```
+some updates failed
+```
+
+### Steps
+
+| Step | Status | Duration | Details |
+|------|--------|----------|--------|
+| Claude Code | − skipped | 6.6s | up to date (2.1.138) |
+| Beads CLI | ✗ failed | 11.4s | update failed: failed after 3 attempts: npm failed: exit status 190
+npm error code ENOTEMPTY
+npm error syscall rename
+npm error path /opt/homebrew/lib/node_modules/@anthropic-ai/claude-code
+npm error dest /opt/homebrew/lib/node_modules/@anthropic-ai/.claude-code-2DTsDk1V
+npm error errno -66
+npm error ENOTEMPTY: directory not empty, rename '/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code' -> '/opt/homebrew/lib/node_modules/@anthropic-ai/.claude-code-2DTsDk1V'
+npm error A complete log of this run can be found in: /Users/hans-peter.stoerr/.npm/_logs/2026-05-11T15_51_02_614Z-debug-0.log
+ (1.0.4) |
+| Beads UI | ✓ success | 1.4s | installed -> installed (installed) |
+
+---
+
