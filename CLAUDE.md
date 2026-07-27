@@ -9,6 +9,12 @@ This file provides guidance to Claude Code when working in this repository.
 - Keep changes focused and atomic
 - Avoid introducing security vulnerabilities (OWASP Top 10)
 
+## Update Documentation
+
+Update docs/Allfeatures.md with any new features or changes to existing features.
+Update docs/DataModel.md if there are changes to data structures.
+Update docs/API.md if there are changes to API endpoints or request/response formats.
+
 ## Git Discipline
 
 - Use conventional commits: `feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`
