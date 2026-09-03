@@ -1,10 +1,11 @@
 package net.stoerr.minichatgpt.config;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.Resource;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.resource.PathResourceResolver;
 
 /**
  * Configures static resources and MVC settings for the web application.
@@ -28,5 +29,28 @@ public class WebConfiguration implements WebMvcConfigurer {
         String staticLocation = properties.getServer().getStaticDir().toAbsolutePath().normalize().toUri().toString();
         registry.addResourceHandler("/static/**").addResourceLocations(staticLocation);
         registry.addResourceHandler("/favicon.ico").addResourceLocations(staticLocation);
+        // SPA fallback for the REST-style client-side routes (e.g. /project/<id>/chat/<id>),
+        // so that reloading a deep link reopens the app instead of returning 404. This handler
+        // is registered under /** so the more specific /static/** handler above takes precedence,
+        // while API paths are handled by their own controllers. Anything not found falls back to
+        // the SPA entry point; API and static paths are explicitly excluded.
+        registry.addResourceHandler("/**")
+                .addResourceLocations(staticLocation)
+                .resourceChain(true)
+                .addResolver(new PathResourceResolver() {
+                    @Override
+                    protected Resource getResource(String resourcePath, Resource location) throws IOException {
+                        if (resourcePath.startsWith("api/") || resourcePath.startsWith("static/")
+                                || resourcePath.equals("favicon.ico")) {
+                            return null;
+                        }
+                        Resource requested = super.getResource(resourcePath, location);
+                        if (requested != null && requested.exists()) {
+                            return requested;
+                        }
+                        Resource index = super.getResource("index.html", location);
+                        return index != null && index.exists() ? index : null;
+                    }
+                });
     }
 }

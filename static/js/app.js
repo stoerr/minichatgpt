@@ -6,6 +6,7 @@ import {
   loadConversations,
   registerChatEvents,
   renderMessages,
+  restoreFromUrl,
   sendChatMessage,
   updateSearchAgentToggleUi,
 } from "./chat.js";
@@ -79,7 +80,7 @@ function bootstrap() {
   updateSearchAgentToggleUi();
 
   if (state.token) {
-    refreshWorkspace();
+    refreshWorkspace().then(() => restoreFromUrl());
   } else {
     promptForToken(true);
   }

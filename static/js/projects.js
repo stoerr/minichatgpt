@@ -3,6 +3,7 @@ import { alertAndLogError, logError, logEvent } from "./activity-log.js";
 import { modalRefs, selectors } from "./selectors.js";
 import { state } from "./state.js";
 import { escapeHtml, formatBytes, truncateContent } from "./utils.js";
+import { updateUrl } from "./router.js";
 
 let projectSelectionHandler = null;
 let workspaceRefreshHandler = null;
@@ -429,6 +430,7 @@ function handleProjectSelection(projectId) {
   renderProjectList(state.projects);
   showProjectView(projectId);
   projectSelectionHandler?.(projectId);
+  updateUrl({ project: projectId, chat: null });
 }
 
 export async function loadProjects() {
