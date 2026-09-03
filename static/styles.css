@@ -198,6 +198,32 @@ body {
   color: #cbd5e1;
 }
 
+.night-mode .floating-sidebar-toolbar .btn-light {
+  background-color: #16222e;
+  border-color: #2a3a48;
+  color: var(--text);
+}
+
+.night-mode .floating-sidebar-toolbar .btn-light:hover,
+.night-mode .floating-sidebar-toolbar .btn-light:focus,
+.night-mode .floating-sidebar-toolbar .btn-light:active {
+  background-color: #1e2d3b;
+  border-color: #35495c;
+  color: var(--text);
+}
+
+.night-mode .floating-sidebar-toolbar .floating-sidebar-drag-handle {
+  background-color: #16222e;
+  border-color: #2a3a48;
+  color: var(--text);
+}
+
+.night-mode .floating-sidebar-toolbar .floating-sidebar-drag-handle:hover,
+.night-mode .floating-sidebar-toolbar .floating-sidebar-drag-handle:focus {
+  background-color: #1e2d3b;
+  color: var(--text);
+}
+
 .chat-sidebar {
   flex: 0 0 var(--sidebar-width);
   min-width: 240px;
