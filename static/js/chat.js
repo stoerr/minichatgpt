@@ -4,6 +4,7 @@ import { modalRefs, selectors } from "./selectors.js";
 import { state } from "./state.js";
 import { escapeHtml, getLogSnippet } from "./utils.js";
 import {
+  loadDocumentsForProject,
   renderProjectList,
   showConversationView,
   updateConversationProjectLabel,
@@ -13,6 +14,7 @@ import { getSpeechSystemPromptForRequest } from "./settings.js";
 import { maybeSpeakAssistantReply } from "./voice-controls.js";
 import { applyCanvasFromChatResponse, loadCanvasFromConversation, resetCanvasForNewConversation } from "./canvas.js";
 import { notifyAgentsOfNewMessages } from "./agents.js";
+import { readUrlState, updateUrl } from "./router.js";
 
 let conversationListRequestId = 0;
 
@@ -285,6 +287,7 @@ export async function sendChatMessage(message) {
     maybeSpeakAssistantReply(payload.reply, state.overlayVisible);
     notifyAgentsOfNewMessages(payload.messages);
     await loadConversations();
+    updateUrl({ project: payload.project_id || state.selectedProjectId, chat: payload.conversation_id });
     logEvent(`Assistant response received${payload.title ? ` for \"${payload.title}\"` : ""}`, "success");
     return true;
   } catch (error) {
@@ -800,7 +803,7 @@ export async function loadConversations() {
   }
 }
 
-async function selectConversation(conversationId) {
+export async function selectConversation(conversationId) {
   try {
     const convo = await apiRequest(`/conversations/${conversationId}`);
     if (state.editingContext && state.editingContext.conversationId !== conversationId) {
@@ -824,6 +827,7 @@ async function selectConversation(conversationId) {
     loadCanvasFromConversation(convo);
     updateConversationProjectLabel();
     await loadConversations();
+    updateUrl({ project: state.conversationProjectId || state.selectedProjectId, chat: conversationId });
   } catch (error) {
     alertAndLogError(error, "Failed to load conversation");
   }
@@ -881,6 +885,7 @@ async function duplicateConversation() {
     loadCanvasFromConversation(detail);
     updateConversationProjectLabel();
     await loadConversations();
+    updateUrl({ project: detail.project_id || state.selectedProjectId, chat: detail.id });
     logEvent(`Conversation duplicated as "${detail.title}"`, "success");
   } catch (error) {
     alertAndLogError(error, "Failed to duplicate conversation");
@@ -906,6 +911,25 @@ export function prepareNewConversation() {
   renderMessages([]);
   resetCanvasForNewConversation();
   updateConversationProjectLabel();
+  updateUrl({ project: state.selectedProjectId, chat: null });
+}
+
+// Opens the project/chat encoded in the URL (if any) after the workspace has
+// loaded, so a page reload reopens the same chat.
+export async function restoreFromUrl() {
+  const { project, chat } = readUrlState();
+  if (project && state.selectedProjectId !== project) {
+    state.selectedProjectId = project;
+    updateSelectedProjectLabel();
+    renderProjectList(state.projects);
+    await loadDocumentsForProject(project);
+    await loadConversations();
+  }
+  if (chat) {
+    await selectConversation(chat);
+  } else if (project) {
+    updateUrl({ project, chat: null });
+  }
 }
 
 async function deleteConversation() {
@@ -1003,6 +1027,7 @@ async function submitMoveConversation(event) {
     updateSelectedProjectLabel();
     await loadConversations();
     renderProjectList(state.projects);
+    updateUrl({ project: detail.project_id, chat: detail.id });
     getMoveConversationModal()?.hide();
   } catch (error) {
     alertAndLogError(error, "Failed to move conversation");
