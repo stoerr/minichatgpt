@@ -1,5 +1,5 @@
 import { apiRequest } from "./api-client.js";
-import { alertAndLogError } from "./activity-log.js";
+import { alertAndLogError, logError } from "./activity-log.js";
 import { modalRefs, selectors } from "./selectors.js";
 import { getProjectById, loadDocumentsForProject } from "./projects.js";
 import { state } from "./state.js";
@@ -9,6 +9,8 @@ const CANVAS_ENABLED_KEY = "minichatgpt_canvas_enabled";
 const CANVAS_AI_EDIT_KEY = "minichatgpt_canvas_ai_edit";
 const CANVAS_WIDTH_KEY = "minichatgpt_canvas_width";
 const CANVAS_SAVE_DELAY_MS = 600;
+
+let canvasDirty = false;
 const CANVAS_MIN_WIDTH = 280;
 const CANVAS_MAX_WIDTH = 900;
 const CANVAS_KEYBOARD_STEP = 24;
@@ -17,6 +19,8 @@ const SPLITTER_MIN_VIEWPORT_WIDTH = 992;
 
 let saveTimer = null;
 let canvasPanelVisible = true;
+let canvasSaveErrorVisible = false;
+let lastSavedCanvasMarkdown = "";
 let canvasVisibilityObserver = null;
 
 function supportsCanvasSplitter() {
@@ -201,6 +205,9 @@ function updateCanvasLayout() {
   }
   if (selectors.canvasSaveBtn) {
     selectors.canvasSaveBtn.disabled = !state.canvasEnabled || !state.conversationId;
+    if (selectors.canvasSaveBtn.disabled) {
+      setCanvasDirty(false);
+    }
   }
   if (selectors.canvasUploadBtn) {
     selectors.canvasUploadBtn.disabled = !state.canvasEnabled || !state.conversationId;
@@ -277,6 +284,32 @@ function applyCanvasState(payload) {
   updateCanvasLayout();
 }
 
+function setCanvasDirty(dirty) {
+  canvasDirty = dirty;
+  if (!dirty && canvasSaveErrorVisible) {
+    canvasSaveErrorVisible = false;
+    updateBeforeUnloadHandler();
+  }
+}
+
+function updateBeforeUnloadHandler() {
+  if (canvasDirty) {
+    window.addEventListener("beforeunload", handleBeforeUnload);
+  } else if (canvasSaveErrorVisible) {
+    // Keep the handler while an error alert is visible
+    window.addEventListener("beforeunload", handleBeforeUnload);
+  } else {
+    window.removeEventListener("beforeunload", handleBeforeUnload);
+  }
+}
+
+function handleBeforeUnload(event) {
+  event.preventDefault();
+  // Some browsers require setting returnValue
+  event.returnValue = "";
+  return "";
+}
+
 async function saveCanvasNow(markdownOverride) {
   if (!state.conversationId) {
     return;
@@ -288,8 +321,25 @@ async function saveCanvasNow(markdownOverride) {
         canvas_markdown: markdownOverride ?? state.canvasMarkdown,
       }),
     });
+    lastSavedCanvasMarkdown = state.canvasMarkdown;
+    canvasDirty = false;
+    if (canvasSaveErrorVisible) {
+      canvasSaveErrorVisible = false;
+    }
+    updateBeforeUnloadHandler();
   } catch (error) {
-    alertAndLogError(error, "Failed to save canvas");
+    // Clear the autosave timer to prevent endless retry alerts when offline
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    if (!canvasSaveErrorVisible) {
+      canvasSaveErrorVisible = true;
+      alertAndLogError(error, "Failed to save canvas");
+      canvasSaveErrorVisible = false;
+    } else {
+      logError("Failed to save canvas (alert already visible)", error);
+    }
   }
 }
 
@@ -297,6 +347,8 @@ function scheduleCanvasSave() {
   if (!state.conversationId) {
     return;
   }
+  setCanvasDirty(true);
+  updateBeforeUnloadHandler();
   if (saveTimer) {
     clearTimeout(saveTimer);
   }
@@ -637,12 +689,15 @@ export function loadCanvasFromConversation(conversation) {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
+  lastSavedCanvasMarkdown = markdown;
   setCanvasEnabled(Boolean(markdown.trim()));
   setCanvasValue(markdown);
   setLinkedDocument(conversation?.linked_document);
   state.canvasUndoMarkdown = null;
   updateUndoButton();
   updateCanvasLinkedDocumentLabel();
+  setCanvasDirty(false);
+  updateBeforeUnloadHandler();
 }
 
 export function resetCanvasForNewConversation() {
@@ -650,12 +705,15 @@ export function resetCanvasForNewConversation() {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
+  lastSavedCanvasMarkdown = "";
   setCanvasEnabled(false);
   setCanvasValue("");
   setLinkedDocument(null);
   state.canvasUndoMarkdown = null;
   updateUndoButton();
   updateCanvasLinkedDocumentLabel();
+  setCanvasDirty(false);
+  updateBeforeUnloadHandler();
 }
 
 export function applyCanvasFromChatResponse(payload) {
@@ -674,4 +732,5 @@ export function applyCanvasFromChatResponse(payload) {
     setLinkedDocument(payload.linked_document);
     updateCanvasLinkedDocumentLabel();
   }
+  updateCanvasLayout();
 }
