@@ -2,10 +2,7 @@
   "apiKeyHelper": "~/.claude/get-api-key.sh",
   "enabledPlugins": {},
   "env": {
-    "ANTHROPIC_BASE_URL": "https://adesso-ai-hub.3asabc.de",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "qwen-3.8-27b-sovereign",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "qwen-3.6-35b-sovereign",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "deepseek-v4-flash-sovereign"
+    "ANTHROPIC_BASE_URL": "https://adesso-ai-hub.3asabc.de"
   },
   "hooks": {
     "PostToolUse": [
