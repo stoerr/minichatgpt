@@ -21,6 +21,11 @@ spaeter wiederfinden moechten.
 - Ein Such-Agent kann optional zugeschaltet werden (Schalter im Eingabebereich).
 - Das aktive Projekt und die aktive Konversation werden im URL-Pfad kodiert (`/project/&lt;id&gt;` bzw. `/project/&lt;id&gt;/chat/&lt;id&gt;`). Beim Neuladen oder Teilen der Seite wird dieselbe Konversation wieder geoeffnet.
 
+## KI-Agenten
+- Zusaetzliche KI-Agenten (Standard: Kritiker, Ideen-Streuer, Faktenpruefer) analysieren neue Nachrichten und zeigen ihre Hinweise als Hinweis-Icons an.
+- Die Agenten lassen sich ueber das Zahnrad-Icon (⚙) konfigurieren: hinzufuegen, bearbeiten, loeschen oder auf Standardwerte zuruecksetzen.
+- Das Konfigurations-Icon ist auch ohne aktive Konversation und ohne vorhandene Agenten erreichbar, damit Agenten jederzeit wieder hinzugefuegt werden koennen.
+
 ## Dokumente pro Projekt
 - Du kannst Text- oder Markdown-Dateien in ein Projekt hochladen.
 - Die Dokumente sind projektbezogen und dienen als Kontext fuer spaetere Chats.

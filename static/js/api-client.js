@@ -78,7 +78,7 @@ export async function apiRequest(path, options = {}, responseType = "json") {
     throw new Error(detail);
   }
 
-  if (response.status === 204) {
+  if (response.status === 204 || response.status === 205) {
     return null;
   }
 
@@ -90,6 +90,10 @@ export async function apiRequest(path, options = {}, responseType = "json") {
     };
   }
 
-  return response.json();
+  const text = await response.text();
+  if (!text) {
+    return null;
+  }
+  return JSON.parse(text);
 }
 
