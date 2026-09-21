@@ -38,9 +38,30 @@ async function refreshWorkspace() {
 }
 
 function bootstrap() {
+  // Scroll viewport so the chat-layout (sidebar + chat area) is visible just below the navbar.
+  function scrollToChatLayout() {
+    const layout = document.getElementById("chatLayout");
+    if (!layout) return;
+    const rect = layout.getBoundingClientRect();
+    if (rect.top < 56) {
+      // Navbar is ~56px tall; scroll down only if the layout is hidden behind it.
+      window.scrollBy({ top: 56 - rect.top, behavior: "auto" });
+    }
+  }
+
+  function loadAndScroll() {
+    if (state.token) {
+      refreshWorkspace()
+        .then(() => restoreFromUrl())
+        .then(() => scrollToChatLayout());
+    } else {
+      promptForToken(true);
+    }
+  }
+
   setTokenChangeHandler((token) => {
     if (token) {
-      refreshWorkspace();
+      refreshWorkspace().then(() => scrollToChatLayout());
     }
   });
 
@@ -79,11 +100,7 @@ function bootstrap() {
   registerMemoriesEvents();
   updateSearchAgentToggleUi();
 
-  if (state.token) {
-    refreshWorkspace().then(() => restoreFromUrl());
-  } else {
-    promptForToken(true);
-  }
+  loadAndScroll();
 
   // Auto night mode: enable between local 21:00 and 08:00
   function isNightNow() {

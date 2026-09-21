@@ -63,7 +63,9 @@ class SpaRoutingTest {
 
     @Test
     void apiPathsAreNotServedBySpaFallback() throws Exception {
-        MvcResult result = mockMvc.perform(get("/api/does-not-exist")).andReturn();
+        // /api paths are guarded by the app-token filter; pass the token so the request reaches
+        // the resource layer and we can assert that the SPA fallback does NOT swallow API paths.
+        MvcResult result = mockMvc.perform(get("/api/does-not-exist").header("X-APP-TOKEN", "test-token")).andReturn();
         assertThat(result.getResponse().getStatus()).isEqualTo(404);
     }
 }

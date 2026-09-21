@@ -1,6 +1,7 @@
 package net.stoerr.minichatgpt.config;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
