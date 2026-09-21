@@ -106,51 +106,47 @@ function showAgentMessage(def, btn) {
   const s = agentState[def.id];
   if (!s.message || !btn) return;
 
-  // Dispose any existing popover
-  if (s.popoverInstance) {
-    s.popoverInstance.dispose();
-  }
+  let shown = false;
 
-  // Render agent response as markdown in a scrollable container
-  const contentEl = renderMarkdownToElement(s.message);
-  contentEl.style.maxHeight = "60vh";
-  contentEl.style.overflowY = "auto";
-  contentEl.style.whiteSpace = "pre-wrap";
-  contentEl.style.wordBreak = "break-word";
-
-  // Create Bootstrap Popover
-  s.popoverInstance = new window.bootstrap.Popover(btn, {
-    title: `${def.icon} ${def.name}`,
-    content: "",
-    trigger: "manual",
-    placement: "top",
-    html: true,
-  });
-  s.popoverInstance.show();
-
-  // Inject rendered markdown into the popover body. The popover element is only
-  // created once show() has run, so we must query the tip afterwards.
-  const body = s.popoverInstance.getTipElement().querySelector(".popover-body");
-  body.appendChild(contentEl);
-
-  // Close on click outside
   const closePopover = () => {
+    document.removeEventListener("click", clickHandler);
+    shown = false;
     if (s.popoverInstance) {
       s.popoverInstance.hide();
-      s.popoverInstance.dispose();
-      s.popoverInstance = null;
     }
-    s.message = null;
-    renderAgentsBar();
-    document.removeEventListener("click", clickHandler);
   };
 
   const clickHandler = (e) => {
-    // Close if click is outside the popover and button
-    if (!btn.contains(e.target) && !e.target.closest(".popover")) {
+    // Close if click is outside the popover and the button.
+    if (shown && !btn.contains(e.target) && !e.target.closest(".popover")) {
       closePopover();
     }
   };
+
+  // Create the popover once and reuse it across opens, so we only ever hide()
+  // (never dispose) while toggling. Disposing an animated popover nulls its
+  // internal trigger state and makes the queued hide crash.
+  if (!s.popoverInstance) {
+    // Render agent response as markdown; Bootstrap places it into the popover
+    // body via the content option (it accepts an element), so no manual DOM
+    // injection is needed.
+    const contentEl = renderMarkdownToElement(s.message);
+    contentEl.style.maxHeight = "60vh";
+    contentEl.style.overflowY = "auto";
+    contentEl.style.whiteSpace = "pre-wrap";
+    contentEl.style.wordBreak = "break-word";
+
+    s.popoverInstance = new window.bootstrap.Popover(btn, {
+      title: `${def.icon} ${def.name}`,
+      content: contentEl,
+      trigger: "manual",
+      placement: "top",
+      html: true,
+    });
+  }
+
+  s.popoverInstance.show();
+  shown = true;
 
   // Attach click handler with small delay to avoid immediate re-trigger
   setTimeout(() => document.addEventListener("click", clickHandler), 100);
