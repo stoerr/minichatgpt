@@ -79,6 +79,29 @@ function renderAgentsBar() {
   bar.appendChild(settingsBtn);
 }
 
+function renderMarkdownToElement(text) {
+  const div = document.createElement("div");
+  const hasMarked = (typeof window.marked === "function") || (window.marked && typeof window.marked.parse === "function");
+  const hasPurify = window.DOMPurify && (typeof window.DOMPurify.sanitize === "function" || (window.DOMPurify.default && typeof window.DOMPurify.default.sanitize === "function"));
+
+  if (hasMarked) {
+    try {
+      const rawHtml = typeof window.marked === "function" ? window.marked(text || "") : window.marked.parse(text || "");
+      if (hasPurify) {
+        const purify = window.DOMPurify.sanitize ? window.DOMPurify : window.DOMPurify.default;
+        div.innerHTML = purify.sanitize(rawHtml);
+      } else {
+        div.innerHTML = rawHtml;
+      }
+    } catch (e) {
+      div.textContent = text;
+    }
+  } else {
+    div.textContent = text;
+  }
+  return div;
+}
+
 function showAgentMessage(def, btn) {
   const s = agentState[def.id];
   if (!s.message || !btn) return;
@@ -88,14 +111,24 @@ function showAgentMessage(def, btn) {
     s.popoverInstance.dispose();
   }
 
+  // Render agent response as markdown in a scrollable container
+  const contentEl = renderMarkdownToElement(s.message);
+  contentEl.style.maxHeight = "60vh";
+  contentEl.style.overflowY = "auto";
+  contentEl.style.whiteSpace = "pre-wrap";
+  contentEl.style.wordBreak = "break-word";
+
   // Create Bootstrap Popover
   s.popoverInstance = new window.bootstrap.Popover(btn, {
     title: `${def.icon} ${def.name}`,
-    content: s.message,
+    content: "",
     trigger: "manual",
     placement: "top",
-    html: false,
+    html: true,
   });
+
+  // Inject rendered markdown into popover content
+  s.popoverInstance.getEle().querySelector('.popover-body').appendChild(contentEl);
   s.popoverInstance.show();
 
   // Close on click outside
