@@ -28,12 +28,6 @@ function renderAgentsBar() {
   if (!bar) return;
 
   const hasConversation = !!state.conversationId;
-  if (!hasConversation) {
-    bar.classList.add("d-none");
-    return;
-  }
-
-  bar.classList.remove("d-none");
 
   // Dispose any existing popovers before clearing HTML
   for (const def of agentDefinitions) {
@@ -45,31 +39,37 @@ function renderAgentsBar() {
   }
 
   bar.innerHTML = "";
+  bar.classList.remove("d-none");
 
-  for (const def of agentDefinitions) {
-    const s = agentState[def.id];
-    const btn = document.createElement("button");
-    btn.type = "button";
+  // Per-agent buttons are only meaningful within a conversation.
+  if (hasConversation) {
+    for (const def of agentDefinitions) {
+      const s = agentState[def.id];
+      const btn = document.createElement("button");
+      btn.type = "button";
 
-    if (s.pending) {
-      btn.className = "btn btn-sm btn-outline-secondary";
-      btn.disabled = true;
-      btn.title = `${def.name}: analyzing…`;
-      btn.textContent = def.icon;
-    } else if (s.message) {
-      btn.className = "btn btn-sm btn-warning fw-bold";
-      btn.title = `${def.name}: click to read`;
-      btn.textContent = def.icon;
-      btn.addEventListener("click", () => showAgentMessage(def, btn));
-    } else {
-      btn.className = "btn btn-sm btn-outline-secondary";
-      btn.title = def.name;
-      btn.textContent = def.icon;
+      if (s.pending) {
+        btn.className = "btn btn-sm btn-outline-secondary";
+        btn.disabled = true;
+        btn.title = `${def.name}: analyzing…`;
+        btn.textContent = def.icon;
+      } else if (s.message) {
+        btn.className = "btn btn-sm btn-warning fw-bold";
+        btn.title = `${def.name}: click to read`;
+        btn.textContent = def.icon;
+        btn.addEventListener("click", () => showAgentMessage(def, btn));
+      } else {
+        btn.className = "btn btn-sm btn-outline-secondary";
+        btn.title = def.name;
+        btn.textContent = def.icon;
+      }
+
+      bar.appendChild(btn);
     }
-
-    bar.appendChild(btn);
   }
 
+  // The configure button must always be reachable, even without an active
+  // conversation or any agents, so users can add agents back.
   const settingsBtn = document.createElement("button");
   settingsBtn.type = "button";
   settingsBtn.className = "btn btn-sm btn-outline-secondary";
@@ -126,10 +126,12 @@ function showAgentMessage(def, btn) {
     placement: "top",
     html: true,
   });
-
-  // Inject rendered markdown into popover content
-  s.popoverInstance.getEle().querySelector('.popover-body').appendChild(contentEl);
   s.popoverInstance.show();
+
+  // Inject rendered markdown into the popover body. The popover element is only
+  // created once show() has run, so we must query the tip afterwards.
+  const body = s.popoverInstance.getTipElement().querySelector(".popover-body");
+  body.appendChild(contentEl);
 
   // Close on click outside
   const closePopover = () => {

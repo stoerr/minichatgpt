@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -52,8 +53,9 @@ public class AgentController {
     }
 
     @DeleteMapping("/api/agents/{id}")
-    public void deleteAgent(@PathVariable String id) {
+    public ResponseEntity<Void> deleteAgent(@PathVariable String id) {
         agentConfigService.deleteAgent(id);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/api/agents/reset-to-defaults")
