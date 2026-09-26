@@ -59,6 +59,7 @@ The Spring app is configured through environment variables and `application.yml`
 Important settings:
 
 - `OPENAI_API_KEY`
+- `OPENAI_REASONING_EFFORT` (e.g. `low`, `medium`, `high`) - reasoning effort for the main assistant model
 - `APP_TOKEN`
 - `SYNC_TOKEN`
 - `APP_DATA_PATH` for the H2 database directory

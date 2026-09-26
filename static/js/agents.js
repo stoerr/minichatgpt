@@ -6,6 +6,12 @@ import { selectors } from "./selectors.js";
 let agentDefinitions = [];
 const agentState = {};
 
+// Keep only one agent message popover open at a time.
+let activePopover = null;
+let activeBtn = null;
+let popoverClickHandler = null;
+let popoverListenerTimer = null;
+
 export async function initializeAgentsUi() {
   await loadAgents();
   renderAgentsBar();
@@ -15,7 +21,7 @@ async function loadAgents() {
   try {
     agentDefinitions = await apiRequest("/agents");
     for (const def of agentDefinitions) {
-      agentState[def.id] = { message: null, pending: false, popoverInstance: null };
+      agentState[def.id] = { message: null, pending: false };
     }
   } catch (error) {
     logError("Failed to load agents", error);
@@ -29,14 +35,7 @@ function renderAgentsBar() {
 
   const hasConversation = !!state.conversationId;
 
-  // Dispose any existing popovers before clearing HTML
-  for (const def of agentDefinitions) {
-    const s = agentState[def.id];
-    if (s.popoverInstance) {
-      s.popoverInstance.dispose();
-      s.popoverInstance = null;
-    }
-  }
+  disposeActivePopover();
 
   bar.innerHTML = "";
   bar.classList.remove("d-none");
@@ -102,54 +101,60 @@ function renderMarkdownToElement(text) {
   return div;
 }
 
+function disposeActivePopover() {
+  clearTimeout(popoverListenerTimer);
+  popoverListenerTimer = null;
+  if (popoverClickHandler) {
+    document.removeEventListener("click", popoverClickHandler);
+    popoverClickHandler = null;
+  }
+  if (activePopover) {
+    activePopover.dispose();
+    activePopover = null;
+    activeBtn = null;
+  }
+}
+
 function showAgentMessage(def, btn) {
   const s = agentState[def.id];
   if (!s.message || !btn) return;
 
-  let shown = false;
-
-  const closePopover = () => {
-    document.removeEventListener("click", clickHandler);
-    shown = false;
-    if (s.popoverInstance) {
-      s.popoverInstance.hide();
-    }
-  };
-
-  const clickHandler = (e) => {
-    // Close if click is outside the popover and the button.
-    if (shown && !btn.contains(e.target) && !e.target.closest(".popover")) {
-      closePopover();
-    }
-  };
-
-  // Create the popover once and reuse it across opens, so we only ever hide()
-  // (never dispose) while toggling. Disposing an animated popover nulls its
-  // internal trigger state and makes the queued hide crash.
-  if (!s.popoverInstance) {
-    // Render agent response as markdown; Bootstrap places it into the popover
-    // body via the content option (it accepts an element), so no manual DOM
-    // injection is needed.
-    const contentEl = renderMarkdownToElement(s.message);
-    contentEl.style.maxHeight = "60vh";
-    contentEl.style.overflowY = "auto";
-    contentEl.style.whiteSpace = "pre-wrap";
-    contentEl.style.wordBreak = "break-word";
-
-    s.popoverInstance = new window.bootstrap.Popover(btn, {
-      title: `${def.icon} ${def.name}`,
-      content: contentEl,
-      trigger: "manual",
-      placement: "top",
-      html: true,
-    });
+  // If this popover is already open for this button, just close it.
+  if (activePopover && activeBtn === btn) {
+    disposeActivePopover();
+    return;
   }
 
-  s.popoverInstance.show();
-  shown = true;
+  // Replace the previous popover and its outside-click listener.
+  disposeActivePopover();
+  activeBtn = btn;
+  const contentEl = renderMarkdownToElement(s.message);
+  contentEl.style.maxHeight = "60vh";
+  contentEl.style.overflowY = "auto";
+  contentEl.style.whiteSpace = "pre-wrap";
+  contentEl.style.wordBreak = "break-word";
+  activePopover = new window.bootstrap.Popover(btn, {
+    title: `${def.icon} ${def.name}`,
+    content: contentEl,
+    trigger: "manual",
+    animation: false,
+    placement: "top",
+    html: true,
+  });
+  activePopover.show();
 
-  // Attach click handler with small delay to avoid immediate re-trigger
-  setTimeout(() => document.addEventListener("click", clickHandler), 100);
+  // Close on click outside; keep the message so it can be viewed again
+  popoverClickHandler = (e) => {
+    if (!btn.contains(e.target) && !e.target.closest(".popover")) {
+      disposeActivePopover();
+    }
+  };
+
+  // Let the opening click finish before listening for outside clicks.
+  popoverListenerTimer = setTimeout(() => {
+    popoverListenerTimer = null;
+    document.addEventListener("click", popoverClickHandler);
+  }, 0);
 }
 
 export async function notifyAgentsOfNewMessages(messages) {
@@ -189,13 +194,9 @@ async function runAgent(def, messages) {
 }
 
 export function resetAgents() {
+  disposeActivePopover();
   for (const def of agentDefinitions) {
-    const s = agentState[def.id];
-    if (s.popoverInstance) {
-      s.popoverInstance.dispose();
-      s.popoverInstance = null;
-    }
-    agentState[def.id] = { message: null, pending: false, popoverInstance: null };
+    agentState[def.id] = { message: null, pending: false };
   }
   renderAgentsBar();
 }

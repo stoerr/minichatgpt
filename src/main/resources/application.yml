@@ -44,6 +44,7 @@ minichatgpt:
     api-key: ${OPENAI_API_KEY:}
     base-url: ${OPENAI_BASE_URL:}
     chat-model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
+    reasoning-effort: ${OPENAI_REASONING_EFFORT:}
     summarizer-model: ${OPENAI_SUMMARIZER_MODEL:gpt-4o-mini}
     search-model: ${OPENAI_SEARCH_MODEL:gpt-4o-search-preview}
     embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}

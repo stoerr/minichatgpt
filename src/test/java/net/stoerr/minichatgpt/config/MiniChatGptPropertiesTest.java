@@ -15,6 +15,7 @@ class MiniChatGptPropertiesTest {
                 [openai]
                 api_key = conf-key
                 model = gpt-conf-chat
+                reasoning_effort = high
                 summarizer_model = gpt-conf-summary
                 search_model = gpt-conf-search
                 embedding_model = text-embedding-conf
@@ -35,6 +36,7 @@ class MiniChatGptPropertiesTest {
 
         assertThat(properties.getOpenai().getApiKey()).isEqualTo("conf-key");
         assertThat(properties.getOpenai().getChatModel()).isEqualTo("gpt-conf-chat");
+        assertThat(properties.getOpenai().getReasoningEffort()).isEqualTo("high");
         assertThat(properties.getOpenai().getSummarizerModel()).isEqualTo("gpt-conf-summary");
         assertThat(properties.getOpenai().getSearchModel()).isEqualTo("gpt-conf-search");
         assertThat(properties.getOpenai().getEmbeddingModel()).isEqualTo("text-embedding-conf");

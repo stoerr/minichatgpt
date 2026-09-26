@@ -73,7 +73,8 @@ public class AiConfiguration {
     @Bean
     @ConditionalOnMissingBean(ChatClientFacade.class)
     ChatClientFacade chatClientFacade(OpenAiChatModel openAiChatModel, MiniChatGptProperties properties) {
-        return new SpringAiChatClient(openAiChatModel, properties.getOpenai().getChatModel());
+        return new SpringAiChatClient(openAiChatModel, properties.getOpenai().getChatModel(),
+                properties.getOpenai().getReasoningEffort());
     }
 
     @Bean
