@@ -67,6 +67,7 @@ public class MiniChatGptProperties {
         applyIfBlankOrDefault(config, "openai", "base_url", section.getBaseUrl(), section::setBaseUrl, "");
         applyIfBlankOrDefault(config, "openai", "model", section.getChatModel(), section::setChatModel, DEFAULT_CHAT_MODEL);
         applyIfBlankOrDefault(config, "openai", "chat_model", section.getChatModel(), section::setChatModel, DEFAULT_CHAT_MODEL);
+        applyIfBlankOrDefault(config, "openai", "reasoning_effort", section.getReasoningEffort(), section::setReasoningEffort, "");
         applyIfBlankOrDefault(config, "openai", "summarizer_model", section.getSummarizerModel(), section::setSummarizerModel, DEFAULT_SUMMARIZER_MODEL);
         applyIfBlankOrDefault(config, "openai", "search_model", section.getSearchModel(), section::setSearchModel, DEFAULT_SEARCH_MODEL);
         applyIfBlankOrDefault(config, "openai", "embedding_model", section.getEmbeddingModel(), section::setEmbeddingModel, DEFAULT_EMBEDDING_MODEL);
@@ -167,6 +168,7 @@ public class MiniChatGptProperties {
         private String apiKey = "";
         private String baseUrl = "";
         private String chatModel = DEFAULT_CHAT_MODEL;
+        private String reasoningEffort = "";
         private String summarizerModel = DEFAULT_SUMMARIZER_MODEL;
         private String searchModel = DEFAULT_SEARCH_MODEL;
         private String embeddingModel = DEFAULT_EMBEDDING_MODEL;
@@ -197,6 +199,14 @@ public class MiniChatGptProperties {
 
         public void setChatModel(String chatModel) {
             this.chatModel = chatModel;
+        }
+
+        public String getReasoningEffort() {
+            return reasoningEffort;
+        }
+
+        public void setReasoningEffort(String reasoningEffort) {
+            this.reasoningEffort = reasoningEffort;
         }
 
         public String getSummarizerModel() {
