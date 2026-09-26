@@ -204,6 +204,7 @@ export function resetAgents() {
 function openAgentEditor() {
   const modal = createEditorModal();
   document.body.appendChild(modal);
+  modal.addEventListener("close", () => modal.remove(), { once: true });
   modal.showModal();
 }
 
@@ -245,8 +246,14 @@ function createEditorModal() {
 
   const saveBtn = dialog.querySelector("#saveBtn");
   saveBtn.addEventListener("click", async () => {
-    await saveAgents();
-    dialog.close();
+    saveBtn.disabled = true;
+    try {
+      if (await saveAgents(dialog)) {
+        dialog.close();
+      }
+    } finally {
+      saveBtn.disabled = false;
+    }
   });
 
   const resetBtn = dialog.querySelector("#resetBtn");
@@ -310,7 +317,7 @@ function addAgentRow(dialog) {
   row.dataset.agentId = newId;
   row.innerHTML = `
     <td>
-      <input type="text" class="form-control form-control-sm agent-icon" value="" style="width: 60px;" maxlength="2" placeholder="🔧">
+      <input type="text" class="form-control form-control-sm agent-icon" value="🔧" style="width: 60px;" maxlength="2">
     </td>
     <td>
       <input type="text" class="form-control form-control-sm agent-name" value="" placeholder="Agent name">
@@ -331,8 +338,7 @@ function addAgentRow(dialog) {
   tbody.appendChild(row);
 }
 
-async function saveAgents() {
-  const dialog = document.getElementById("agentEditorModal");
+async function saveAgents(dialog) {
   const rows = dialog.querySelectorAll("#agentTableBody tr");
   const agents = [];
 
@@ -344,7 +350,7 @@ async function saveAgents() {
 
     if (!icon || !name || !systemPrompt) {
       alert("All fields are required");
-      return;
+      return false;
     }
 
     agents.push({ id, icon, name, system_prompt: systemPrompt });
@@ -378,9 +384,11 @@ async function saveAgents() {
 
     await loadAgents();
     renderAgentsBar();
+    return true;
   } catch (error) {
     logError("Failed to save agents", error);
     alert("Error saving agents");
+    return false;
   }
 }
 
