@@ -1,10 +1,12 @@
 package net.stoerr.minichatgpt.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.observation.ObservationRegistry;
 import net.stoerr.minichatgpt.ai.ChatClientFacade;
 import net.stoerr.minichatgpt.ai.DocumentSummarizer;
 import net.stoerr.minichatgpt.ai.EmbeddingService;
 import net.stoerr.minichatgpt.ai.OpenAiSearchAgentClient;
+import net.stoerr.minichatgpt.ai.OpenAiResponsesChatClient;
 import net.stoerr.minichatgpt.ai.OpenAiSpeechTranscriptionService;
 import net.stoerr.minichatgpt.ai.OpenAiTextToSpeechService;
 import net.stoerr.minichatgpt.ai.SearchAgentClient;
@@ -30,6 +32,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClient;
 
 /**
  * Creates the OpenAI and Spring AI beans used by the application.
@@ -72,7 +75,16 @@ public class AiConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(ChatClientFacade.class)
-    ChatClientFacade chatClientFacade(OpenAiChatModel openAiChatModel, MiniChatGptProperties properties) {
+    ChatClientFacade chatClientFacade(OpenAiChatModel openAiChatModel, MiniChatGptProperties properties,
+            RestClient.Builder restClientBuilder, ObjectMapper objectMapper, ModelLoggingService logging) {
+        var openAi = properties.getOpenai();
+        if (openAi.useResponsesApi()) {
+            String baseUrl = StringUtils.hasText(openAi.getBaseUrl()) ? openAi.getBaseUrl() : "https://api.openai.com";
+            RestClient client = restClientBuilder.clone().baseUrl(baseUrl)
+                    .defaultHeaders(headers -> headers.setBearerAuth(openAi.getApiKey())).build();
+            return new OpenAiResponsesChatClient(client, objectMapper, logging,
+                    openAi.getChatModel(), openAi.getReasoningEffort());
+        }
         return new SpringAiChatClient(openAiChatModel, properties.getOpenai().getChatModel(),
                 properties.getOpenai().getReasoningEffort());
     }

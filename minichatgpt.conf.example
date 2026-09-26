@@ -15,6 +15,8 @@ max_file_bytes = 10485760
 api_key =
 model = gpt-5.5
 reasoning_effort = high
+# auto uses Responses for gpt-6-astra; responses opts other models in explicitly
+chat_api = auto
 search_model = gpt-5-search-api
 embedding_model = text-embedding-3-small
 transcription_model = gpt-4o-transcribe

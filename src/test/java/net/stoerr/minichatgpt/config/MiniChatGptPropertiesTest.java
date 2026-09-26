@@ -1,6 +1,7 @@
 package net.stoerr.minichatgpt.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,6 +17,7 @@ class MiniChatGptPropertiesTest {
                 api_key = conf-key
                 model = gpt-conf-chat
                 reasoning_effort = high
+                chat_api = responses
                 summarizer_model = gpt-conf-summary
                 search_model = gpt-conf-search
                 embedding_model = text-embedding-conf
@@ -37,6 +39,7 @@ class MiniChatGptPropertiesTest {
         assertThat(properties.getOpenai().getApiKey()).isEqualTo("conf-key");
         assertThat(properties.getOpenai().getChatModel()).isEqualTo("gpt-conf-chat");
         assertThat(properties.getOpenai().getReasoningEffort()).isEqualTo("high");
+        assertThat(properties.getOpenai().getChatApi()).isEqualTo("responses");
         assertThat(properties.getOpenai().getSummarizerModel()).isEqualTo("gpt-conf-summary");
         assertThat(properties.getOpenai().getSearchModel()).isEqualTo("gpt-conf-search");
         assertThat(properties.getOpenai().getEmbeddingModel()).isEqualTo("text-embedding-conf");
@@ -52,6 +55,7 @@ class MiniChatGptPropertiesTest {
         Files.writeString(configFile, """
                 [openai]
                 model = gpt-conf-chat
+                chat_api = responses
                 summarizer_model = gpt-conf-summary
                 """);
 
@@ -62,11 +66,33 @@ class MiniChatGptPropertiesTest {
             }
         };
         properties.getOpenai().setChatModel("gpt-explicit-chat");
+        properties.getOpenai().setChatApi("chat-completions");
         properties.getOpenai().setSummarizerModel("gpt-explicit-summary");
 
         properties.loadLegacyConfigFile();
 
         assertThat(properties.getOpenai().getChatModel()).isEqualTo("gpt-explicit-chat");
+        assertThat(properties.getOpenai().getChatApi()).isEqualTo("chat-completions");
         assertThat(properties.getOpenai().getSummarizerModel()).isEqualTo("gpt-explicit-summary");
+    }
+
+    @Test
+    void routesAstraToResponsesAndAllowsExplicitOptInForOtherModels() {
+        var settings = new MiniChatGptProperties.OpenAi();
+        assertThat(settings.useResponsesApi()).isFalse();
+        settings.setChatModel("gpt-6-astra");
+        assertThat(settings.useResponsesApi()).isTrue();
+        settings.setChatModel("gpt-6-astra-2026-09-01");
+        assertThat(settings.useResponsesApi()).isTrue();
+        settings.setChatApi("chat-completions");
+        assertThatThrownBy(settings::useResponsesApi).hasMessageContaining("requires chat_api=responses");
+        settings.setChatApi("auto");
+        settings.setReasoningEffort("none");
+        assertThatThrownBy(settings::useResponsesApi).hasMessageContaining("does not support reasoning_effort=none");
+        settings.setChatModel("another-model");
+        settings.setChatApi("responses");
+        assertThat(settings.useResponsesApi()).isTrue();
+        settings.setChatApi("typo");
+        assertThatThrownBy(settings::useResponsesApi).hasMessageContaining("chat_api must be");
     }
 }
