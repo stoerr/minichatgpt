@@ -68,6 +68,7 @@ public class MiniChatGptProperties {
         applyIfBlankOrDefault(config, "openai", "model", section.getChatModel(), section::setChatModel, DEFAULT_CHAT_MODEL);
         applyIfBlankOrDefault(config, "openai", "chat_model", section.getChatModel(), section::setChatModel, DEFAULT_CHAT_MODEL);
         applyIfBlankOrDefault(config, "openai", "reasoning_effort", section.getReasoningEffort(), section::setReasoningEffort, "");
+        applyIfBlankOrDefault(config, "openai", "chat_api", section.getChatApi(), section::setChatApi, "auto");
         applyIfBlankOrDefault(config, "openai", "summarizer_model", section.getSummarizerModel(), section::setSummarizerModel, DEFAULT_SUMMARIZER_MODEL);
         applyIfBlankOrDefault(config, "openai", "search_model", section.getSearchModel(), section::setSearchModel, DEFAULT_SEARCH_MODEL);
         applyIfBlankOrDefault(config, "openai", "embedding_model", section.getEmbeddingModel(), section::setEmbeddingModel, DEFAULT_EMBEDDING_MODEL);
@@ -169,6 +170,7 @@ public class MiniChatGptProperties {
         private String baseUrl = "";
         private String chatModel = DEFAULT_CHAT_MODEL;
         private String reasoningEffort = "";
+        private String chatApi = "auto";
         private String summarizerModel = DEFAULT_SUMMARIZER_MODEL;
         private String searchModel = DEFAULT_SEARCH_MODEL;
         private String embeddingModel = DEFAULT_EMBEDDING_MODEL;
@@ -203,6 +205,32 @@ public class MiniChatGptProperties {
 
         public String getReasoningEffort() {
             return reasoningEffort;
+        }
+
+        public String getChatApi() {
+            return chatApi;
+        }
+
+        public void setChatApi(String chatApi) {
+            this.chatApi = chatApi;
+        }
+
+        public boolean useResponsesApi() {
+            boolean astra = "gpt-6-astra".equals(chatModel) || chatModel.startsWith("gpt-6-astra-");
+            if (astra && "none".equalsIgnoreCase(reasoningEffort.trim())) {
+                throw new IllegalArgumentException("gpt-6-astra does not support reasoning_effort=none; use low, medium, high, xhigh or max");
+            }
+            return switch (chatApi.trim().toLowerCase(Locale.ROOT)) {
+                case "auto" -> astra;
+                case "responses" -> true;
+                case "chat-completions" -> {
+                    if (astra) {
+                        throw new IllegalArgumentException("gpt-6-astra requires chat_api=responses (or auto) for application tools");
+                    }
+                    yield false;
+                }
+                default -> throw new IllegalArgumentException("chat_api must be auto, responses or chat-completions");
+            };
         }
 
         public void setReasoningEffort(String reasoningEffort) {

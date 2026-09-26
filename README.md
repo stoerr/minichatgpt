@@ -59,6 +59,8 @@ The Spring app is configured through environment variables and `application.yml`
 Important settings:
 
 - `OPENAI_API_KEY`
+- `OPENAI_CHAT_MODEL` - main assistant model
+- `OPENAI_CHAT_API` (`auto`, `responses`, `chat-completions`) - `auto` uses Responses for `gpt-6-astra` and its snapshots, and Chat Completions for other models
 - `OPENAI_REASONING_EFFORT` (e.g. `low`, `medium`, `high`) - reasoning effort for the main assistant model
 - `APP_TOKEN`
 - `SYNC_TOKEN`
@@ -66,6 +68,10 @@ Important settings:
 - `APP_STATIC_DIR` for the static frontend directory
 - `MINICHATGPT_SERVER_MODEL_LOG_DIR`
 - `MINICHATGPT_SERVER_REQUEST_LOG_DIR`
+
+For Astra with application tools, set `OPENAI_CHAT_MODEL=gpt-6-astra` and
+`OPENAI_REASONING_EFFORT=high`; the default `OPENAI_CHAT_API=auto` selects Responses.
+See [Responses API configuration and behavior](docs/features/responses-api.md).
 
 Default database location:
 
