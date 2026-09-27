@@ -912,6 +912,7 @@ export function prepareNewConversation() {
   resetCanvasForNewConversation();
   updateConversationProjectLabel();
   updateUrl({ project: state.selectedProjectId, chat: null });
+  loadConversations();
 }
 
 // Opens the project/chat encoded in the URL (if any) after the workspace has
