@@ -82,7 +82,7 @@ body {
 .night-mode .list-group-item-action:hover,
 .night-mode .list-group-item-action:focus,
 .night-mode .list-group-item-action.active {
-  background-color: rgba(122,162,255,0.06) !important;
+  background-color: rgba(122,162,255,0.15) !important;
   color: var(--text) !important;
 }
 
