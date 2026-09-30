@@ -80,10 +80,14 @@ body {
 }
 
 .night-mode .list-group-item-action:hover,
-.night-mode .list-group-item-action:focus,
-.night-mode .list-group-item-action.active {
-  background-color: rgba(122,162,255,0.15) !important;
+.night-mode .list-group-item-action:focus {
+  background-color: rgba(122,162,255,0.1) !important;
   color: var(--text) !important;
+}
+
+.night-mode .list-group-item-action.active {
+  background-color: #1e3a5f !important;
+  color: #dce8ff !important;
 }
 
 /* Ensure chat-log panel background and empty-state show correctly in night mode */
