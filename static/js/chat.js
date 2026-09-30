@@ -734,7 +734,6 @@ function renderConversationSection(title, conversations = []) {
         <strong>${escapeHtml(convo.title || "Untitled")}</strong>
         <small>${new Date(convo.updated_at).toLocaleString()}</small>
       </div>
-      <div class=\"text-muted\">${escapeHtml(convo.id)}</div>
     `;
     item.addEventListener("click", () => selectConversation(convo.id));
     list.appendChild(item);
