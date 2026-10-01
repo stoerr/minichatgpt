@@ -100,6 +100,7 @@ export const selectors = {
   documentFileInput: document.getElementById("documentFileInput"),
   uploadDocumentBtn: document.getElementById("uploadDocumentBtn"),
   documentStoreHint: document.getElementById("documentStoreHint"),
+  renameProjectBtn: document.getElementById("renameProjectBtn"),
   deleteProjectBtn: document.getElementById("deleteProjectBtn"),
   copyProjectIdBtn: document.getElementById("copyProjectIdBtn"),
   chatSpinner: document.getElementById("chatSpinner"),
