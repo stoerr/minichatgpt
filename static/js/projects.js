@@ -85,6 +85,43 @@ export function showProjectView(projectId) {
   loadDocumentsForProject(projectId);
 }
 
+async function renameProject() {
+  if (!state.activeProjectId) {
+    alert("Select a project to rename first.");
+    return;
+  }
+  const project = getProjectById(state.activeProjectId);
+  if (!project) {
+    alert("Project not found.");
+    return;
+  }
+  const desired = prompt("New project name", project.name);
+  if (!desired) return;
+  const name = desired.trim();
+  if (!name) {
+    alert("Project name cannot be empty.");
+    return;
+  }
+  try {
+    const updated = await apiRequest(`/projects/${state.activeProjectId}`, {
+      method: "PUT",
+      body: JSON.stringify({ name, description: project.description, notes: project.notes, system_prompt: project.system_prompt }),
+    });
+    const index = state.projects.findIndex((proj) => proj.id === updated.id);
+    if (index >= 0) {
+      state.projects[index] = updated;
+    }
+    renderProjectList(state.projects);
+    updateSelectedProjectLabel();
+    updateConversationProjectLabel();
+    showProjectView(updated.id);
+    selectors.projectHeaderTitle.textContent = updated.name;
+    logEvent(`Project renamed to "${updated.name}".`, "success");
+  } catch (error) {
+    alertAndLogError(error, "Failed to rename project");
+  }
+}
+
 function populateProjectForm(project) {
   selectors.projectNameInput.value = project?.name || "";
   selectors.projectDescriptionInput.value = project?.description || "";
@@ -462,6 +499,43 @@ export async function loadProjects() {
   } catch (error) {
     console.error(error);
     logError("Failed to load projects", error);
+  }
+}
+
+async function renameProject() {
+  if (!state.activeProjectId) {
+    alert("Select a project to rename first.");
+    return;
+  }
+  const project = getProjectById(state.activeProjectId);
+  if (!project) {
+    alert("Project not found.");
+    return;
+  }
+  const desired = prompt("New project name", project.name);
+  if (!desired) return;
+  const name = desired.trim();
+  if (!name) {
+    alert("Project name cannot be empty.");
+    return;
+  }
+  try {
+    const updated = await apiRequest(`/projects/${state.activeProjectId}`, {
+      method: "PUT",
+      body: JSON.stringify({ name, description: project.description, notes: project.notes, system_prompt: project.system_prompt }),
+    });
+    const index = state.projects.findIndex((proj) => proj.id === updated.id);
+    if (index >= 0) {
+      state.projects[index] = updated;
+    }
+    renderProjectList(state.projects);
+    updateSelectedProjectLabel();
+    updateConversationProjectLabel();
+    showProjectView(updated.id);
+    selectors.projectHeaderTitle.textContent = updated.name;
+    logEvent(`Project renamed to "${updated.name}".`, "success");
+  } catch (error) {
+    alertAndLogError(error, "Failed to rename project");
   }
 }
 
