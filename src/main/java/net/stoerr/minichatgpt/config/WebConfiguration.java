@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
+import org.springframework.web.servlet.config.annotation.ContentNegotiationConfigurer;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.resource.PathResourceResolver;
@@ -21,6 +23,16 @@ public class WebConfiguration implements WebMvcConfigurer {
     }
 
     @Override
+    public void configureContentNegotiation(ContentNegotiationConfigurer configurer) {
+        // This is a JSON API: ignore the request's Accept header and select the media type from
+        // what the handler/converter can actually produce. Otherwise a request sent with
+        // "Accept: text/html" (e.g. to an HTML-producing controller) would fail to write the
+        // JSON error body with an HttpMediaTypeNotAcceptableException.
+        configurer.ignoreAcceptHeader(true);
+        configurer.defaultContentType(MediaType.APPLICATION_JSON);
+    }
+
+    @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         try {
             Files.createDirectories(properties.getServer().getStaticDir());
@@ -28,8 +40,14 @@ public class WebConfiguration implements WebMvcConfigurer {
             // Defer filesystem issues to request time.
         }
         String staticLocation = properties.getServer().getStaticDir().toAbsolutePath().normalize().toUri().toString();
-        registry.addResourceHandler("/static/**").addResourceLocations(staticLocation);
-        registry.addResourceHandler("/favicon.ico").addResourceLocations(staticLocation);
+        // Serve static assets without browser caching so that edits to the HTML/JS take effect
+        // immediately on reload instead of showing a stale cached version.
+        registry.addResourceHandler("/static/**")
+                .addResourceLocations(staticLocation)
+                .setCachePeriod(0);
+        registry.addResourceHandler("/favicon.ico")
+                .addResourceLocations(staticLocation)
+                .setCachePeriod(0);
         // SPA fallback for the REST-style client-side routes (e.g. /project/<id>/chat/<id>),
         // so that reloading a deep link reopens the app instead of returning 404. This handler
         // is registered under /** so the more specific /static/** handler above takes precedence,
