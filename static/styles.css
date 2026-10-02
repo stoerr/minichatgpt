@@ -293,7 +293,6 @@ body {
   gap: 1rem;
   align-items: stretch;
   min-height: 60vh;
-  --canvas-width: 420px;
 }
 
 .canvas-panel,
@@ -305,11 +304,12 @@ body {
 }
 
 .canvas-panel {
-  flex: 0 0 var(--canvas-width);
+  flex: 2 1 0;
+  min-width: 500px;
 }
 
 .chat-panel {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 320px;
 }
 
