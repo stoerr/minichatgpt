@@ -51,6 +51,16 @@ function persistVoiceSelect(value) {
   }
 }
 
+function persistTalkPause(value) {
+  const parsed = parseFloat(value);
+  // Clamp to the same bounds as the settings input (0–30s, step 0.5).
+  const seconds = Number.isFinite(parsed)
+    ? Math.min(30, Math.max(0, Math.round(parsed * 2) / 2))
+    : 3;
+  state.talkPauseMs = seconds;
+  localStorage.setItem("minichatgpt_talk_pause_ms", String(seconds));
+}
+
 /**
  * Pick the voice object for the currently configured language / selection.
  * Priority: a voice explicitly chosen in the dropdown, else the first voice whose
@@ -136,6 +146,9 @@ function syncSettingsForm() {
   if (selectors.voiceLanguageInput) {
     selectors.voiceLanguageInput.value = state.voiceLanguage || "";
   }
+  if (selectors.talkPauseInput) {
+    selectors.talkPauseInput.value = state.talkPauseMs;
+  }
   populateVoiceSelect();
 }
 
@@ -214,6 +227,7 @@ export function registerSettingsEvents() {
     persistVoiceEngine(selectors.voiceEngineSelect?.value || "openai");
     persistVoiceLanguage(selectors.voiceLanguageInput?.value || "");
     persistVoiceSelect(selectors.voiceSelect?.value || "");
+    persistTalkPause(selectors.talkPauseInput?.value || "3");
     modal?.hide();
   });
 }

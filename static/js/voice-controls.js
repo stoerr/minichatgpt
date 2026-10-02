@@ -12,10 +12,12 @@ const TALK_VAD_SAMPLE_RATE = 16000;
 const TALK_VAD_FRAME_MS = 20;
 const TALK_VAD_FRAME_SIZE = Math.round((TALK_VAD_SAMPLE_RATE * TALK_VAD_FRAME_MS) / 1000);
 const TALK_VAD_SPEECH_FRAMES_TO_START = 2;
-const TALK_VAD_SILENCE_FRAMES_TO_STOP = 8;
+// 3 seconds of silence (150 frames at 20ms) before a Talk Mode utterance is finalized,
+// so short pauses don't trigger the assistant.
+const TALK_VAD_SILENCE_FRAMES_TO_STOP = 150;
 const TALK_VAD_MIN_RECORD_MS = 350;
 const TALK_VAD_SPEAKING_UI_DELAY_MS = 2000;
-const TALK_VAD_SILENCE_TIMEOUT_MS = 1200;
+const TALK_VAD_SILENCE_TIMEOUT_MS = 3000;
 const TALK_TTS_COOLDOWN_MS = 800;
 
 export function isBrowserVoiceEnabled() {
@@ -839,12 +841,18 @@ function clearTalkSpeechTimers() {
     clearTimeout(state.talkGraceTimer);
     state.talkGraceTimer = null;
   }
+  if (talkFinalizeTimer) {
+    clearTimeout(talkFinalizeTimer);
+    talkFinalizeTimer = null;
+  }
 }
 
-const TALK_TRANSCRIPT_SETTLE_MS = 450;
+// Minimum pause before a Talk Mode utterance is considered finished and the assistant
+// is triggered. Shorter pauses (e.g. thinking mid-sentence) are ignored. Configurable
+// globally via the "Talk mode pause before reply" setting (state.talkPauseMs, seconds).
 const TALK_DEDUPE_WINDOW_MS = 4000;
 let talkPendingFinal = "";
-let talkPendingTimer = null;
+let talkFinalizeTimer = null;
 let talkDedupe = [];
 
 function pruneTalkDedupe() {
@@ -860,42 +868,6 @@ function rememberTalkTranscript(text) {
 function seenTalkTranscript(text) {
   pruneTalkDedupe();
   return talkDedupe.some((item) => item.text === text);
-}
-
-async function dispatchTalkPendingFinal() {
-  talkPendingTimer = null;
-  const transcript = (talkPendingFinal || "").trim();
-  talkPendingFinal = "";
-  if (!transcript) {
-    return;
-  }
-  if (!state.talkModeEnabled) {
-    return;
-  }
-  if (seenTalkTranscript(transcript)) {
-    const snippet = getLogSnippet(transcript, 120);
-    logEvent(snippet ? `Talk mode duplicate ignored: \"${snippet}\"` : "Talk mode duplicate ignored", "warn");
-    return;
-  }
-  rememberTalkTranscript(transcript);
-  const snippet = getLogSnippet(transcript, 120);
-  logEvent(snippet ? `Talk mode transcript: \"${snippet}\"` : "Talk mode transcript received");
-  if (state.loading) {
-    logEvent("Talk mode transcript ready but waiting for current reply to finish", "warn");
-    if (selectors.messageInput) {
-      selectors.messageInput.value = transcript;
-    }
-    return;
-  }
-  if (!voiceSendHandler) {
-    logError("Voice send handler not configured", new Error("missing handler"));
-    return;
-  }
-  try {
-    await voiceSendHandler(transcript);
-  } catch (error) {
-    logError("Talk mode failed to send transcript", error);
-  }
 }
 
 function handleTalkRecordingStop(shouldTranscribe, mimeType) {
@@ -985,8 +957,10 @@ async function startTalkRecognition() {
   }
   const Ctor = getSpeechRecognitionCtor();
   const recognition = new Ctor();
-  recognition.continuous = false;
-  recognition.interimResults = false;
+  // Keep listening continuously so short pauses mid-speech don't finalize the utterance;
+  // dispatch only after the configured "pause before reply" of silence.
+  recognition.continuous = true;
+  recognition.interimResults = true;
   recognition.lang = getVoiceLang();
   recognition.onstart = () => {
     state.talkPausedForTts = false;
@@ -997,6 +971,12 @@ async function startTalkRecognition() {
     state.talkRecognition = null;
     clearTalkSpeechTimers();
     state.talkUserSpeaking = false;
+    // Flush anything still pending so a long silence is not lost.
+    const finalText = (talkPendingFinal || "").trim();
+    talkPendingFinal = "";
+    if (finalText) {
+      dispatchTalkPendingFinalWith(finalText);
+    }
     if (state.talkModeEnabled && !state.talkPausedForTts) {
       setTimeout(startTalkRecognition, 300);
     }
@@ -1024,11 +1004,15 @@ async function startTalkRecognition() {
         handleTalkInterruptionThreshold();
       }
     }, 2000);
+    // New speech has started — keep the utterance open; restart the finalize countdown.
+    resetTalkFinalizeTimer();
     updateTalkStatusUi();
   };
   recognition.onspeechend = () => {
     state.talkUserSpeaking = false;
     clearTalkSpeechTimers();
+    // Speech paused — begin the silence countdown before finalizing (ignores short pauses).
+    resetTalkFinalizeTimer();
     updateTalkStatusUi();
   };
   recognition.onresult = (event) => {
@@ -1040,16 +1024,11 @@ async function startTalkRecognition() {
       }
     }
     finalText = finalText.trim();
-    if (!finalText) {
-      return;
+    if (finalText) {
+      talkPendingFinal = finalText;
+      // More speech may still be coming; only finalize after a real pause.
+      resetTalkFinalizeTimer();
     }
-    talkPendingFinal = finalText;
-    if (talkPendingTimer) {
-      clearTimeout(talkPendingTimer);
-    }
-    talkPendingTimer = setTimeout(() => {
-      dispatchTalkPendingFinal();
-    }, TALK_TRANSCRIPT_SETTLE_MS);
   };
   state.talkRecognition = recognition;
   try {
@@ -1060,15 +1039,63 @@ async function startTalkRecognition() {
   updateTalkStatusUi();
 }
 
+// (Re)start the silence countdown; when it elapses with no further speech the pending
+// Talk Mode transcript is dispatched.
+function resetTalkFinalizeTimer() {
+  if (talkFinalizeTimer) {
+    clearTimeout(talkFinalizeTimer);
+    talkFinalizeTimer = null;
+  }
+  talkFinalizeTimer = setTimeout(() => {
+    talkFinalizeTimer = null;
+    const finalText = (talkPendingFinal || "").trim();
+    talkPendingFinal = "";
+    if (finalText && !seenTalkTranscript(finalText)) {
+      dispatchTalkPendingFinalWith(finalText);
+    }
+  }, getTalkFinalizePauseMs());
+}
+
+// The configured "pause before reply" in milliseconds (state.talkPauseMs is in seconds).
+function getTalkFinalizePauseMs() {
+  return Math.max(0, Math.round((state.talkPauseMs || 3) * 1000));
+}
+
+function dispatchTalkPendingFinalWith(transcript) {
+  if (!transcript || !state.talkModeEnabled) {
+    return;
+  }
+  if (seenTalkTranscript(transcript)) {
+    const snippet = getLogSnippet(transcript, 120);
+    logEvent(snippet ? `Talk mode duplicate ignored: \"${snippet}\"` : "Talk mode duplicate ignored", "warn");
+    return;
+  }
+  rememberTalkTranscript(transcript);
+  const snippet = getLogSnippet(transcript, 120);
+  logEvent(snippet ? `Talk mode transcript: \"${snippet}\"` : "Talk mode transcript received");
+  if (state.loading) {
+    logEvent("Talk mode transcript ready but waiting for current reply to finish", "warn");
+    if (selectors.messageInput) {
+      selectors.messageInput.value = transcript;
+    }
+    return;
+  }
+  if (!voiceSendHandler) {
+    logError("Voice send handler not configured", new Error("missing handler"));
+    return;
+  }
+  voiceSendHandler(transcript).catch((error) => logError("Talk mode failed to send transcript", error));
+}
+
 function stopTalkRecognition(pausedForTts = false) {
   state.talkPausedForTts = pausedForTts;
   clearTalkSpeechTimers();
   state.talkUserSpeaking = false;
   state.talkVadSpeechActive = false;
   talkPendingFinal = "";
-  if (talkPendingTimer) {
-    clearTimeout(talkPendingTimer);
-    talkPendingTimer = null;
+  if (talkFinalizeTimer) {
+    clearTimeout(talkFinalizeTimer);
+    talkFinalizeTimer = null;
   }
   if (state.talkRecognition) {
     try {

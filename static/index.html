@@ -624,6 +624,22 @@
                   field above are listed.</small
                 >
               </div>
+              <div class="mb-3">
+                <label for="talkPauseInput" class="form-label">Talk mode pause before reply (seconds)</label>
+                <input
+                  type="number"
+                  class="form-control"
+                  id="talkPauseInput"
+                  min="0"
+                  max="30"
+                  step="0.5"
+                  value="3"
+                />
+                <small class="text-muted"
+                  >In Talk Mode, pauses shorter than this are ignored — the assistant only replies after the
+                  user has been silent for this long.</small
+                >
+              </div>
             </div>
             <div class="modal-footer">
               <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" title="Close settings">

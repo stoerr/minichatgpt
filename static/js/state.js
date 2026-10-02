@@ -17,6 +17,7 @@ export const state = {
   voiceEngine: localStorage.getItem("minichatgpt_voice_engine") || "openai",
   voiceLanguage: localStorage.getItem("minichatgpt_voice_language") || "",
   voiceSelect: localStorage.getItem("minichatgpt_voice_select") || "",
+  talkPauseMs: parseFloat(localStorage.getItem("minichatgpt_talk_pause_ms")) || 3,
   ttsAudio: null,
   ttsAudioUrl: null,
   ttsUtterance: null,
