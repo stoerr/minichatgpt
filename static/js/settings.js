@@ -21,10 +21,152 @@ function persistSpeechPrompt(value) {
   }
 }
 
+function persistVoiceEngine(value) {
+  const engine = value === "browser" ? "browser" : "openai";
+  state.voiceEngine = engine;
+  if (engine === "browser") {
+    localStorage.setItem("minichatgpt_voice_engine", "browser");
+  } else {
+    localStorage.removeItem("minichatgpt_voice_engine");
+  }
+}
+
+function persistVoiceLanguage(value) {
+  const trimmed = value.trim();
+  state.voiceLanguage = trimmed;
+  if (trimmed) {
+    localStorage.setItem("minichatgpt_voice_language", trimmed);
+  } else {
+    localStorage.removeItem("minichatgpt_voice_language");
+  }
+}
+
+function persistVoiceSelect(value) {
+  const trimmed = (value || "").trim();
+  state.voiceSelect = trimmed;
+  if (trimmed) {
+    localStorage.setItem("minichatgpt_voice_select", trimmed);
+  } else {
+    localStorage.removeItem("minichatgpt_voice_select");
+  }
+}
+
+/**
+ * Pick the voice object for the currently configured language / selection.
+ * Priority: a voice explicitly chosen in the dropdown, else the first voice whose
+ * language matches the language field (exact then prefix).
+ */
+function pickMatchedVoice(voices, lang, selectedName) {
+  const normalizedLang = (lang || "").trim().toLowerCase();
+  const preferred = (selectedName || "").trim();
+  if (preferred) {
+    const explicit = voices.find((v) => v.name === preferred);
+    if (explicit) {
+      return explicit;
+    }
+  }
+  if (normalizedLang) {
+    return (
+      voices.find((v) => v.lang && v.lang.toLowerCase() === normalizedLang) ||
+      voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(normalizedLang)) ||
+      null
+    );
+  }
+  return null;
+}
+
+/**
+ * Fill the browser voice dropdown with speechSynthesis voices that match the
+ * language typed into the language field (e.g. "de" also matches "de-DE").
+ */
+function populateVoiceSelect() {
+  const select = selectors.voiceSelect;
+  if (!select) {
+    return;
+  }
+  const lang = (selectors.voiceLanguageInput?.value || "").trim().toLowerCase();
+  select.innerHTML = "";
+  const auto = document.createElement("option");
+  auto.value = "";
+  auto.textContent = "Auto (match language)";
+  select.appendChild(auto);
+
+  const hasTts = typeof window !== "undefined" && "speechSynthesis" in window;
+  const voices = hasTts ? speechSynthesis.getVoices() : [];
+  const matches = lang
+    ? voices.filter((v) => v.lang && v.lang.toLowerCase().includes(lang))
+    : voices;
+  matches.forEach((v) => {
+    const option = document.createElement("option");
+    option.value = v.name;
+    option.textContent = `${v.name} (${v.lang})`;
+    select.appendChild(option);
+  });
+  if (!voices.length) {
+    select.disabled = true;
+    const hint = document.createElement("option");
+    hint.value = "";
+    hint.textContent = "No browser voices available";
+    select.appendChild(hint);
+  } else {
+    select.disabled = false;
+  }
+
+  // Prefer keeping whatever the dropdown currently shows, otherwise auto-select the
+  // best match for the configured language so the list and preview follow the language.
+  const currentValue = select.value || state.voiceSelect || "";
+  const stillValid = currentValue && Array.from(select.options).some((o) => o.value === currentValue);
+  if (stillValid) {
+    select.value = currentValue;
+    return;
+  }
+  const matched = pickMatchedVoice(voices, lang, state.voiceSelect || "");
+  if (matched) {
+    select.value = matched.name;
+  }
+}
+
 function syncSettingsForm() {
   if (selectors.speechSystemPromptInput) {
     selectors.speechSystemPromptInput.value = state.speechSystemPrompt || "";
   }
+  if (selectors.voiceEngineSelect) {
+    selectors.voiceEngineSelect.value = state.voiceEngine === "browser" ? "browser" : "openai";
+  }
+  if (selectors.voiceLanguageInput) {
+    selectors.voiceLanguageInput.value = state.voiceLanguage || "";
+  }
+  populateVoiceSelect();
+}
+
+/**
+ * Speak "hallo" in the browser voice that would currently be used, so the user can
+ * hear the effect of changing the language or the selected voice. No-op unless the
+ * browser engine and speechSynthesis are available.
+ */
+function previewBrowserVoice() {
+  if (typeof window === "undefined" || !("speechSynthesis" in window) || !selectors.voiceSelect) {
+    return;
+  }
+  const voices = speechSynthesis.getVoices();
+  const selectedName = selectors.voiceSelect.value || state.voiceSelect || "";
+  const lang = (selectors.voiceLanguageInput?.value || "").trim();
+  const voice = pickMatchedVoice(voices, lang, selectedName);
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance("hallo");
+  utterance.lang = lang || getVoiceLang();
+  if (voice) {
+    utterance.voice = voice;
+  }
+  speechSynthesis.speak(utterance);
+}
+
+function getVoiceLang() {
+  const raw = (state.voiceLanguage || selectors.voiceLanguageInput?.value || "").trim();
+  if (raw) {
+    return raw;
+  }
+  return (typeof navigator !== "undefined" && navigator.language) || "en";
 }
 
 function isTalkOverlayActive() {
@@ -44,6 +186,11 @@ export function getSpeechSystemPromptForRequest() {
 
 export function initializeSettingsUi() {
   syncSettingsForm();
+  // Chrome loads speechSynthesis voices asynchronously; this first call kicks off
+  // the load so getVoices() is populated once the user opens settings.
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    speechSynthesis.getVoices();
+  }
 }
 
 export function registerSettingsEvents() {
@@ -52,10 +199,21 @@ export function registerSettingsEvents() {
     syncSettingsForm();
     modal?.show();
   });
+  selectors.voiceLanguageInput?.addEventListener("input", () => {
+    populateVoiceSelect();
+    previewBrowserVoice();
+  });
+  selectors.voiceSelect?.addEventListener("change", previewBrowserVoice);
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    speechSynthesis.addEventListener?.("voiceschanged", populateVoiceSelect);
+  }
   selectors.settingsForm?.addEventListener("submit", (event) => {
     event.preventDefault();
     const value = selectors.speechSystemPromptInput?.value || "";
     persistSpeechPrompt(value);
+    persistVoiceEngine(selectors.voiceEngineSelect?.value || "openai");
+    persistVoiceLanguage(selectors.voiceLanguageInput?.value || "");
+    persistVoiceSelect(selectors.voiceSelect?.value || "");
     modal?.hide();
   });
 }

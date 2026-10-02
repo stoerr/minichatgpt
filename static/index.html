@@ -588,6 +588,42 @@
                   conversation.</small
                 >
               </div>
+              <div class="mb-3">
+                <label for="voiceEngineSelect" class="form-label">Voice engine</label>
+                <select class="form-select" id="voiceEngineSelect">
+                  <option value="openai">OpenAI (record &amp; transcribe)</option>
+                  <option value="browser">Browser speech (Web Speech API)</option>
+                </select>
+                <small class="text-muted"
+                  >OpenAI uploads audio to the server for transcription and generates spoken replies via
+                  /api/tts. Browser speech uses the built-in Web Speech API for speech-to-text and
+                  text-to-speech entirely in your browser.</small
+                >
+              </div>
+              <div class="mb-3">
+                <label for="voiceLanguageInput" class="form-label">Voice language</label>
+                <input
+                  type="text"
+                  class="form-control"
+                  id="voiceLanguageInput"
+                  placeholder="en or de"
+                  maxlength="20"
+                />
+                <small class="text-muted"
+                  >Language used for browser speech-to-text and text-to-speech (e.g. en, de, en-US). Only
+                  applies when the browser voice engine is selected.</small
+                >
+              </div>
+              <div class="mb-3">
+                <label for="voiceSelect" class="form-label">Browser voice</label>
+                <select class="form-select" id="voiceSelect">
+                  <option value="">Auto (match language)</option>
+                </select>
+                <small class="text-muted"
+                  >Pick the Web Speech voice for browser text-to-speech. Only voices matching the language
+                  field above are listed.</small
+                >
+              </div>
             </div>
             <div class="modal-footer">
               <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" title="Close settings">

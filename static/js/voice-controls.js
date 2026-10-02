@@ -18,6 +18,56 @@ const TALK_VAD_SPEAKING_UI_DELAY_MS = 2000;
 const TALK_VAD_SILENCE_TIMEOUT_MS = 1200;
 const TALK_TTS_COOLDOWN_MS = 800;
 
+export function isBrowserVoiceEnabled() {
+  return state.voiceEngine === "browser";
+}
+
+function browserSupportsStt() {
+  return typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+
+function browserSupportsTts() {
+  return typeof window !== "undefined" && "speechSynthesis" in window;
+}
+
+/**
+ * Normalize the configured voice language to a BCP-47 tag the Web Speech API
+ * accepts (e.g. "en", "de", "en-US"). Falls back to the browser's language.
+ */
+function getVoiceLang() {
+  const raw = (state.voiceLanguage || "").trim();
+  if (raw) {
+    return raw;
+  }
+  const navLang = (typeof navigator !== "undefined" && navigator.language) || "en";
+  return navLang || "en";
+}
+
+/**
+ * Pick the browser text-to-speech voice: an explicitly selected voice (from the
+ * settings dropdown) if it still exists, otherwise the first voice whose language
+ * matches the configured language.
+ */
+function getBrowserTtsVoice() {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    return null;
+  }
+  const voices = speechSynthesis.getVoices();
+  const selected = (state.voiceSelect || "").trim();
+  if (selected) {
+    const explicit = voices.find((v) => v.name === selected);
+    if (explicit) {
+      return explicit;
+    }
+  }
+  const lang = getVoiceLang().toLowerCase();
+  return (
+    voices.find((v) => v.lang && v.lang.toLowerCase() === lang) ||
+    voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(lang)) ||
+    null
+  );
+}
+
 export function setVoiceChatHandlers({ onSendMessage, onInterruptConversation } = {}) {
   voiceSendHandler = typeof onSendMessage === "function" ? onSendMessage : null;
   interruptHandler = typeof onInterruptConversation === "function" ? onInterruptConversation : null;
@@ -40,8 +90,12 @@ function stopTtsPlayback(preserveSpokenPrefix = false) {
   if (state.ttsAudioUrl) {
     URL.revokeObjectURL(state.ttsAudioUrl);
   }
+  if (state.ttsUtterance && typeof speechSynthesis !== "undefined") {
+    speechSynthesis.cancel();
+  }
   state.ttsAudio = null;
   state.ttsAudioUrl = null;
+  state.ttsUtterance = null;
   state.ttsSessionId = null;
   state.ttsSpeaking = false;
   talkTtsCooldownUntil = Date.now() + TALK_TTS_COOLDOWN_MS;
@@ -86,11 +140,24 @@ async function playTtsSentences(sentences) {
   if (!sentences.length) {
     return;
   }
+  const useBrowser = isBrowserVoiceEnabled();
+  if (useBrowser && !browserSupportsTts()) {
+    logError("Text-to-speech failed", new Error("speechSynthesis not supported"));
+    return;
+  }
   const sessionId =
     typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
   state.ttsSessionId = sessionId;
   state.ttsSpokenPrefix = "";
   state.ttsSpeaking = false;
+  state.ttsUtterance = null;
+
+  const speakSentence = (utterance, onEnd) => {
+    utterance.addEventListener("end", onEnd, { once: true });
+    utterance.addEventListener("error", onEnd, { once: true });
+    speechSynthesis.cancel();
+    speechSynthesis.speak(utterance);
+  };
 
   const playSentence = async (index) => {
     if (state.ttsSessionId !== sessionId) {
@@ -100,14 +167,32 @@ async function playTtsSentences(sentences) {
       stopTtsPlayback();
       return;
     }
-    let segment;
-    try {
-      segment = await createTtsAudioForText(sentences[index]);
-    } catch (error) {
-      console.error("Text-to-speech failed", error);
-      logError("Text-to-speech failed", error);
-      stopTtsPlayback();
+    const text = (sentences[index] || "").trim();
+    if (!text) {
+      playSentence(index + 1);
       return;
+    }
+
+    let segment;
+    if (useBrowser) {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = getVoiceLang();
+      const voice = getBrowserTtsVoice();
+      if (voice) {
+        utterance.voice = voice;
+      }
+      utterance.rate = 1;
+      utterance.pitch = 1;
+      segment = { utterance };
+    } else {
+      try {
+        segment = await createTtsAudioForText(text);
+      } catch (error) {
+        console.error("Text-to-speech failed", error);
+        logError("Text-to-speech failed", error);
+        stopTtsPlayback();
+        return;
+      }
     }
     if (!segment || state.ttsSessionId !== sessionId) {
       if (segment?.url) {
@@ -115,6 +200,31 @@ async function playTtsSentences(sentences) {
       }
       return;
     }
+
+    const finishSentence = () => {
+      state.ttsSpokenPrefix = state.ttsSpokenPrefix ? `${state.ttsSpokenPrefix} ${text}` : text;
+      if (state.ttsSessionId === sessionId) {
+        playSentence(index + 1);
+      }
+    };
+
+    if (useBrowser) {
+      segment.utterance.addEventListener("end", finishSentence);
+      segment.utterance.addEventListener("error", (error) => {
+        console.error("TTS playback failed", error);
+        if (state.ttsSessionId === sessionId) {
+          stopTtsPlayback();
+        } else {
+          finishSentence();
+        }
+      });
+      state.ttsUtterance = segment.utterance;
+      state.ttsSpeaking = true;
+      maybePauseTalkModeForTts();
+      speakSentence(segment.utterance);
+      return;
+    }
+
     const { playback, url } = segment;
 
     const cleanupUrl = () => {
@@ -125,13 +235,9 @@ async function playTtsSentences(sentences) {
     };
 
     const handleEnded = () => {
-      const currentSentence = (sentences[index] || "").trim();
-      if (currentSentence) {
-        state.ttsSpokenPrefix = state.ttsSpokenPrefix ? `${state.ttsSpokenPrefix} ${currentSentence}` : currentSentence;
-      }
       cleanupUrl();
       if (state.ttsSessionId === sessionId) {
-        playSentence(index + 1);
+        finishSentence();
       }
     };
 
@@ -248,6 +354,14 @@ function hideVoiceOverlay() {
   state.overlayVisible = false;
   setOverlayTalkState("idle");
   stopTtsPlayback();
+  if (browserSttSupports() && state.captureConfig?.context === "overlay" && browserSttActive) {
+    stopBrowserStt();
+    const config = state.browserSttConfig;
+    config?.onUploadEnd?.();
+    if (selectors.voiceTalkBtn) {
+      setOverlayTalkState("idle");
+    }
+  }
   if (state.recording && state.captureConfig?.context === "overlay") {
     stopRecordingSession();
   }
@@ -272,6 +386,9 @@ let talkVadProcessor = null;
 let talkVadGain = null;
 
 function shouldUseTalkVad() {
+  if (isBrowserVoiceEnabled()) {
+    return false;
+  }
   return IS_ANDROID;
 }
 
@@ -870,9 +987,7 @@ async function startTalkRecognition() {
   const recognition = new Ctor();
   recognition.continuous = false;
   recognition.interimResults = false;
-  if (navigator?.language) {
-    recognition.lang = navigator.language;
-  }
+  recognition.lang = getVoiceLang();
   recognition.onstart = () => {
     state.talkPausedForTts = false;
     logEvent("Talk mode listener started");
@@ -991,7 +1106,7 @@ async function handleTalkInterruptionThreshold() {
 }
 
 function isAssistantSpeaking() {
-  return !!(state.ttsAudio && state.ttsSpeaking);
+  return !!(state.ttsSpeaking && (state.ttsAudio || state.ttsUtterance));
 }
 
 function maybePauseTalkModeForTts() {
@@ -1035,6 +1150,224 @@ function resumeTalkModeAfterTts() {
     }
   }
   updateTalkStatusUi();
+}
+
+// --- Browser speech-to-text (Web Speech API) -----------------------------
+// Used in place of the MediaRecorder + /api/transcribe flow when the "browser"
+// voice engine is selected. Mirrors the reliable behaviour from voicetest.html.
+let browserSttRecognition = null;
+let browserSttActive = false;
+let browserSttOnFinal = null;
+let browserSttKeepAlive = false;
+let browserSttStarting = false;
+let browserSttPendingFinal = "";
+let browserSttPendingTimer = null;
+const BROWSER_STT_SETTLE_MS = 450;
+
+function browserSttSupports() {
+  return isBrowserVoiceEnabled() && browserSupportsStt();
+}
+
+function browserSttTeardown() {
+  browserSttRecognition = null;
+  browserSttActive = false;
+  browserSttOnFinal = null;
+  browserSttKeepAlive = false;
+  browserSttStarting = false;
+  state.browserSttConfig = null;
+  if (browserSttPendingTimer) {
+    clearTimeout(browserSttPendingTimer);
+    browserSttPendingTimer = null;
+  }
+  browserSttPendingFinal = "";
+}
+
+async function startBrowserStt({ onFinal, keepAlive = false }) {
+  if (!browserSttSupports()) {
+    alert("Browser speech-to-text is not supported in this browser.");
+    logError("Browser STT unsupported", new Error("SpeechRecognition missing"));
+    return false;
+  }
+  if (browserSttActive && browserSttRecognition) {
+    return true;
+  }
+  if (browserSttStarting) {
+    return false;
+  }
+  browserSttStarting = true;
+  const Ctor = getSpeechRecognitionCtor();
+  const recognition = new Ctor();
+  recognition.continuous = false;
+  recognition.interimResults = false;
+  recognition.lang = getVoiceLang();
+  browserSttOnFinal = typeof onFinal === "function" ? onFinal : null;
+  browserSttKeepAlive = keepAlive;
+
+  recognition.onstart = () => {
+    browserSttActive = true;
+    browserSttStarting = false;
+  };
+  recognition.onend = () => {
+    browserSttActive = false;
+    browserSttRecognition = null;
+    if (browserSttKeepAlive && browserSttOnFinal) {
+      // Keep listening (e.g. dictation) — Android often ends and repeats results on restart.
+      setTimeout(() => {
+        if (browserSttKeepAlive && browserSttOnFinal && !browserSttRecognition) {
+          startBrowserStt({ onFinal: browserSttOnFinal, keepAlive: true });
+        }
+      }, 300);
+    } else {
+      // Recognition finished (e.g. push-to-talk release). Flush any pending final result
+      // before tearing down so the last spoken utterance is not lost.
+      browserSttKeepAlive = false;
+      if (browserSttPendingTimer) {
+        clearTimeout(browserSttPendingTimer);
+        browserSttPendingTimer = null;
+      }
+      const finalText = (browserSttPendingFinal || "").trim();
+      browserSttPendingFinal = "";
+      const finalCallback = browserSttOnFinal;
+      browserSttTeardown();
+      if (finalText && finalCallback) {
+        finalCallback(finalText).catch((error) => logError("Browser STT dispatch failed", error));
+      }
+    }
+  };
+  recognition.onerror = (event) => {
+    logError("Browser STT error", event?.error || event);
+  };
+  recognition.onresult = (event) => {
+    let finalText = "";
+    for (let i = event.resultIndex; i < event.results.length; i += 1) {
+      const res = event.results[i];
+      if (res?.isFinal && res[0]?.transcript) {
+        finalText += `${res[0].transcript.trim()} `;
+      }
+    }
+    const trimmed = finalText.trim();
+    if (!trimmed) {
+      return;
+    }
+    browserSttPendingFinal = trimmed;
+    if (browserSttPendingTimer) {
+      clearTimeout(browserSttPendingTimer);
+    }
+    browserSttPendingTimer = setTimeout(async () => {
+      browserSttPendingTimer = null;
+      const text = (browserSttPendingFinal || "").trim();
+      browserSttPendingFinal = "";
+      if (!text || !browserSttOnFinal) {
+        return;
+      }
+      try {
+        await browserSttOnFinal(text);
+      } catch (error) {
+        logError("Browser STT dispatch failed", error);
+      }
+    }, BROWSER_STT_SETTLE_MS);
+  };
+
+  browserSttRecognition = recognition;
+  try {
+    recognition.start();
+  } catch (error) {
+    logError("Browser STT failed to start", error);
+    browserSttTeardown();
+    return false;
+  }
+  return true;
+}
+
+function stopBrowserStt() {
+  browserSttKeepAlive = false;
+  // Flush any pending final transcript immediately instead of discarding it, so a
+  // push-to-talk release doesn't lose the last spoken result.
+  if (browserSttPendingTimer) {
+    clearTimeout(browserSttPendingTimer);
+    browserSttPendingTimer = null;
+    const text = (browserSttPendingFinal || "").trim();
+    browserSttPendingFinal = "";
+    const finalCallback = browserSttOnFinal;
+    if (text && finalCallback) {
+      finalCallback(text).catch((error) => logError("Browser STT dispatch failed", error));
+    }
+  }
+  if (browserSttRecognition) {
+    try {
+      browserSttRecognition.stop();
+    } catch (_) {
+      // ignore
+    }
+  } else {
+    browserSttTeardown();
+  }
+}
+
+// Dictation driven by the browser SpeechRecognition API.
+async function startBrowserDictation(config) {
+  const input = config.targetInput || selectors.messageInput;
+  config.onRecordingStart?.();
+  const started = await startBrowserStt({
+    onFinal: async (transcript) => {
+      if (!transcript) {
+        return;
+      }
+      const inputEl = input || selectors.messageInput;
+      if (inputEl) {
+        const value = inputEl.value || "";
+        const insertAt =
+          typeof inputEl.selectionStart === "number" ? Math.min(inputEl.selectionStart, value.length) : value.length;
+        let insertion = transcript;
+        const beforeChar = value.slice(Math.max(0, insertAt - 1), insertAt);
+        if (beforeChar && !/\s/.test(beforeChar) && !/^\s/.test(transcript)) {
+          insertion = ` ${transcript}`;
+        }
+        const separatorAfter = value[insertAt] && !/^\s/.test(transcript) ? " " : "";
+        const updated = `${value.slice(0, insertAt)}${insertion}${separatorAfter}${value.slice(insertAt)}`;
+        inputEl.value = updated;
+        const caret = insertAt + insertion.length + separatorAfter.length;
+        try {
+          inputEl.setSelectionRange(caret, caret);
+        } catch (_) {
+          // ignore
+        }
+        inputEl.focus();
+      }
+    },
+    keepAlive: true,
+  });
+  if (!started) {
+    config.onRecordingStop?.();
+    config.onError?.();
+    config.onUploadEnd?.();
+    resetSpeechButton(config.statusButton, config.buttonLabel || "🎤 Speech");
+  }
+  return started;
+}
+
+function stopBrowserDictation(config) {
+  stopBrowserStt();
+  config.onRecordingStop?.();
+  config.onUploadEnd?.();
+  resetSpeechButton(config.statusButton, config.buttonLabel || "🎤 Speech");
+}
+
+// Push-to-talk driven by the browser SpeechRecognition API.
+function startBrowserPushToTalk(config) {
+  config.onRecordingStart?.();
+  return startBrowserStt({
+    onFinal: async (transcript) => {
+      stopBrowserStt();
+      config.onUploadEnd?.();
+      await config.onTranscript?.(transcript || "");
+    },
+  });
+}
+
+function stopBrowserPushToTalk(config) {
+  stopBrowserStt();
+  config?.onUploadEnd?.();
 }
 
 function buildDictationConfig(options = {}) {
@@ -1298,6 +1631,12 @@ async function handleSpeechButton() {
     stopRecordingSession();
     return;
   }
+  if (browserSttActive) {
+    const browserConfig = state.browserSttConfig;
+    setDictationButtonState(selectors.speechBtn, { text: "Processing...", disabled: true });
+    stopBrowserDictation(browserConfig);
+    return;
+  }
   const input = selectors.messageInput;
   const existingValue = input?.value || "";
   const selectionStart = typeof input?.selectionStart === "number" ? input.selectionStart : existingValue.length;
@@ -1305,14 +1644,21 @@ async function handleSpeechButton() {
   const beforeCursor = existingValue.slice(0, selectionStart);
   const afterCursor = existingValue.slice(selectionEnd);
   const promptContext = beforeCursor ? beforeCursor.slice(-500) : "";
-  const started = await startRecordingSession(
-    buildDictationConfig({
-      beforeCursor,
-      afterCursor,
-      selectionStart,
-      promptContext,
-    })
-  );
+  const dictationConfig = buildDictationConfig({
+    beforeCursor,
+    afterCursor,
+    selectionStart,
+    promptContext,
+  });
+  state.browserSttConfig = dictationConfig;
+  if (browserSttSupports()) {
+    const started = await startBrowserDictation(dictationConfig);
+    if (!started) {
+      resetSpeechButton(selectors.speechBtn, "🎤 Speech");
+    }
+    return;
+  }
+  const started = await startRecordingSession(dictationConfig);
   if (!started) {
     resetSpeechButton(selectors.speechBtn, "🎤 Speech");
   }
@@ -1322,6 +1668,11 @@ export async function startDictationForTarget({ input, button }) {
   if (state.captureConfig?.context === "dictation" && state.recording) {
     setDictationButtonState(button, { text: "Processing...", disabled: true });
     stopRecordingSession();
+    return;
+  }
+  if (browserSttActive) {
+    setDictationButtonState(button, { text: "Processing...", disabled: true });
+    stopBrowserDictation(state.browserSttConfig);
     return;
   }
   const targetInput = input || selectors.messageInput;
@@ -1335,17 +1686,24 @@ export async function startDictationForTarget({ input, button }) {
   const beforeCursor = existingValue.slice(0, selectionStart);
   const afterCursor = existingValue.slice(selectionEnd);
   const promptContext = beforeCursor ? beforeCursor.slice(-500) : "";
-  const started = await startRecordingSession(
-    buildDictationConfig({
-      beforeCursor,
-      afterCursor,
-      selectionStart,
-      promptContext,
-      targetInput,
-      statusButton: button,
-      buttonLabel: button?.textContent || "🎤 Dictate",
-    })
-  );
+  const dictationConfig = buildDictationConfig({
+    beforeCursor,
+    afterCursor,
+    selectionStart,
+    promptContext,
+    targetInput,
+    statusButton: button,
+    buttonLabel: button?.textContent || "🎤 Dictate",
+  });
+  state.browserSttConfig = dictationConfig;
+  if (browserSttSupports()) {
+    const started = await startBrowserDictation(dictationConfig);
+    if (!started) {
+      resetSpeechButton(button, button?.textContent || "🎤 Dictate");
+    }
+    return;
+  }
+  const started = await startRecordingSession(dictationConfig);
   if (!started) {
     resetSpeechButton(button, button?.textContent || "🎤 Dictate");
   }
@@ -1371,7 +1729,14 @@ function registerPushToTalkButton(button, context) {
       }
     }
     setState("recording");
-    const started = await startRecordingSession(buildPushToTalkConfig(context));
+    const config = buildPushToTalkConfig(context);
+    state.browserSttConfig = config;
+    let started;
+    if (browserSttSupports()) {
+      started = await startBrowserPushToTalk(config);
+    } else {
+      started = await startRecordingSession(config);
+    }
     if (!started) {
       setState("idle");
       if (activePointerId !== null && button.releasePointerCapture) {
@@ -1394,6 +1759,12 @@ function registerPushToTalkButton(button, context) {
         // ignore
       }
       activePointerId = null;
+    }
+    if (browserSttSupports()) {
+      const config = state.browserSttConfig;
+      config?.onRecordingStop?.();
+      stopBrowserPushToTalk(config);
+      return;
     }
     requestStopForContext(context);
   };
