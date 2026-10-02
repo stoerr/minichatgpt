@@ -639,6 +639,7 @@ export function registerProjectEvents() {
   selectors.newProjectBtn?.addEventListener("click", createProject);
   selectors.projectForm?.addEventListener("submit", handleProjectFormSubmit);
   selectors.uploadDocumentBtn?.addEventListener("click", handleDocumentUpload);
+  selectors.renameProjectBtn?.addEventListener("click", renameProject);
   selectors.deleteProjectBtn?.addEventListener("click", deleteActiveProject);
   selectors.copyProjectIdBtn?.addEventListener("click", copyProjectId);
   selectors.closeProjectViewBtn?.addEventListener("click", () => {
