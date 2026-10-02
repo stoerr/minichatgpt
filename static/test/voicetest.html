@@ -26,11 +26,12 @@
       <button id="stopBtn">Stop Listening</button>
       <button id="startVadBtn">Start VAD</button>
       <button id="stopVadBtn">Stop VAD</button>
-      <label><input type="checkbox" id="speakCheckbox" /> Speak reply via /api/tts</label>
+      <label><input type="checkbox" id="speakCheckbox" /> Speak reply via browser TTS</label>
       <label><input type="checkbox" id="processLocally" /> Use processLocally (if supported)</label>
     </div>
     <div class="row" style="margin-top:0.5rem;">
       <label>Language: <input type="text" id="langInput" style="min-width:140px;" /></label>
+      <label>Browser TTS voice: <select id="voiceSelect" style="min-width:260px;"></select></label>
       <label>Token: <input type="password" id="tokenInput" style="min-width:240px;" placeholder="X-APP-TOKEN" /></label>
       <button id="saveTokenBtn">Save Token</button>
     </div>
@@ -59,6 +60,7 @@
     const processLocally = document.getElementById("processLocally");
     const langInput = document.getElementById("langInput");
     const speakInput = document.getElementById("speakInput");
+    const voiceSelect = document.getElementById("voiceSelect");
     const startBtn = document.getElementById("startBtn");
     const stopBtn = document.getElementById("stopBtn");
     const speakBtn = document.getElementById("speakBtn");
@@ -73,6 +75,7 @@
     let shouldListen = false;
     let ttsAudio = null;
     let ttsPlaying = false;
+    let ttsUtterance = null;
     let pendingFinal = "";
     let pendingTimer = null;
     const HISTORY_WINDOW_MS = 4000;
@@ -169,10 +172,64 @@
       return parts.join(", ");
     }
 
-    function stopTtsPlayback() {
-      if (ttsAudio) {
-        try { ttsAudio.pause(); } catch (_) {}
+    function getSelectedVoice() {
+      const lang = langInput.value.trim() || navigator.language || "en";
+      const langLower = lang.toLowerCase();
+      const voices = speechSynthesis.getVoices();
+      // Prefer a voice explicitly selected in the dropdown.
+      if (voiceSelect.selectedIndex >= 0) {
+        const chosen = voiceSelect.options[voiceSelect.selectedIndex];
+        if (chosen.value) {
+          const byName = voices.find((v) => v.name === chosen.value);
+          if (byName) return byName;
+        }
       }
+      // Otherwise pick a voice whose language matches the requested language.
+      const exact = voices.find((v) => v.lang && v.lang.toLowerCase() === langLower);
+      if (exact) return exact;
+      const prefix = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(langLower));
+      if (prefix) return prefix;
+      return voices.find((v) => v.default) || voices[0] || null;
+    }
+
+    function populateVoices() {
+      if (!("speechSynthesis" in window)) {
+        voiceSelect.innerHTML = '<option value="">speechSynthesis unsupported</option>';
+        return;
+      }
+      const voices = speechSynthesis.getVoices();
+      const current = voiceSelect.value || "";
+      voiceSelect.innerHTML = "";
+      if (!voices.length) {
+        voiceSelect.innerHTML = '<option value="">No voices available</option>';
+        return;
+      }
+      voices.forEach((v) => {
+        const label = `${v.name} (${v.lang})${v.default ? " [default]" : ""}`;
+        const opt = new Option(label, v.name);
+        voiceSelect.add(opt);
+      });
+      // Keep a manual selection if it still exists; otherwise highlight a match.
+      let selected = current ? voices.find((v) => v.name === current) : null;
+      if (!selected) {
+        const lang = langInput.value.trim() || navigator.language || "en";
+        const langLower = lang.toLowerCase();
+        selected =
+          voices.find((v) => v.lang && v.lang.toLowerCase() === langLower) ||
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(langLower)) ||
+          voices.find((v) => v.default) ||
+          voices[0];
+      }
+      if (selected) {
+        voiceSelect.value = selected.name;
+      }
+    }
+
+    function stopTtsPlayback() {
+      if (("speechSynthesis" in window)) {
+        speechSynthesis.cancel();
+      }
+      ttsUtterance = null;
       ttsAudio = null;
       if (ttsPlaying) {
         ttsPlaying = false;
@@ -184,28 +241,31 @@
       stopTtsPlayback();
       const trimmed = (text || "").trim();
       if (!trimmed) return;
+      if (!("speechSynthesis" in window)) {
+        log("speechSynthesis is not supported in this browser", "error");
+        return;
+      }
       try {
-        const response = await fetch("/api/tts", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-APP-TOKEN": getToken(),
-          },
-          body: JSON.stringify({ text: trimmed }),
-        });
-        if (!response.ok) throw new Error(`TTS failed: ${response.status}`);
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        ttsAudio = new Audio(url);
-        ttsAudio.onended = stopTtsPlayback;
-        ttsAudio.onerror = (err) => {
-          log(`TTS playback error: ${err?.message || err}`, "error");
-          stopTtsPlayback();
-        };
+        const utterance = new SpeechSynthesisUtterance(trimmed);
+        const lang = langInput.value.trim() || navigator.language || "en";
+        utterance.lang = lang;
+        const voice = getSelectedVoice();
+        if (voice) {
+          utterance.voice = voice;
+          log(`TTS voice: ${voice.name} (${voice.lang})`, "info");
+        } else {
+          log("No TTS voice selected; using default", "warn");
+        }
+        ttsUtterance = utterance;
         ttsPlaying = true;
         pauseRecognition("Assistant replying (TTS)");
-        await ttsAudio.play();
-        log(`TTS started (${trimmed.slice(0, 80)})`, "info");
+        utterance.onend = stopTtsPlayback;
+        utterance.onerror = (err) => {
+          log(`TTS playback error: ${err?.error || err?.message || err}`, "error");
+          stopTtsPlayback();
+        };
+        speechSynthesis.speak(utterance);
+        log(`TTS started (${trimmed.slice(0, 80)}) [lang=${lang}]`, "info");
       } catch (err) {
         log(`TTS error: ${err?.message || err}`, "error");
       }
@@ -580,6 +640,16 @@
     clearLogBtn.onclick = () => { logEl.innerHTML = ""; };
     saveTokenBtn.onclick = () => persistToken();
 
+    // Populate browser TTS voices (getVoices() loads asynchronously).
+    if ("speechSynthesis" in window) {
+      populateVoices();
+      speechSynthesis.onvoiceschanged = populateVoices;
+      langInput.addEventListener("input", populateVoices);
+      log(`Browser TTS supported (${speechSynthesis.getVoices().length} voices)`, "info");
+    } else {
+      log("Browser TTS (speechSynthesis) NOT supported", "warn");
+    }
+
     // Device/engine quick diff helper
     log(`UserAgent: ${navigator.userAgent}`, "info");
     log(`Language: ${navigator.language}`, "info");
@@ -591,7 +661,7 @@
       tokenInput.value = storedToken;
       log("Loaded token from localStorage", "info");
     } else {
-      log("No token found in localStorage; set X-APP-TOKEN to enable /api/tts", "warn");
+      log("No token found in localStorage", "warn");
     }
     langInput.value = navigator.language || "en-US";
     logMicPermission();
