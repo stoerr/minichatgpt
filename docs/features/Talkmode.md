@@ -16,6 +16,12 @@ this is an additional auto-detect mode that is active only while its overlay is 
 - Indicators: status text/icon for listening vs paused (during TTS when speaker mode is on) and for
   processing/transcribing, as well as during detected speech segments of the user.
 
+## Configurable reply pause
+
+The silence the user must hold before a completed utterance is dispatched is a global setting
+("Talk mode pause before reply", default 3 seconds, `state.talkPauseMs` / `minichatgpt_talk_pause_ms`).
+Shorter pauses (e.g. thinking mid-sentence) are ignored.
+
 ## Capture & Transcription Flow
 
 1. Talk overlay opened → start SpeechRecognition for VAD (non-continuous is acceptable if more reliable).

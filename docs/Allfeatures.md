@@ -45,6 +45,8 @@ spaeter wiederfinden moechten.
 
 ## Einstellungen
 - Ein Settings-Dialog erlaubt die Anpassung von Optionen wie dem Speech-System-Prompt.
+- Die Talk-Mode-Pause vor der Antwort (wie lange der Nutzer still sein muss, bevor eine Aeuesserung
+  abgeschickt wird) ist global einstellbar (Standard: 3 Sekunden).
 
 ## Hinweis zur Weiterentwicklung
 Die App ist modular aufgebaut (Projekte, Chats, Dokumente, Sprache).

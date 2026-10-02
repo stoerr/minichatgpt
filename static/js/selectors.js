@@ -132,6 +132,7 @@ export const selectors = {
   voiceEngineSelect: document.getElementById("voiceEngineSelect"),
   voiceLanguageInput: document.getElementById("voiceLanguageInput"),
   voiceSelect: document.getElementById("voiceSelect"),
+  talkPauseInput: document.getElementById("talkPauseInput"),
   saveSettingsBtn: document.getElementById("saveSettingsBtn"),
   moveConversationModal: document.getElementById("moveConversationModal"),
   moveConversationForm: document.getElementById("moveConversationForm"),
