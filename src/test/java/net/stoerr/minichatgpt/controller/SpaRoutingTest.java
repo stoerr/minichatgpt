@@ -32,6 +32,7 @@ class SpaRoutingTest {
         try {
             Files.createDirectories(dir);
             Files.writeString(dir.resolve("index.html"), "<html>MiniChatGPT SPA</html>");
+            Files.write(dir.resolve("favicon.ico"), new byte[] {0, 0, 1, 0});
         } catch (IOException e) {
             throw new IllegalStateException("Could not prepare static dir for test", e);
         }
@@ -45,6 +46,16 @@ class SpaRoutingTest {
         MvcResult result = mockMvc.perform(get("/")).andReturn();
         assertThat(result.getResponse().getStatus()).isEqualTo(200);
         assertThat(result.getResponse().getContentAsString()).contains("MiniChatGPT SPA");
+        // Guards against the JSON content-negotiation default (WebConfiguration) leaking into the
+        // frontend page via HomeController.
+        assertThat(result.getResponse().getContentType()).isEqualTo("text/html");
+    }
+
+    @Test
+    void servesFaviconWithImageContentType() throws Exception {
+        MvcResult result = mockMvc.perform(get("/favicon.ico")).andReturn();
+        assertThat(result.getResponse().getStatus()).isEqualTo(200);
+        assertThat(result.getResponse().getContentType()).startsWith("image/");
     }
 
     @Test

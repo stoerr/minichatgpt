@@ -28,6 +28,10 @@ public class WebConfiguration implements WebMvcConfigurer {
         // what the handler/converter can actually produce. Otherwise a request sent with
         // "Accept: text/html" (e.g. to an HTML-producing controller) would fail to write the
         // JSON error body with an HttpMediaTypeNotAcceptableException.
+        //
+        // A default content type is required here (ignoreAcceptHeader removes the Accept-header
+        // strategy, leaving ContentNegotiationManager with none). JSON is the fallback; routes
+        // that must serve something else (the frontend index.html) set their type explicitly.
         configurer.ignoreAcceptHeader(true);
         configurer.defaultContentType(MediaType.APPLICATION_JSON);
     }
