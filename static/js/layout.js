@@ -162,19 +162,31 @@ export function initializeSidebarLayout() {
     };
   }
 
+  function visualViewportSize() {
+    const vv = window.visualViewport;
+    if (vv && vv.width > 0 && vv.height > 0) {
+      return { width: vv.width, height: vv.height };
+    }
+    return { width: window.innerWidth, height: window.innerHeight };
+  }
+
   function clampFloatingToolbarPosition(x, y) {
     const toolbarWidth = floatingToolbar.offsetWidth || 0;
     const toolbarHeight = floatingToolbar.offsetHeight || 0;
-    const maxX = Math.max(FLOATING_TOOLBAR_MARGIN, window.innerWidth - toolbarWidth - FLOATING_TOOLBAR_MARGIN);
-    const maxY = Math.max(FLOATING_TOOLBAR_MARGIN, window.innerHeight - toolbarHeight - FLOATING_TOOLBAR_MARGIN);
+    const { width, height } = visualViewportSize();
+    const maxX = Math.max(FLOATING_TOOLBAR_MARGIN, width - toolbarWidth - FLOATING_TOOLBAR_MARGIN);
+    const maxY = Math.max(FLOATING_TOOLBAR_MARGIN, height - toolbarHeight - FLOATING_TOOLBAR_MARGIN);
     return {
       x: Math.min(Math.max(x, FLOATING_TOOLBAR_MARGIN), maxX),
       y: Math.min(Math.max(y, FLOATING_TOOLBAR_MARGIN), maxY),
     };
   }
 
+  let lastToolbarPosition = null;
+
   function applyFloatingToolbarPosition(x, y) {
     const next = clampFloatingToolbarPosition(x, y);
+    lastToolbarPosition = next;
     floatingToolbar.style.left = `${next.x}px`;
     floatingToolbar.style.top = `${next.y}px`;
     localStorage.setItem(FLOATING_TOOLBAR_POSITION_KEY, JSON.stringify(next));
@@ -185,6 +197,18 @@ export function initializeSidebarLayout() {
       x: next.x,
       y: next.y,
     });
+  }
+
+  // Force the toolbar back to its last chosen position whenever the page or
+  // the mobile browser chrome (URL bar, on-screen keyboard) scrolls or resizes.
+  // On some Android browsers a `position: fixed` element can be dragged along
+  // with a nearby scrollable container; re-asserting the position here snaps it
+  // back into place so it always stays visible.
+  function reassertToolbarPosition() {
+    if (floatingToolbar.hidden || !lastToolbarPosition) {
+      return;
+    }
+    applyFloatingToolbarPosition(lastToolbarPosition.x, lastToolbarPosition.y);
   }
 
   function loadFloatingToolbarPosition() {
@@ -312,11 +336,10 @@ export function initializeSidebarLayout() {
     hideFloatingToolbar();
   });
 
-  window.addEventListener("resize", () => {
-    if (floatingToolbar.hidden) {
-      return;
-    }
-    const rect = floatingToolbar.getBoundingClientRect();
-    applyFloatingToolbarPosition(rect.left, rect.top);
-  });
+  window.addEventListener("resize", reassertToolbarPosition);
+  window.addEventListener("scroll", reassertToolbarPosition, { passive: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("scroll", reassertToolbarPosition, { passive: true });
+    window.visualViewport.addEventListener("resize", reassertToolbarPosition);
+  }
 }
