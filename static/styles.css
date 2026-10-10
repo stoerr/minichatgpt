@@ -124,11 +124,10 @@ body {
   flex-direction: column;
   gap: 0.5rem;
   padding: 0.4rem;
-  background: rgba(255, 255, 255, 0.92);
+  background: #fff;
   border: 1px solid rgba(148, 163, 184, 0.35);
   border-radius: 1rem;
   box-shadow: 0 0.5rem 1.5rem rgba(15, 23, 42, 0.14);
-  backdrop-filter: blur(8px);
   touch-action: none;
 }
 
@@ -194,7 +193,7 @@ body {
 }
 
 .night-mode .floating-sidebar-toolbar {
-  background: rgba(15, 23, 32, 0.92);
+  background: #0f1720;
   border-color: rgba(148, 163, 184, 0.2);
 }
 

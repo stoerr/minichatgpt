@@ -41,6 +41,8 @@ spaeter wiederfinden moechten.
 - Sidebar und Chatbereich sind getrennt; die Trennlinie ist mit der Maus verschiebbar.
 - Die Sidebar kann ein- und ausgeklappt werden.
 - Breite und Status der Sidebar werden lokal gespeichert.
+- Eine frei verschiebbare Navigationsleiste springt zu vorherigen/naechsten Nachrichten,
+  zum Anfang bzw. Ende des Verlaufs und bleibt beim Scrollen immer sichtbar (auch mobil).
 - Ein Aktivitaets-Log zeigt Ereignisse und kann kopiert oder geloescht werden.
 
 ## Einstellungen
