@@ -146,6 +146,17 @@ function bootstrap() {
     }, ms + 50);
   }
 
+  // Re-apply the theme whenever the tab becomes visible again. Browsers throttle or suspend
+  // background-tab timers, so the scheduled toggle may not have fired while the tab was hidden;
+  // recomputing on (re)activation avoids a stale day/night theme until the next reload.
+  function refreshNightModeOnActivation() {
+    if (document.visibilityState === "visible") {
+      applyNightMode(isNightNow());
+    }
+  }
+  document.addEventListener("visibilitychange", refreshNightModeOnActivation);
+  window.addEventListener("focus", refreshNightModeOnActivation);
+
   // apply initially
   applyNightMode(isNightNow());
   // schedule precise toggle
