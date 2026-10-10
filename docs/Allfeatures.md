@@ -43,6 +43,8 @@ spaeter wiederfinden moechten.
 - Breite und Status der Sidebar werden lokal gespeichert.
 - Eine frei verschiebbare Navigationsleiste springt zu vorherigen/naechsten Nachrichten,
   zum Anfang bzw. Ende des Verlaufs und bleibt beim Scrollen immer sichtbar (auch mobil).
+  Sie ist relativ zum sichtbaren Bildschirm fixiert: Auf Android-Chrome bleibt sie am Ort
+  des Nutzers, statt von Tastatur/Adressleiste verschoben zu werden, und bewegt sich nur durch Ziehen von Hand.
 - Ein Aktivitaets-Log zeigt Ereignisse und kann kopiert oder geloescht werden.
 
 ## Einstellungen

@@ -162,12 +162,30 @@ export function initializeSidebarLayout() {
     };
   }
 
+  // The toolbar is positioned relative to the *visual* viewport - the part of
+  // the screen the user actually sees. On desktop the two coincide, but on
+  // Android Chrome the visual viewport scrolls and resizes as the on-screen
+  // keyboard and URL bar appear/hide. A plain `position: fixed` element is only
+  // anchored to the layout viewport, so it drifts as that chrome appears.
+  // Keeping our anchor in visual-viewport coordinates and adding the visual
+  // viewport's own offset when rendering keeps the bar glued to the screen,
+  // where the user left it, instead of being dragged around by the browser.
   function visualViewportSize() {
     const vv = window.visualViewport;
     if (vv && vv.width > 0 && vv.height > 0) {
       return { width: vv.width, height: vv.height };
     }
     return { width: window.innerWidth, height: window.innerHeight };
+  }
+
+  function visualViewportOffset() {
+    const vv = window.visualViewport;
+    if (!vv) {
+      return { left: 0, top: 0 };
+    }
+    const left = Number.isFinite(vv.offsetLeft) ? vv.offsetLeft : 0;
+    const top = Number.isFinite(vv.offsetTop) ? vv.offsetTop : 0;
+    return { left, top };
   }
 
   function clampFloatingToolbarPosition(x, y) {
@@ -184,11 +202,14 @@ export function initializeSidebarLayout() {
 
   let lastToolbarPosition = null;
 
+  // `x`/`y` are clamped visual-viewport coordinates. When rendering we add the
+  // visual viewport offset so the element tracks the visible area on Android.
   function applyFloatingToolbarPosition(x, y) {
     const next = clampFloatingToolbarPosition(x, y);
     lastToolbarPosition = next;
-    floatingToolbar.style.left = `${next.x}px`;
-    floatingToolbar.style.top = `${next.y}px`;
+    const { left, top } = visualViewportOffset();
+    floatingToolbar.style.left = `${next.x + left}px`;
+    floatingToolbar.style.top = `${next.y + top}px`;
     localStorage.setItem(FLOATING_TOOLBAR_POSITION_KEY, JSON.stringify(next));
     const currentState = loadFloatingToolbarState();
     saveFloatingToolbarState({
@@ -199,11 +220,12 @@ export function initializeSidebarLayout() {
     });
   }
 
-  // Force the toolbar back to its last chosen position whenever the page or
-  // the mobile browser chrome (URL bar, on-screen keyboard) scrolls or resizes.
-  // On some Android browsers a `position: fixed` element can be dragged along
-  // with a nearby scrollable container; re-asserting the position here snaps it
-  // back into place so it always stays visible.
+  // Re-render the toolbar at its stored visual-viewport anchor. Whenever the
+  // Android browser chrome (URL bar, on-screen keyboard) appears or hides, the
+  // visual viewport scrolls/resizes and its offset changes; re-asserting here
+  // re-glues the bar to the visible screen so it does not drift or get dragged
+  // off by the scrolling chat. The stored anchor itself is untouched, so the
+  // bar only moves when the user drags it by hand.
   function reassertToolbarPosition() {
     if (floatingToolbar.hidden || !lastToolbarPosition) {
       return;
