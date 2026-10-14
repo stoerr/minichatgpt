@@ -39,6 +39,9 @@ spaeter wiederfinden moechten.
 
 ## UI und Bedienung
 - Sidebar und Chatbereich sind getrennt; die Trennlinie ist mit der Maus verschiebbar.
+- Auf schmalen/Mobil-Bildschirmen bleibt die obere Navigationsleiste (mit Hide Sidebar,
+  Hide Navbar usw.) auf einer Zeile und ist bei Bedarf horizontal scrollbar, statt
+  unuebersichtlich umzubrechen oder ueber den rechten Rand hinauszuragen.
 - Die Sidebar kann ein- und ausgeklappt werden.
 - Breite und Status der Sidebar werden lokal gespeichert.
 - Eine frei verschiebbare Navigationsleiste springt zu vorherigen/naechsten Nachrichten,

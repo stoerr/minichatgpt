@@ -2,6 +2,15 @@ body {
   min-height: 100vh;
 }
 
+/* Keep the navbar action buttons on one line on narrow screens. Instead of
+   wrapping them onto awkward, uneven lines (which also pushed the page wider
+   than the viewport), let the button row scroll horizontally in place. */
+.navbar .navbar-actions {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Night mode styles: bright text on dark background */
 :root.night-mode {
   --bg: #0b0f14;
