@@ -34,8 +34,13 @@ public class AgentService {
      * Analyze a conversation with a specialized system prompt.
      * Returns the agent's response, or empty string if analysis failed.
      */
-    public String analyze(List<AgentMessageDto> messages, String systemPrompt) {
+    public String analyze(List<AgentMessageDto> messages, String systemPrompt, String projectSystemPrompt) {
         List<Message> springMessages = new ArrayList<>();
+        // Give the agent the same project system message the main chat sees, so it has
+        // the necessary context before its own specialized role prompt is applied.
+        if (projectSystemPrompt != null && !projectSystemPrompt.isBlank()) {
+            springMessages.add(new SystemMessage(projectSystemPrompt));
+        }
         springMessages.add(new SystemMessage(systemPrompt));
 
         for (var msg : messages) {

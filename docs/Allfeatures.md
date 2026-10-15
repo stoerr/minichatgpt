@@ -26,6 +26,7 @@ spaeter wiederfinden moechten.
 - Zusaetzliche KI-Agenten (Standard: Kritiker, Ideen-Streuer, Faktenpruefer) analysieren neue Nachrichten und zeigen ihre Hinweise als Hinweis-Icons an.
 - Die Agenten lassen sich ueber das Zahnrad-Icon (⚙) konfigurieren: hinzufuegen, bearbeiten, loeschen oder auf Standardwerte zuruecksetzen.
 - Das Konfigurations-Icon ist auch ohne aktive Konversation und ohne vorhandene Agenten erreichbar, damit Agenten jederzeit wieder hinzugefuegt werden koennen.
+- Die Agenten erhalten zusaetzlich zu ihrer eigenen System-Prompt auch die System-Prompt des aktiven Projekts, damit sie denselben Kontext wie der Haupt-Chat haben.
 
 ## Dokumente pro Projekt
 - Du kannst Text- oder Markdown-Dateien in ein Projekt hochladen.

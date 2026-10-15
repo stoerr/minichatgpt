@@ -18,6 +18,9 @@ Unless noted, all endpoints require the `X-APP-TOKEN` header set to the configur
 - `POST /api/conversations/{conversation_id}/select-message` — body: `{ message_id }`; switches the active branch to the chosen user message version.
 - `DELETE /api/conversations/{conversation_id}` — remove conversation.
 
+## Agents
+- `POST /api/agent` — body: `{ messages: [{ role, content }], system_prompt, project_system_prompt? }`; runs a configurable analysis agent over the given messages. `system_prompt` is the agent's own role prompt; `project_system_prompt` (optional) is prepended as the project system message so agents share the main chat's context. Returns `{ reply }`.
+
 ## Projects
 - `GET /api/projects` — list projects.
 - `POST /api/projects` — body: `{ name, description?, system_prompt? }`; creates project.
