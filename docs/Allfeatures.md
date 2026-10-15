@@ -36,6 +36,12 @@ spaeter wiederfinden moechten.
 - Voice Mode: Overlay fuer laengere sprachbasierte Bedienung.
 - Talk Mode: Freihand-Dialog, bei dem Transkription und TTS zusammenarbeiten.
 - TTS (Text-to-Speech) kann aktiviert werden, um Antworten vorlesen zu lassen.
+- Push-to-talk bricht nicht mehr von selbst ab: Solange die Taste gehalten wird, startet
+  die Browser-Spracherkennung nach einem unerwarteten Ende automatisch neu.
+- Wenn die Spracherkennung einen Fehler meldet, der nicht von einem Ende-Ereignis gefolgt
+  wird, wird der Zustand automatisch zurueckgesetzt, damit Speech- und Push-to-talk-Button
+  weiterhin ansprechbar bleiben und nicht erst nach einem Neuladen der Seite wieder
+  funktionieren.
 
 ## UI und Bedienung
 - Sidebar und Chatbereich sind getrennt; die Trennlinie ist mit der Maus verschiebbar.
