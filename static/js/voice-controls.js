@@ -1187,6 +1187,10 @@ let browserSttActive = false;
 let browserSttOnFinal = null;
 let browserSttKeepAlive = false;
 let browserSttStarting = false;
+let browserSttUserStopped = false;
+// Set while a push-to-talk button is held down ("inline" or "overlay"), so the browser
+// recognition can tell an unexpected onend (auto-restart) from a release (teardown).
+let activePushToTalkContext = null;
 let browserSttPendingFinal = "";
 let browserSttPendingTimer = null;
 const BROWSER_STT_SETTLE_MS = 450;
@@ -1196,17 +1200,89 @@ function browserSttSupports() {
 }
 
 function browserSttTeardown() {
+  clearBrowserSttErrorFallback();
   browserSttRecognition = null;
   browserSttActive = false;
   browserSttOnFinal = null;
   browserSttKeepAlive = false;
   browserSttStarting = false;
+  browserSttUserStopped = false;
+  activePushToTalkContext = null;
   state.browserSttConfig = null;
   if (browserSttPendingTimer) {
     clearTimeout(browserSttPendingTimer);
     browserSttPendingTimer = null;
   }
   browserSttPendingFinal = "";
+}
+
+// Whether an unexpected end should be followed by an automatic restart instead of a
+// teardown. This lets push-to-talk survive the browser ending the recognition session
+// on its own (e.g. after a pause, or a one-shot result) without the user releasing the
+// button, while still tearing down cleanly once stopBrowserStt() is called.
+function browserSttShouldRestartOnEnd() {
+  if (!browserSttOnFinal || browserSttUserStopped) {
+    return false;
+  }
+  // Dictation always restarts to keep listening (the browser may end between
+  // utterances, and Android repeats results on restart).
+  if (browserSttKeepAlive) {
+    return true;
+  }
+  // Push-to-talk: only restart while the pointer is still held down (the caller keeps
+  // the recognition alive by not calling stopBrowserStt).
+  return activePushToTalkContext !== null;
+}
+
+// Flush any pending final transcript and tear the STT state down, exactly like the
+// non-keep-alive branch of onend. Guarded so it can safely fire from both onend and
+// onerror (a fatal error may also trigger onend afterwards) without running twice.
+function browserSttFinishAndTeardown() {
+  clearBrowserSttErrorFallback();
+  if (browserSttPendingTimer) {
+    clearTimeout(browserSttPendingTimer);
+    browserSttPendingTimer = null;
+  }
+  const finalText = (browserSttPendingFinal || "").trim();
+  browserSttPendingFinal = "";
+  const finalCallback = browserSttOnFinal;
+  browserSttTeardown();
+  if (finalText && finalCallback) {
+    finalCallback(finalText).catch((error) => logError("Browser STT dispatch failed", error));
+  }
+}
+
+// Fallback recovery for errors that are not followed by an onend. If the recognition
+// has not finished (onend clears this timer) within a short window after an error, the
+// state is stuck and is released to idle so the buttons do not stay unresponsive until
+// a page reload. Long enough to let a normal onend land, short enough that recovery
+// feels immediate.
+let browserSttErrorFallbackTimer = null;
+const BROWSER_STT_ERROR_FALLBACK_MS = 2000;
+
+function scheduleBrowserSttErrorFallback() {
+  if (browserSttErrorFallbackTimer) {
+    clearTimeout(browserSttErrorFallbackTimer);
+  }
+  browserSttErrorFallbackTimer = setTimeout(() => {
+    browserSttErrorFallbackTimer = null;
+    if (browserSttRecognition) {
+      // The browser never ended the session after the error — force a clean release so
+      // the state (and the button) is not stuck until a page reload.
+      const config = state.browserSttConfig;
+      browserSttKeepAlive = false;
+      browserSttFinishAndTeardown();
+      config?.onRecordingStop?.();
+      config?.onUploadEnd?.();
+    }
+  }, BROWSER_STT_ERROR_FALLBACK_MS);
+}
+
+function clearBrowserSttErrorFallback() {
+  if (browserSttErrorFallbackTimer) {
+    clearTimeout(browserSttErrorFallbackTimer);
+    browserSttErrorFallbackTimer = null;
+  }
 }
 
 async function startBrowserStt({ onFinal, keepAlive = false }) {
@@ -1222,6 +1298,7 @@ async function startBrowserStt({ onFinal, keepAlive = false }) {
     return false;
   }
   browserSttStarting = true;
+  browserSttUserStopped = false;
   const Ctor = getSpeechRecognitionCtor();
   const recognition = new Ctor();
   recognition.continuous = false;
@@ -1235,34 +1312,34 @@ async function startBrowserStt({ onFinal, keepAlive = false }) {
     browserSttStarting = false;
   };
   recognition.onend = () => {
+    clearBrowserSttErrorFallback();
     browserSttActive = false;
     browserSttRecognition = null;
-    if (browserSttKeepAlive && browserSttOnFinal) {
-      // Keep listening (e.g. dictation) — Android often ends and repeats results on restart.
+    if (browserSttShouldRestartOnEnd()) {
+      // Keep listening. This covers dictation (browser may end between utterances and
+      // Android repeats results on restart) and push-to-talk while the button is still
+      // held — so an unexpected end no longer drops the session on its own.
       setTimeout(() => {
-        if (browserSttKeepAlive && browserSttOnFinal && !browserSttRecognition) {
-          startBrowserStt({ onFinal: browserSttOnFinal, keepAlive: true });
+        if (browserSttShouldRestartOnEnd() && !browserSttRecognition) {
+          startBrowserStt({ onFinal: browserSttOnFinal, keepAlive: browserSttKeepAlive });
         }
       }, 300);
     } else {
-      // Recognition finished (e.g. push-to-talk release). Flush any pending final result
-      // before tearing down so the last spoken utterance is not lost.
+      // Recognition finished (e.g. push-to-talk release, or the browser ended the
+      // session on its own). Flush any pending final result so the last spoken
+      // utterance is not lost, then tear down cleanly.
       browserSttKeepAlive = false;
-      if (browserSttPendingTimer) {
-        clearTimeout(browserSttPendingTimer);
-        browserSttPendingTimer = null;
-      }
-      const finalText = (browserSttPendingFinal || "").trim();
-      browserSttPendingFinal = "";
-      const finalCallback = browserSttOnFinal;
-      browserSttTeardown();
-      if (finalText && finalCallback) {
-        finalCallback(finalText).catch((error) => logError("Browser STT dispatch failed", error));
-      }
+      browserSttFinishAndTeardown();
     }
   };
   recognition.onerror = (event) => {
     logError("Browser STT error", event?.error || event);
+    // Some errors (not-allowed, network, ...) may not be followed by an onend, which
+    // would leave browserSttActive stuck true and make the speech/push-to-talk buttons
+    // unresponsive until a page reload. Schedule a fallback: if the browser has not
+    // delivered an onend shortly afterwards (which tears down or restarts cleanly and
+    // cancels this timer), release the stuck state ourselves.
+    scheduleBrowserSttErrorFallback();
   };
   recognition.onresult = (event) => {
     let finalText = "";
@@ -1308,6 +1385,8 @@ async function startBrowserStt({ onFinal, keepAlive = false }) {
 
 function stopBrowserStt() {
   browserSttKeepAlive = false;
+  browserSttUserStopped = true;
+  activePushToTalkContext = null;
   // Flush any pending final transcript immediately instead of discarding it, so a
   // push-to-talk release doesn't lose the last spoken result.
   if (browserSttPendingTimer) {
@@ -1405,6 +1484,7 @@ function stopBrowserDictation(config) {
 
 // Push-to-talk driven by the browser SpeechRecognition API.
 function startBrowserPushToTalk(config) {
+  activePushToTalkContext = config?.context || activePushToTalkContext;
   config.onRecordingStart?.();
   return startBrowserStt({
     onFinal: async (transcript) => {
@@ -1416,6 +1496,7 @@ function startBrowserPushToTalk(config) {
 }
 
 function stopBrowserPushToTalk(config) {
+  activePushToTalkContext = null;
   stopBrowserStt();
   config?.onUploadEnd?.();
 }
@@ -1848,6 +1929,7 @@ function registerPushToTalkButton(button, context) {
     setState("recording");
     const config = buildPushToTalkConfig(context);
     state.browserSttConfig = config;
+    activePushToTalkContext = context;
     let started;
     if (browserSttSupports()) {
       started = await startBrowserPushToTalk(config);
@@ -1856,6 +1938,7 @@ function registerPushToTalkButton(button, context) {
     }
     if (!started) {
       setState("idle");
+      activePushToTalkContext = null;
       if (activePointerId !== null && button.releasePointerCapture) {
         try {
           button.releasePointerCapture(activePointerId);
@@ -1869,6 +1952,7 @@ function registerPushToTalkButton(button, context) {
 
   const endHandler = (event) => {
     event.preventDefault();
+    activePushToTalkContext = null;
     if (activePointerId !== null && button.releasePointerCapture) {
       try {
         button.releasePointerCapture(activePointerId);
