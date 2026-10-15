@@ -2,6 +2,7 @@ import { apiRequest } from "./api-client.js";
 import { state } from "./state.js";
 import { logError } from "./activity-log.js";
 import { selectors } from "./selectors.js";
+import { getProjectById } from "./projects.js";
 
 let agentDefinitions = [];
 const agentState = {};
@@ -173,12 +174,17 @@ async function runAgent(def, messages) {
   s.pending = true;
   renderAgentsBar();
 
+  const project =
+    getProjectById(state.conversationProjectId) ||
+    getProjectById(state.selectedProjectId);
+
   try {
     const response = await apiRequest("/agent", {
       method: "POST",
       body: JSON.stringify({
         messages,
         system_prompt: def.system_prompt,
+        project_system_prompt: project?.system_prompt || "",
       }),
     });
 

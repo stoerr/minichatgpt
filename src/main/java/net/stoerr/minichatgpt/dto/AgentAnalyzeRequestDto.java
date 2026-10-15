@@ -9,5 +9,7 @@ import java.util.List;
 public record AgentAnalyzeRequestDto(
     List<AgentMessageDto> messages,
     @JsonProperty("system_prompt")
-    String systemPrompt
+    String systemPrompt,
+    @JsonProperty("project_system_prompt")
+    String projectSystemPrompt
 ) {}
