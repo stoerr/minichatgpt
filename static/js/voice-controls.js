@@ -1420,6 +1420,58 @@ function stopBrowserPushToTalk(config) {
   config?.onUploadEnd?.();
 }
 
+// Keep the screen awake while dictating so it does not turn off mid-sentence on
+// phones. The Screen Wake Lock is only available over HTTPS and in secure contexts;
+// when unsupported we simply skip it. A wake lock is released automatically when the
+// tab loses visibility, so we drop our reference then instead of re-acquiring.
+let dictationWakeLockSentinel = null;
+let dictationWakeLockVisibilityHandler = null;
+
+function canRequestWakeLock() {
+  return typeof navigator !== "undefined" && typeof navigator.wakeLock?.request === "function";
+}
+
+async function requestDictationWakeLock() {
+  if (dictationWakeLockSentinel || !canRequestWakeLock()) {
+    return;
+  }
+  try {
+    const sentinel = await navigator.wakeLock.request("screen");
+    dictationWakeLockSentinel = sentinel;
+    sentinel.addEventListener("release", () => {
+      if (dictationWakeLockSentinel === sentinel) {
+        dictationWakeLockSentinel = null;
+      }
+    });
+    if (document.hidden) {
+      releaseDictationWakeLock();
+    }
+    if (!dictationWakeLockVisibilityHandler) {
+      dictationWakeLockVisibilityHandler = () => {
+        if (document.hidden) {
+          releaseDictationWakeLock();
+        }
+      };
+      document.addEventListener("visibilitychange", dictationWakeLockVisibilityHandler);
+    }
+  } catch (_) {
+    // Wake lock unavailable or rejected by the browser; dictation still works without it.
+    dictationWakeLockSentinel = null;
+  }
+}
+
+function releaseDictationWakeLock() {
+  const sentinel = dictationWakeLockSentinel;
+  dictationWakeLockSentinel = null;
+  if (sentinel) {
+    sentinel.release?.().catch(() => {});
+  }
+  if (dictationWakeLockVisibilityHandler) {
+    document.removeEventListener("visibilitychange", dictationWakeLockVisibilityHandler);
+    dictationWakeLockVisibilityHandler = null;
+  }
+}
+
 function buildDictationConfig(options = {}) {
   const beforeCursor = options.beforeCursor ?? "";
   const afterCursor = options.afterCursor ?? "";
@@ -1434,15 +1486,18 @@ function buildDictationConfig(options = {}) {
     promptContext,
     onRecordingStart: () => {
       setDictationButtonState(statusButton, { text: "Stop", danger: true });
+      requestDictationWakeLock();
     },
     onRecordingStop: () => {
       setDictationButtonState(statusButton, { text: "Processing...", disabled: true });
+      releaseDictationWakeLock();
     },
     onUploadStart: () => {
       setDictationButtonState(statusButton, { text: "Transcribing..." });
     },
     onUploadEnd: () => {
       resetSpeechButton(statusButton, buttonLabel);
+      releaseDictationWakeLock();
     },
     onTranscript: async (text) => {
       const transcript = text || "";
