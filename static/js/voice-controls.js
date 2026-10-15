@@ -1345,6 +1345,29 @@ async function startBrowserDictation(config) {
         const value = inputEl.value || "";
         const insertAt =
           typeof inputEl.selectionStart === "number" ? Math.min(inputEl.selectionStart, value.length) : value.length;
+        // On Android the platform recognizer may already have inserted the transcript
+        // into the focused target field and repeats final results after a restart. Only
+        // insert it ourselves when it is not already there, otherwise the text would be
+        // duplicated. Never apply this check on desktop, where we are the only inserter
+        // and a user might legitimately dictate the same short text twice.
+        const text = transcript.trim();
+        const before = value.slice(0, insertAt);
+        const after = value.slice(insertAt);
+        const alreadyPresent =
+          IS_ANDROID &&
+          text.length > 0 &&
+          (before.slice(-text.length).toLowerCase().endsWith(text.toLowerCase()) ||
+            after.slice(0, text.length).toLowerCase().startsWith(text.toLowerCase()));
+        if (alreadyPresent) {
+          const caret = insertAt + text.length;
+          try {
+            inputEl.setSelectionRange(caret, caret);
+          } catch (_) {
+            // ignore
+          }
+          inputEl.focus();
+          return;
+        }
         let insertion = transcript;
         const beforeChar = value.slice(Math.max(0, insertAt - 1), insertAt);
         if (beforeChar && !/\s/.test(beforeChar) && !/^\s/.test(transcript)) {
@@ -1712,6 +1735,18 @@ export async function startDictationForTarget({ input, button }) {
   const selectionEnd = typeof targetInput.selectionEnd === "number" ? targetInput.selectionEnd : selectionStart;
   const beforeCursor = existingValue.slice(0, selectionStart);
   const afterCursor = existingValue.slice(selectionEnd);
+  // Focus the target field before starting recognition. On Android the platform speech
+  // recognizer inserts the transcript into the active input element, so if the last
+  // focused field was the chat input the dictated text would land there instead of in
+  // the requested target (e.g. the canvas editor). Focusing the target keeps it correct.
+  try {
+    targetInput.focus();
+    if (typeof targetInput.setSelectionRange === "function") {
+      targetInput.setSelectionRange(selectionStart, selectionEnd);
+    }
+  } catch (_) {
+    // ignore focus/selection errors
+  }
   const promptContext = beforeCursor ? beforeCursor.slice(-500) : "";
   const dictationConfig = buildDictationConfig({
     beforeCursor,
