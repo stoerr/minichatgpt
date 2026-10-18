@@ -57,17 +57,18 @@ function renderAgentsBar() {
 
       if (!def.enabled) {
         // Switched-off agents stay visible but are clearly greyed out (no
-        // colour, dimmed) and do not run. The heavy greying makes them read as
-        // "off", in contrast to an enabled agent that is merely idle.
+        // colour, dimmed) and do not run automatically. The heavy greying
+        // makes them read as "off", in contrast to an enabled agent that is
+        // merely idle. Clicking still triggers a one-shot run.
         btn.className = "btn btn-sm btn-outline-secondary agent-off";
-        btn.disabled = true;
-        btn.title = `${def.name}: switched off`;
+        btn.title = `${def.name}: switched off — click to run`;
         btn.textContent = def.icon;
         const offMark = document.createElement("span");
         offMark.className = "agent-off-mark";
         offMark.textContent = "✕";
         offMark.setAttribute("aria-hidden", "true");
         btn.appendChild(offMark);
+        btn.addEventListener("click", () => runAgentManual(def));
       } else if (s.pending) {
         btn.className = "btn btn-sm btn-outline-secondary";
         btn.disabled = true;
@@ -189,6 +190,30 @@ export async function notifyAgentsOfNewMessages(messages) {
   await Promise.all(
     agentDefinitions.filter((def) => def.enabled).map((def) => runAgent(def, messageFilter))
   );
+}
+
+async function runAgentManual(def) {
+  const s = agentState[def.id];
+  if (s.pending) return;
+
+  // Fetch the current conversation so we have the full message history.
+  let messages = [];
+  try {
+    const convo = await apiRequest(`/conversations/${state.conversationId}`);
+    messages = convo.messages || [];
+  } catch (error) {
+    logError(`Failed to load conversation for ${def.name}`, error);
+    return;
+  }
+
+  // Only consider user and assistant messages.
+  const messageFilter = messages
+    .filter((m) => m.role === "user" || m.role === "assistant")
+    .map((m) => ({ role: m.role || "user", content: m.content || "" }));
+
+  if (messageFilter.length === 0) return;
+
+  await runAgent(def, messageFilter);
 }
 
 async function runAgent(def, messages) {
