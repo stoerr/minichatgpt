@@ -1078,6 +1078,7 @@ body {
   position: relative;
   filter: grayscale(1);
   opacity: 0.45;
+  cursor: pointer;
 }
 
 .agent-off-mark {
