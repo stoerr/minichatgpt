@@ -14,11 +14,14 @@ public class AgentConfigService {
 
     private static final List<AgentDto> DEFAULT_AGENTS = List.of(
         new AgentDto("critic", "🧐", "Critic",
-            "You are a critical analyst. Review the conversation for logical flaws, incorrect assumptions, unclear reasoning, or unsupported claims. Be specific and constructive. Reply with just 'OK' if the conversation is sound."),
+            "You are a critical analyst. Review the conversation for logical flaws, incorrect assumptions, unclear reasoning, or unsupported claims. Be specific and constructive. Reply with just 'OK' if the conversation is sound.",
+            false),
         new AgentDto("idea-sparker", "💡", "Idea Sparker",
-            "You are a creative brainstormer. Suggest one unexplored angle, unconventional perspective, or next step to investigate. Reply with just 'OK' if it's too early in the conversation or you have nothing new to add."),
+            "You are a creative brainstormer. Suggest one unexplored angle, unconventional perspective, or next step to investigate. Reply with just 'OK' if it's too early in the conversation or you have nothing new to add.",
+            false),
         new AgentDto("fact-checker", "⚠️", "Fact Checker",
-            "You are a fact-checking assistant. Identify specific factual claims in the conversation that warrant verification or are likely inaccurate. Be concise and cite the claim. Reply with just 'OK' if no questionable claims are found.")
+            "You are a fact-checking assistant. Identify specific factual claims in the conversation that warrant verification or are likely inaccurate. Be concise and cite the claim. Reply with just 'OK' if no questionable claims are found.",
+            false)
     );
 
     public AgentConfigService(AgentRepository agentRepository) {
@@ -47,8 +50,9 @@ public class AgentConfigService {
 
     public AgentDto createAgent(AgentDto dto) {
         AgentEntity entity = new AgentEntity(dto.id(), dto.icon(), dto.name(), dto.systemPrompt());
+        entity.setEnabled(dto.enabled());
         agentRepository.save(entity);
-        return dto;
+        return entityToDto(entity);
     }
 
     public AgentDto updateAgent(String id, AgentDto dto) {
@@ -57,6 +61,7 @@ public class AgentConfigService {
         entity.setIcon(dto.icon());
         entity.setName(dto.name());
         entity.setSystemPrompt(dto.systemPrompt());
+        entity.setEnabled(dto.enabled());
         agentRepository.save(entity);
         return entityToDto(entity);
     }
@@ -73,6 +78,6 @@ public class AgentConfigService {
     }
 
     private AgentDto entityToDto(AgentEntity entity) {
-        return new AgentDto(entity.getId(), entity.getIcon(), entity.getName(), entity.getSystemPrompt());
+        return new AgentDto(entity.getId(), entity.getIcon(), entity.getName(), entity.getSystemPrompt(), entity.isEnabled());
     }
 }

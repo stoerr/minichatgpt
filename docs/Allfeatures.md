@@ -28,6 +28,7 @@ spaeter wiederfinden moechten.
 - Die Agenten lassen sich ueber das Zahnrad-Icon (⚙) konfigurieren: hinzufuegen, bearbeiten, loeschen oder auf Standardwerte zuruecksetzen.
 - Das Konfigurations-Icon ist auch ohne aktive Konversation und ohne vorhandene Agenten erreichbar, damit Agenten jederzeit wieder hinzugefuegt werden koennen.
 - Die Agenten erhalten zusaetzlich zu ihrer eigenen System-Prompt auch die System-Prompt des aktiven Projekts, damit sie denselben Kontext wie der Haupt-Chat haben.
+- Jeder Agent kann einzeln ein- bzw. ausgeschaltet werden (Standard: ausgeschaltet). Ausgeschaltete Agenten werden im Agenten-Balken ausgegraut angezeigt und analysieren keine Nachrichten. Der Umschalter befindet sich im Konfigurationsfenster und wird erst beim Speichern (&quot;Save &amp; Close&quot;) wirksam.
 
 ## Dokumente pro Projekt
 - Du kannst Text- oder Markdown-Dateien in ein Projekt hochladen.

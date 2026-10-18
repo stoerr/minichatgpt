@@ -1070,3 +1070,32 @@ body {
   color: var(--text);
   border-color: var(--accent);
 }
+
+/* A switched-off agent in the agent bar: dim the coloured emoji icon to grey
+   and overlay a small ✕ mark, so "off" reads clearly against an enabled agent
+   that is merely idle (full-colour outline button). */
+.agent-off {
+  position: relative;
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.agent-off-mark {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 15px;
+  height: 15px;
+  line-height: 13px;
+  border-radius: 50%;
+  background: #6c757d;
+  color: #fff;
+  font-size: 10px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.night-mode .agent-off-mark {
+  background: var(--text);
+  color: var(--bg, #1a2332);
+}

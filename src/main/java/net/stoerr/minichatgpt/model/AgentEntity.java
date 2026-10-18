@@ -21,6 +21,9 @@ public class AgentEntity {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String systemPrompt;
 
+    @Column(nullable = false)
+    private boolean enabled;
+
     public AgentEntity() {
     }
 
@@ -29,6 +32,7 @@ public class AgentEntity {
         this.icon = icon;
         this.name = name;
         this.systemPrompt = systemPrompt;
+        this.enabled = false;
     }
 
     public String getId() {
@@ -61,5 +65,13 @@ public class AgentEntity {
 
     public void setSystemPrompt(String systemPrompt) {
         this.systemPrompt = systemPrompt;
+    }
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
     }
 }
