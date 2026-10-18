@@ -20,9 +20,16 @@ export async function initializeAgentsUi() {
 
 async function loadAgents() {
   try {
-    agentDefinitions = await apiRequest("/agents");
+    // Append a timestamp so the browser never serves a stale GET that
+    // predates the V9 enabled column (H2 with ddl-auto:none means there's
+    // no fallback if the column truly doesn't exist yet).
+    agentDefinitions = await apiRequest("/agents?t=" + Date.now());
     for (const def of agentDefinitions) {
-      agentState[def.id] = { message: null, pending: false };
+      // Preserve any in-progress pending/message state for agents we already
+      // know about; only init state for newly added agents.
+      if (!agentState[def.id]) {
+        agentState[def.id] = { message: null, pending: false };
+      }
     }
   } catch (error) {
     logError("Failed to load agents", error);
@@ -48,7 +55,20 @@ function renderAgentsBar() {
       const btn = document.createElement("button");
       btn.type = "button";
 
-      if (s.pending) {
+      if (!def.enabled) {
+        // Switched-off agents stay visible but are clearly greyed out (no
+        // colour, dimmed) and do not run. The heavy greying makes them read as
+        // "off", in contrast to an enabled agent that is merely idle.
+        btn.className = "btn btn-sm btn-outline-secondary agent-off";
+        btn.disabled = true;
+        btn.title = `${def.name}: switched off`;
+        btn.textContent = def.icon;
+        const offMark = document.createElement("span");
+        offMark.className = "agent-off-mark";
+        offMark.textContent = "✕";
+        offMark.setAttribute("aria-hidden", "true");
+        btn.appendChild(offMark);
+      } else if (s.pending) {
         btn.className = "btn btn-sm btn-outline-secondary";
         btn.disabled = true;
         btn.title = `${def.name}: analyzing…`;
@@ -166,7 +186,9 @@ export async function notifyAgentsOfNewMessages(messages) {
     content: m.content || "",
   }));
 
-  await Promise.all(agentDefinitions.map((def) => runAgent(def, messageFilter)));
+  await Promise.all(
+    agentDefinitions.filter((def) => def.enabled).map((def) => runAgent(def, messageFilter))
+  );
 }
 
 async function runAgent(def, messages) {
@@ -207,7 +229,16 @@ export function resetAgents() {
   renderAgentsBar();
 }
 
-function openAgentEditor() {
+async function openAgentEditor() {
+  // Load the latest agent state from the server before showing the editor, so
+  // the checkboxes always reflect what is actually persisted (not a stale
+  // in-memory copy). The settings button is disabled while this is in flight.
+  try {
+    await loadAgents();
+    renderAgentsBar();
+  } catch (error) {
+    logError("Failed to load agents", error);
+  }
   const modal = createEditorModal();
   document.body.appendChild(modal);
   modal.addEventListener("close", () => modal.remove(), { once: true });
@@ -229,6 +260,7 @@ function createEditorModal() {
         <table class="table table-sm">
           <thead>
             <tr>
+              <th></th>
               <th>Icon</th>
               <th>Name</th>
               <th>System Prompt</th>
@@ -294,6 +326,9 @@ function populateAgentTable(dialog) {
     row.dataset.agentId = def.id;
     row.innerHTML = `
       <td>
+        <input type="checkbox" class="form-check-input agent-enabled" ${def.enabled ? "checked" : ""} title="Enable agent">
+      </td>
+      <td>
         <input type="text" class="form-control form-control-sm agent-icon" value="${escapeHtml(def.icon)}" style="width: 60px;" maxlength="2">
       </td>
       <td>
@@ -322,6 +357,9 @@ function addAgentRow(dialog) {
   const row = document.createElement("tr");
   row.dataset.agentId = newId;
   row.innerHTML = `
+    <td>
+      <input type="checkbox" class="form-check-input agent-enabled" title="Enable agent">
+    </td>
     <td>
       <input type="text" class="form-control form-control-sm agent-icon" value="🔧" style="width: 60px;" maxlength="2">
     </td>
@@ -353,13 +391,14 @@ async function saveAgents(dialog) {
     const icon = row.querySelector(".agent-icon").value.trim();
     const name = row.querySelector(".agent-name").value.trim();
     const systemPrompt = row.querySelector(".agent-prompt").value.trim();
+    const enabled = row.querySelector(".agent-enabled").checked;
 
     if (!icon || !name || !systemPrompt) {
       alert("All fields are required");
       return false;
     }
 
-    agents.push({ id, icon, name, system_prompt: systemPrompt });
+    agents.push({ id, icon, name, system_prompt: systemPrompt, enabled });
   }
 
   try {

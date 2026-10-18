@@ -7,5 +7,6 @@ public record AgentDto(
     String icon,
     String name,
     @JsonProperty("system_prompt")
-    String systemPrompt
+    String systemPrompt,
+    boolean enabled
 ) {}

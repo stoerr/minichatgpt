@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -69,6 +70,50 @@ class ApiIntegrationTest {
         assertThat(result.getResponse().getStatus()).isEqualTo(401);
         assertThat(objectMapper.readTree(result.getResponse().getContentAsByteArray()).path("detail").asText())
                 .isEqualTo("Invalid or missing X-APP-TOKEN header");
+    }
+
+    @Test
+    void agentsDefaultToDisabledAndPersistEnabledFlag() throws Exception {
+        // Defaults are seeded on startup and are all disabled.
+        MvcResult initial = mockMvc.perform(get("/api/agents")
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        assertThat(initial.getResponse().getStatus()).isEqualTo(200);
+        JsonNode agents = objectMapper.readTree(initial.getResponse().getContentAsByteArray());
+        assertThat(agents.size()).isGreaterThan(0);
+        for (JsonNode agent : agents) {
+            assertThat(agent.path("enabled").asBoolean()).isFalse();
+        }
+
+        // Updating an agent with enabled=true persists the flag.
+        JsonNode critic = agents.get(0);
+        String body = objectMapper.writeValueAsString(objectMapper.createObjectNode()
+                .put("id", critic.path("id").asText())
+                .put("icon", critic.path("icon").asText())
+                .put("name", critic.path("name").asText())
+                .put("system_prompt", critic.path("system_prompt").asText())
+                .put("enabled", true));
+
+        MvcResult updated = mockMvc.perform(put("/api/agents/" + critic.path("id").asText())
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andReturn();
+        assertThat(updated.getResponse().getStatus()).isEqualTo(200);
+        assertThat(objectMapper.readTree(updated.getResponse().getContentAsByteArray()).path("enabled").asBoolean()).isTrue();
+
+        // Reading back reflects the persisted flag.
+        MvcResult reloaded = mockMvc.perform(get("/api/agents")
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        JsonNode reloadedAgents = objectMapper.readTree(reloaded.getResponse().getContentAsByteArray());
+        for (JsonNode agent : reloadedAgents) {
+            if (agent.path("id").asText().equals(critic.path("id").asText())) {
+                assertThat(agent.path("enabled").asBoolean()).isTrue();
+            } else {
+                assertThat(agent.path("enabled").asBoolean()).isFalse();
+            }
+        }
     }
 
     @Test

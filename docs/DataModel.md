@@ -91,6 +91,14 @@ erDiagram
         timestamp created_at
         timestamp updated_at
     }
+
+    agents {
+        string id PK
+        string icon
+        string name
+        string system_prompt
+        boolean enabled
+    }
 ```
 
 ## Notes
