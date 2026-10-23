@@ -1144,6 +1144,12 @@ export function registerChatEvents() {
     typeof window.matchMedia === "function" &&
     window.matchMedia("(pointer: coarse)").matches;
 
+  // Prevent native form submission (Send button is type="submit") from reloading the page.
+  selectors.messageForm?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitMessage();
+  });
+
   if (!isTouchDevice) {
     // Desktop with physical keyboard: Enter submits, Shift+Enter adds newline.
     selectors.messageInput.addEventListener("keydown", (event) => {
