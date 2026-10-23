@@ -269,6 +269,14 @@ body {
   margin-right: 0.5rem;
 }
 
+.canvas-controls .btn {
+  border: 1px solid #6c757d;
+}
+
+.night-mode .canvas-controls .btn {
+  border-color: var(--border);
+}
+
 .canvas-linked-document {
   min-height: 1.25rem;
 }
