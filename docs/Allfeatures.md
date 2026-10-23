@@ -52,7 +52,12 @@ spaeter wiederfinden moechten.
 - Ereignisse der Browser-Spracherkennung (Start, Ende, Neustart, Transkripte) werden im
   Aktivitaets-Log protokolliert.
 - Diktat-Transkripte werden waehrend des Sprechens live als provisorischer Text eingefuegt
-  (interim results) und nach jeder finalen Erkennung am Einfuegepunkt uebernommen.
+  (interim results) und nach jeder finalen Erkennung am Einfuegepunkt uebernommen; jeder
+  gesprochene Abschnitt wird angehaengt statt vorherige Abschnitte zu ersetzen.
+- Das Diktat fuegt in das Ziel-Feld ein, ueber dem der Diktat-Button liegt (Chat-Eingabe oder
+  Canvas-Editor), nicht in ein anderes Eingabefeld.
+- Push-to-talk zeigt beim gehaltenen Button (inline) das Transkript ebenfalls live in der
+  Chat-Eingabe an.
 
 ## UI und Bedienung
 - Sidebar und Chatbereich sind getrennt; die Trennlinie ist mit der Maus verschiebbar.
