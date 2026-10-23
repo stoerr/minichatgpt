@@ -51,6 +51,8 @@ spaeter wiederfinden moechten.
   eingefuegt, auch wenn die Erkennung kumulative Ergebnisse oder Neustarts liefert.
 - Ereignisse der Browser-Spracherkennung (Start, Ende, Neustart, Transkripte) werden im
   Aktivitaets-Log protokolliert.
+- Diktat-Transkripte werden waehrend des Sprechens live als provisorischer Text eingefuegt
+  (interim results) und nach jeder finalen Erkennung am Einfuegepunkt uebernommen.
 
 ## UI und Bedienung
 - Sidebar und Chatbereich sind getrennt; die Trennlinie ist mit der Maus verschiebbar.
