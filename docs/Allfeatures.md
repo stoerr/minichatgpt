@@ -53,9 +53,17 @@ spaeter wiederfinden moechten.
   Aktivitaets-Log protokolliert.
 - Diktat-Transkripte werden waehrend des Sprechens live als provisorischer Text eingefuegt
   (interim results) und nach jeder finalen Erkennung am Einfuegepunkt uebernommen; jeder
-  gesprochene Abschnitt wird angehaengt statt vorherige Abschnitte zu ersetzen.
+  gesprochene Abschnitt wird angehaengt statt vorherige Abschnitte zu ersetzen, und der
+  provisorische Text waechst kontinuierlich, statt sich wortweise selbst zu ueberschreiben.
+- Das Eingabefeld wird beim Diktat automatisch gescrollt, sodass der gerade eingefuegte Text
+  sichtbar bleibt.
 - Das Diktat fuegt in das Ziel-Feld ein, ueber dem der Diktat-Button liegt (Chat-Eingabe oder
   Canvas-Editor), nicht in ein anderes Eingabefeld.
+- Wird eine laufende Diktat-Erkennung ueber einen anderen Button gestoppt als den, ueber den sie
+  gestartet wurde (z. B. Diktat auf dem Canvas, Stop ueber den Chat-Speech-Button), wird auch der
+  gestoppte Button wieder zurueckgesetzt statt bei "Processing..." haengen zu bleiben.
+- Die Nachricht wird ueber den "Send"-Button verschickt, ohne dass die Seite neu geladen wird
+  (das Formular verhindert seine native Neuauslieferung).
 - Push-to-talk zeigt beim gehaltenen Button (inline) das Transkript ebenfalls live in der
   Chat-Eingabe an.
 
