@@ -1462,6 +1462,20 @@ function stopBrowserStt() {
   }
 }
 
+// Given a raw (cumulative) transcript from the recognizer, return the portion that has
+// not yet been committed. The browser's onresult is cumulative and, notably after the
+// session restarts between utterances (dictation runs keepAlive), it re-delivers text we
+// have already accepted. `acceptedTranscript` holds the raw transcript we have folded in,
+// so we strip that exact prefix to keep rendering both interim and final monotonic
+// instead of duplicating the already-committed text.
+function newTranscriptPortion(text, acceptedTranscript) {
+  let tail = text;
+  if (acceptedTranscript && text.startsWith(acceptedTranscript)) {
+    tail = text.slice(acceptedTranscript.length).trim();
+  }
+  return tail;
+}
+
 // Dictation driven by the browser SpeechRecognition API.
 async function startBrowserDictation(config) {
   const inputEl = config.targetInput || selectors.messageInput;
@@ -1500,12 +1514,19 @@ async function startBrowserDictation(config) {
 
   // Render the field as before + committed + interim + after. The interim argument is
   // the provisional text to show at the insertion point; pass "" to show only committed.
+  // When a stripped interim tail no longer carries its leading space, reinsert one so the
+  // word bound between committed and the live transcript stays visible.
   const render = (interim) => {
     if (!inputEl) {
       return;
     }
-    inputEl.value = `${beforeText}${committed}${interim || ""}${afterText}`;
-    const caret = beforeText.length + committed.length + (interim ? interim.length : 0);
+    const tail = interim || "";
+    let insertion = tail;
+    if (committed && !/\s$/.test(committed) && !/^\s/.test(tail)) {
+      insertion = ` ${tail}`;
+    }
+    inputEl.value = `${beforeText}${committed}${insertion}${afterText}`;
+    const caret = beforeText.length + committed.length + insertion.length;
     setCaret(caret);
     try {
       inputEl.focus();
@@ -1522,7 +1543,9 @@ async function startBrowserDictation(config) {
     },
     onInterim: async (interim) => {
       // Show the current provisional transcript live while the user is still talking.
-      render(interim.trim());
+      // The interim can re-deliver already-committed text (after a restart), so render
+      // only the newly-spoken tail to avoid a duplicated prefix.
+      render(newTranscriptPortion((interim || "").trim(), acceptedTranscript));
     },
     onFinal: async (transcript) => {
       if (!transcript) {
@@ -1532,10 +1555,7 @@ async function startBrowserDictation(config) {
       // Only fold in the part not already accepted. The browser re-delivers already
       // recognised text (cumulative onresult, or a full repeat after a restart), so if
       // the new transcript starts with what we already folded in, take only the suffix.
-      let delta = text;
-      if (acceptedTranscript && text.startsWith(acceptedTranscript)) {
-        delta = text.slice(acceptedTranscript.length).trim();
-      }
+      const delta = newTranscriptPortion(text, acceptedTranscript);
       if (delta) {
         if (committed && !/\s$/.test(committed) && !/^\s/.test(delta)) {
           committed += " ";
@@ -1587,8 +1607,13 @@ function startBrowserPushToTalk(config) {
     if (!input) {
       return;
     }
-    input.value = `${beforeText}${committed}${interim || ""}${afterText}`;
-    const caret = beforeText.length + committed.length + (interim ? interim.length : 0);
+    const tail = interim || "";
+    let insertion = tail;
+    if (committed && !/\s$/.test(committed) && !/^\s/.test(tail)) {
+      insertion = ` ${tail}`;
+    }
+    input.value = `${beforeText}${committed}${insertion}${afterText}`;
+    const caret = beforeText.length + committed.length + insertion.length;
     try {
       input.setSelectionRange(caret, caret);
     } catch (_) {
@@ -1603,17 +1628,16 @@ function startBrowserPushToTalk(config) {
 
   return startBrowserStt({
     onInterim: (interim) => {
-      // Show the transcript live while the button is held, as it is spoken.
+      // Show the transcript live while the button is held, as it is spoken. Only the
+      // not-yet-committed tail is rendered, so a restart re-delivering accepted text
+      // does not duplicate it.
       if (live) {
-        render(interim.trim());
+        render(newTranscriptPortion((interim || "").trim(), acceptedTranscript));
       }
     },
     onFinal: async (transcript) => {
       const text = (transcript || "").trim();
-      let delta = text;
-      if (acceptedTranscript && text.startsWith(acceptedTranscript)) {
-        delta = text.slice(acceptedTranscript.length).trim();
-      }
+      const delta = newTranscriptPortion(text, acceptedTranscript);
       if (delta) {
         if (committed && !/\s$/.test(committed) && !/^\s/.test(delta)) {
           committed += " ";
