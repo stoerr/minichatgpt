@@ -1394,7 +1394,12 @@ async function startBrowserStt({ onFinal, onInterim, onSessionEnd, keepAlive = f
     // so text appears while the user is still talking. Interim text is provisional
     // and will be replaced as the browser refines it.
     if (browserSttOnInterim && interimText) {
-      browserSttOnInterim(interimText).catch((error) => logError("Browser STT interim dispatch failed", error));
+      // The callback may be async (dictation) or sync (push-to-talk): only attach a
+      // rejection handler when it actually returned a Promise.
+      const interimResult = browserSttOnInterim(interimText);
+      if (interimResult && typeof interimResult.catch === "function") {
+        interimResult.catch((error) => logError("Browser STT interim dispatch failed", error));
+      }
     }
     const trimmed = finalText.trim();
     if (!trimmed) {
@@ -1627,7 +1632,7 @@ function startBrowserPushToTalk(config) {
   };
 
   return startBrowserStt({
-    onInterim: (interim) => {
+    onInterim: async (interim) => {
       // Show the transcript live while the button is held, as it is spoken. Only the
       // not-yet-committed tail is rendered, so a restart re-delivering accepted text
       // does not duplicate it.
