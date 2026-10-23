@@ -1297,11 +1297,26 @@ async function startBrowserStt({ onFinal, keepAlive = false }) {
   if (browserSttStarting) {
     return false;
   }
+  // Always stop any previous recognition before creating a new instance.
+  // The browser may have ended the session but left the old object alive
+  // (onend hasn't fired yet), which would otherwise lead to two concurrent
+  // recognitions.
+  if (browserSttRecognition) {
+    try {
+      browserSttRecognition.stop();
+    } catch (_) {
+      // ignore
+    }
+  }
+  browserSttTeardown();
   browserSttStarting = true;
   browserSttUserStopped = false;
   const Ctor = getSpeechRecognitionCtor();
   const recognition = new Ctor();
-  recognition.continuous = false;
+  // Always use continuous=true so the browser does not auto-end the session
+  // after a single utterance / short silence.  Results are collected via
+  // onresult and dispatched only when stopBrowserStt() is called.
+  recognition.continuous = true;
   recognition.interimResults = false;
   recognition.lang = getVoiceLang();
   browserSttOnFinal = typeof onFinal === "function" ? onFinal : null;
@@ -1378,6 +1393,10 @@ async function startBrowserStt({ onFinal, keepAlive = false }) {
   } catch (error) {
     logError("Browser STT failed to start", error);
     browserSttTeardown();
+    return false;
+  }
+  browserSttStarting = false;
+  if (!browserSttRecognition) {
     return false;
   }
   return true;
