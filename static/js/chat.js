@@ -1140,16 +1140,27 @@ export function registerChatEvents() {
   selectors.jumpToBottomBtn?.addEventListener("click", jumpToBottom);
   selectors.jumpToPreviousMessageBtn?.addEventListener("click", jumpToPreviousMessage);
   selectors.jumpToNextMessageBtn?.addEventListener("click", jumpToNextMessage);
-  selectors.messageForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-    submitMessage();
-  });
-  selectors.messageInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && event.shiftKey) {
+  const isTouchDevice =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches;
+
+  if (!isTouchDevice) {
+    // Desktop with physical keyboard: Enter submits, Shift+Enter adds newline.
+    selectors.messageInput.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
       event.preventDefault();
+      if (event.shiftKey) {
+        // Shift+Enter inserts a newline instead of submitting.
+        const start = selectors.messageInput.selectionStart;
+        const end = selectors.messageInput.selectionEnd;
+        const value = selectors.messageInput.value;
+        selectors.messageInput.value = value.slice(0, start) + "\n" + value.slice(end);
+        selectors.messageInput.selectionStart = selectors.messageInput.selectionEnd = start + 1;
+        return;
+      }
       submitMessage();
-    }
-  });
+    });
+  }
   selectors.cancelEditBtn?.addEventListener("click", () => {
     clearEditingContext();
     selectors.messageInput.value = "";
