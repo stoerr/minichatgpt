@@ -1585,9 +1585,9 @@ async function startBrowserDictation(config) {
 
 function stopBrowserDictation(config) {
   stopBrowserStt();
-  config.onRecordingStop?.();
-  config.onUploadEnd?.();
-  resetSpeechButton(config.statusButton, config.buttonLabel || "🎤 Speech");
+  config?.onRecordingStop?.();
+  config?.onUploadEnd?.();
+  resetSpeechButton(config?.statusButton, config?.buttonLabel || "🎤 Speech");
 }
 
 // Push-to-talk driven by the browser SpeechRecognition API.
