@@ -46,6 +46,11 @@ spaeter wiederfinden moechten.
   wird, wird der Zustand automatisch zurueckgesetzt, damit Speech- und Push-to-talk-Button
   weiterhin ansprechbar bleiben und nicht erst nach einem Neuladen der Seite wieder
   funktionieren.
+- Die Diktat-Erkennung (Browser-Spracherkennung) ersetzt den abgeschickten Text nicht, sondern
+  haengt neu Gesprochenes an: bereits erkannte und eingefuegte Textteile werden nicht erneut
+  eingefuegt, auch wenn die Erkennung kumulative Ergebnisse oder Neustarts liefert.
+- Ereignisse der Browser-Spracherkennung (Start, Ende, Neustart, Transkripte) werden im
+  Aktivitaets-Log protokolliert.
 
 ## UI und Bedienung
 - Sidebar und Chatbereich sind getrennt; die Trennlinie ist mit der Maus verschiebbar.

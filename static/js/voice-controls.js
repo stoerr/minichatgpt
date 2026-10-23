@@ -1323,6 +1323,7 @@ async function startBrowserStt({ onFinal, keepAlive = false }) {
   browserSttKeepAlive = keepAlive;
 
   recognition.onstart = () => {
+    logEvent("Browser speech recognition session started");
     browserSttActive = true;
     browserSttStarting = false;
   };
@@ -1334,6 +1335,7 @@ async function startBrowserStt({ onFinal, keepAlive = false }) {
       // Keep listening. This covers dictation (browser may end between utterances and
       // Android repeats results on restart) and push-to-talk while the button is still
       // held — so an unexpected end no longer drops the session on its own.
+      logEvent("Browser speech recognition ended; restarting");
       setTimeout(() => {
         if (browserSttShouldRestartOnEnd() && !browserSttRecognition) {
           startBrowserStt({ onFinal: browserSttOnFinal, keepAlive: browserSttKeepAlive });
@@ -1343,6 +1345,7 @@ async function startBrowserStt({ onFinal, keepAlive = false }) {
       // Recognition finished (e.g. push-to-talk release, or the browser ended the
       // session on its own). Flush any pending final result so the last spoken
       // utterance is not lost, then tear down cleanly.
+      logEvent("Browser speech recognition ended");
       browserSttKeepAlive = false;
       browserSttFinishAndTeardown();
     }
@@ -1406,6 +1409,7 @@ function stopBrowserStt() {
   browserSttKeepAlive = false;
   browserSttUserStopped = true;
   activePushToTalkContext = null;
+  logEvent("Browser speech recognition stopped");
   // Flush any pending final transcript immediately instead of discarding it, so a
   // push-to-talk release doesn't lose the last spoken result.
   if (browserSttPendingTimer) {
@@ -1433,6 +1437,13 @@ function stopBrowserStt() {
 async function startBrowserDictation(config) {
   const input = config.targetInput || selectors.messageInput;
   config.onRecordingStart?.();
+  logEvent("Browser dictation started");
+  // The browser's SpeechRecognition delivers cumulative results: each onresult (and
+  // each restart) re-sends every final transcript recognised so far in this session. If
+  // we blindly re-inserted them we would duplicate / overwrite the text already in the
+  // field. Track the running transcript we have already inserted, and only append the
+  // delta — the newly spoken portion not seen before.
+  let acceptedTranscript = "";
   const started = await startBrowserStt({
     onFinal: async (transcript) => {
       if (!transcript) {
@@ -1443,12 +1454,17 @@ async function startBrowserDictation(config) {
         const value = inputEl.value || "";
         const insertAt =
           typeof inputEl.selectionStart === "number" ? Math.min(inputEl.selectionStart, value.length) : value.length;
-        // On Android the platform recognizer may already have inserted the transcript
-        // into the focused target field and repeats final results after a restart. Only
-        // insert it ourselves when it is not already there, otherwise the text would be
-        // duplicated. Never apply this check on desktop, where we are the only inserter
-        // and a user might legitimately dictate the same short text twice.
         const text = transcript.trim();
+        // Only insert the part not already accepted. The browser re-delivers already
+        // recognised text (cumulative onresult, or a full repeat after a restart), so if
+        // the new transcript starts with what we already inserted, take only the suffix.
+        let delta = text;
+        if (acceptedTranscript && text.startsWith(acceptedTranscript)) {
+          delta = text.slice(acceptedTranscript.length).trim();
+        }
+        // On Android the platform recognizer may already have inserted the text into the
+        // focused target field, so skip inserting if the (whole) transcript is already sitting
+        // at the cursor. Never apply this check on desktop, where we are the only inserter.
         const before = value.slice(0, insertAt);
         const after = value.slice(insertAt);
         const alreadyPresent =
@@ -1456,6 +1472,14 @@ async function startBrowserDictation(config) {
           text.length > 0 &&
           (before.slice(-text.length).toLowerCase().endsWith(text.toLowerCase()) ||
             after.slice(0, text.length).toLowerCase().startsWith(text.toLowerCase()));
+        if (!delta && !alreadyPresent) {
+          return;
+        }
+        // Track a strict prefix so a later cumulative result ("hello world") still extends
+        // this accepted text ("hello" -> "hello world") instead of re-inserting the whole thing.
+        if (text.startsWith(acceptedTranscript)) {
+          acceptedTranscript = text;
+        }
         if (alreadyPresent) {
           const caret = insertAt + text.length;
           try {
@@ -1466,12 +1490,12 @@ async function startBrowserDictation(config) {
           inputEl.focus();
           return;
         }
-        let insertion = transcript;
+        let insertion = delta;
         const beforeChar = value.slice(Math.max(0, insertAt - 1), insertAt);
-        if (beforeChar && !/\s/.test(beforeChar) && !/^\s/.test(transcript)) {
-          insertion = ` ${transcript}`;
+        if (beforeChar && !/\s/.test(beforeChar) && !/^\s/.test(delta)) {
+          insertion = ` ${delta}`;
         }
-        const separatorAfter = value[insertAt] && !/^\s/.test(transcript) ? " " : "";
+        const separatorAfter = value[insertAt] && !/^\s/.test(delta) ? " " : "";
         const updated = `${value.slice(0, insertAt)}${insertion}${separatorAfter}${value.slice(insertAt)}`;
         inputEl.value = updated;
         const caret = insertAt + insertion.length + separatorAfter.length;
@@ -1481,6 +1505,7 @@ async function startBrowserDictation(config) {
           // ignore
         }
         inputEl.focus();
+        logEvent(`Dictation: "${delta}"`);
       }
     },
     keepAlive: true,
@@ -1505,10 +1530,12 @@ function stopBrowserDictation(config) {
 function startBrowserPushToTalk(config) {
   activePushToTalkContext = config?.context || activePushToTalkContext;
   config.onRecordingStart?.();
+  logEvent("Browser push-to-talk started");
   return startBrowserStt({
     onFinal: async (transcript) => {
       stopBrowserStt();
       config.onUploadEnd?.();
+      logEvent(`Push-to-talk transcript: "${transcript || ""}"`);
       await config.onTranscript?.(transcript || "");
     },
   });
@@ -1516,6 +1543,7 @@ function startBrowserPushToTalk(config) {
 
 function stopBrowserPushToTalk(config) {
   activePushToTalkContext = null;
+  logEvent("Browser push-to-talk stopped");
   stopBrowserStt();
   config?.onUploadEnd?.();
 }
