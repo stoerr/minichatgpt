@@ -1464,26 +1464,31 @@ function stopBrowserStt() {
 
 // Dictation driven by the browser SpeechRecognition API.
 async function startBrowserDictation(config) {
-  const input = config.targetInput || selectors.messageInput;
+  const inputEl = config.targetInput || selectors.messageInput;
   config.onRecordingStart?.();
   logEvent("Browser dictation started");
-  const inputEl = input || selectors.messageInput;
-  const initialValue = inputEl?.value || "";
-  const anchor0 =
-    typeof inputEl?.selectionStart === "number" ? Math.min(inputEl.selectionStart, initialValue.length) : initialValue.length;
   // The browser's SpeechRecognition delivers cumulative results: each onresult (and
-  // each restart) re-sends every final transcript recognised so far, so if we blindly
+  // each restart) re-sends final transcript recognised so far, so if we blindly
   // re-inserted them we would duplicate / overwrite the text already in the field.
   //
-  // anchor is where the next dictation text lands: it starts at the initial cursor
-  // and advances as final transcript is appended. Interim text is rendered live right
-  // at the anchor while the user is still talking and replaced as the browser refines
-  // it, then the interim span is cleared once the transcript turns final and appended.
-  let anchor = anchor0;
+  // We render dictation at a fixed insertion point using three regions:
+  //   beforeText  - whatever was already in the field before the cursor
+  //   committed   - dictation whose transcript has turned final (appended here)
+  //   (interim)   - the provisional live transcript, rendered between committed text
+  //                 and afterText while the user is still talking
+  //   afterText   - whatever was already in the field after the cursor
+  // Re-rendering the whole value each event is safe here (speech, no IME) and makes
+  // both interim refinement and final appending monotonic, so later batches never
+  // overwrite earlier ones.
+  const initialValue = inputEl?.value || "";
+  const cursor =
+    typeof inputEl?.selectionStart === "number" ? Math.min(inputEl.selectionStart, initialValue.length) : initialValue.length;
+  const beforeText = initialValue.slice(0, cursor);
+  const afterText = initialValue.slice(cursor);
+  let committed = "";
   let acceptedTranscript = "";
-  let interimLen = 0;
 
-  const setAnchor = (pos) => {
+  const setCaret = (pos) => {
     if (typeof inputEl?.setSelectionRange === "function") {
       try {
         inputEl.setSelectionRange(pos, pos);
@@ -1493,102 +1498,54 @@ async function startBrowserDictation(config) {
     }
   };
 
-  // Drop any interim text currently rendered at the anchor. Does not touch the final
-  // accepted text before the anchor.
-  const clearInterim = () => {
-    if (interimLen === 0 || !inputEl) {
+  // Render the field as before + committed + interim + after. The interim argument is
+  // the provisional text to show at the insertion point; pass "" to show only committed.
+  const render = (interim) => {
+    if (!inputEl) {
       return;
     }
-    const value = inputEl.value || "";
-    inputEl.value = value.slice(0, anchor) + value.slice(anchor + interimLen);
-    interimLen = 0;
+    inputEl.value = `${beforeText}${committed}${interim || ""}${afterText}`;
+    const caret = beforeText.length + committed.length + (interim ? interim.length : 0);
+    setCaret(caret);
+    try {
+      inputEl.focus();
+    } catch (_) {
+      // ignore
+    }
   };
 
   const started = await startBrowserStt({
     onSessionEnd: async () => {
-      // Session is over (dictation stopped / errored): remove any leftover provisional
+      // Session is over (dictation stopped / errored): drop any leftover provisional
       // interim text, since it never became a final transcript.
-      clearInterim();
+      render("");
     },
     onInterim: async (interim) => {
-      if (!inputEl) {
-        return;
-      }
-      const text = interim.trim();
-      // Render the current provisional transcript at the anchor, replacing the previous
-      // interim span so it does not accumulate while it is being refined.
-      const value = inputEl.value || "";
-      inputEl.value = value.slice(0, anchor) + text + value.slice(anchor + interimLen);
-      interimLen = text.length;
-      setAnchor(anchor + interimLen);
-      try {
-        inputEl.focus();
-      } catch (_) {
-        // ignore
-      }
+      // Show the current provisional transcript live while the user is still talking.
+      render(interim.trim());
     },
     onFinal: async (transcript) => {
       if (!transcript) {
         return;
       }
-      if (inputEl) {
-        clearInterim();
-        const value = inputEl.value || "";
-        const cappedAnchor = Math.min(anchor, value.length);
-        const text = transcript.trim();
-        // Only insert the part not already accepted. The browser re-delivers already
-        // recognised text (cumulative onresult, or a full repeat after a restart), so if
-        // the new transcript starts with what we already inserted, take only the suffix.
-        let delta = text;
-        if (acceptedTranscript && text.startsWith(acceptedTranscript)) {
-          delta = text.slice(acceptedTranscript.length).trim();
-        }
-        if (!delta) {
-          return;
-        }
-        // On Android the platform recognizer may already have inserted the text into the
-        // focused target field, so skip inserting if the (whole) transcript is already sitting
-        // at the anchor. Never apply this check on desktop, where we are the only inserter.
-        const before = value.slice(0, cappedAnchor);
-        const after = value.slice(cappedAnchor);
-        const alreadyPresent =
-          IS_ANDROID &&
-          text.length > 0 &&
-          (before.slice(-text.length).toLowerCase().endsWith(text.toLowerCase()) ||
-            after.slice(0, text.length).toLowerCase().startsWith(text.toLowerCase()));
-        if (alreadyPresent) {
-          acceptedTranscript = text.length > acceptedTranscript.length ? text : acceptedTranscript;
-          const caret = cappedAnchor + text.length;
-          setAnchor(caret);
-          try {
-            inputEl.focus();
-          } catch (_) {
-            // ignore
-          }
-          return;
-        }
-        // Track a strict prefix so a later cumulative result ("hello world") still extends
-        // this accepted text ("hello" -> "hello world") instead of re-inserting the whole thing.
-        if (text.startsWith(acceptedTranscript)) {
-          acceptedTranscript = text;
-        }
-        let insertion = delta;
-        const beforeChar = value.slice(Math.max(0, cappedAnchor - 1), cappedAnchor);
-        if (beforeChar && !/\s/.test(beforeChar) && !/^\s/.test(delta)) {
-          insertion = ` ${delta}`;
-        }
-        const separatorAfter = value[cappedAnchor] && !/^\s/.test(delta) ? " " : "";
-        const updated = `${value.slice(0, cappedAnchor)}${insertion}${separatorAfter}${value.slice(cappedAnchor)}`;
-        inputEl.value = updated;
-        anchor = cappedAnchor + insertion.length + separatorAfter.length;
-        setAnchor(anchor);
-        try {
-          inputEl.focus();
-        } catch (_) {
-          // ignore
-        }
-        logEvent(`Dictation: "${delta}"`);
+      const text = transcript.trim();
+      // Only fold in the part not already accepted. The browser re-delivers already
+      // recognised text (cumulative onresult, or a full repeat after a restart), so if
+      // the new transcript starts with what we already folded in, take only the suffix.
+      let delta = text;
+      if (acceptedTranscript && text.startsWith(acceptedTranscript)) {
+        delta = text.slice(acceptedTranscript.length).trim();
       }
+      if (delta) {
+        if (committed && !/\s$/.test(committed) && !/^\s/.test(delta)) {
+          committed += " ";
+        }
+        committed += delta;
+        acceptedTranscript = text.length > acceptedTranscript.length ? text : acceptedTranscript;
+      }
+      // Render the committed text (dropping any interim) at the insertion point.
+      render("");
+      logEvent(`Dictation: "${delta}"`);
     },
     keepAlive: true,
   });
@@ -1613,12 +1570,64 @@ function startBrowserPushToTalk(config) {
   activePushToTalkContext = config?.context || activePushToTalkContext;
   config.onRecordingStart?.();
   logEvent("Browser push-to-talk started");
+  // The inline push-to-talk (next to the message box) renders the transcript live into
+  // the message field while the button is held. Overlay talk sends the transcript on
+  // release instead, so it does not use this live rendering.
+  const live = config?.context === "inline";
+  const input = live ? selectors.messageInput : null;
+  const existingValue = input?.value || "";
+  const cursor =
+    typeof input?.selectionStart === "number" ? Math.min(input.selectionStart, existingValue.length) : existingValue.length;
+  const beforeText = existingValue.slice(0, cursor);
+  const afterText = existingValue.slice(cursor);
+  let committed = "";
+  let acceptedTranscript = "";
+
+  const render = (interim) => {
+    if (!input) {
+      return;
+    }
+    input.value = `${beforeText}${committed}${interim || ""}${afterText}`;
+    const caret = beforeText.length + committed.length + (interim ? interim.length : 0);
+    try {
+      input.setSelectionRange(caret, caret);
+    } catch (_) {
+      // ignore selection errors
+    }
+    try {
+      input.focus();
+    } catch (_) {
+      // ignore focus errors
+    }
+  };
+
   return startBrowserStt({
+    onInterim: (interim) => {
+      // Show the transcript live while the button is held, as it is spoken.
+      if (live) {
+        render(interim.trim());
+      }
+    },
     onFinal: async (transcript) => {
+      const text = (transcript || "").trim();
+      let delta = text;
+      if (acceptedTranscript && text.startsWith(acceptedTranscript)) {
+        delta = text.slice(acceptedTranscript.length).trim();
+      }
+      if (delta) {
+        if (committed && !/\s$/.test(committed) && !/^\s/.test(delta)) {
+          committed += " ";
+        }
+        committed += delta;
+        acceptedTranscript = text.length > acceptedTranscript.length ? text : acceptedTranscript;
+      }
       stopBrowserStt();
+      if (live) {
+        render("");
+      }
       config.onUploadEnd?.();
-      logEvent(`Push-to-talk transcript: "${transcript || ""}"`);
-      await config.onTranscript?.(transcript || "");
+      logEvent(`Push-to-talk transcript: "${committed || ""}"`);
+      await config.onTranscript?.(committed || "");
     },
   });
 }
@@ -1693,6 +1702,10 @@ function buildDictationConfig(options = {}) {
   return {
     mode: "dictation",
     context: "dictation",
+    targetInput,
+    beforeCursor,
+    afterCursor,
+    selectionStart,
     promptContext,
     onRecordingStart: () => {
       setDictationButtonState(statusButton, { text: "Stop", danger: true });
