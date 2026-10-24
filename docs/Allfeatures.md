@@ -27,8 +27,8 @@ spaeter wiederfinden moechten.
 - Zusaetzliche KI-Agenten (Standard: Kritiker, Ideen-Streuer, Faktenpruefer) analysieren neue Nachrichten und zeigen ihre Hinweise als Hinweis-Icons an.
 - Die Agenten lassen sich ueber das Zahnrad-Icon (⚙) konfigurieren: hinzufuegen, bearbeiten, loeschen oder auf Standardwerte zuruecksetzen.
 - Das Konfigurations-Icon ist auch ohne aktive Konversation und ohne vorhandene Agenten erreichbar, damit Agenten jederzeit wieder hinzugefuegt werden koennen.
-- Die Agenten erhalten zusaetzlich zu ihrer eigenen System-Prompt auch die System-Prompt des aktiven Projekts, damit sie denselben Kontext wie der Haupt-Chat haben.
-- Jeder Agent kann einzeln ein- bzw. ausgeschaltet werden (Standard: ausgeschaltet). Ausgeschaltete Agenten werden im Agenten-Balken ausgegraut angezeigt mit einem kleinen ✕-Badge und analysieren keine Nachrichten automatisch. Man kann jedoch auf das Icon klicken, um eine einmalige manuelle Analyse auszulösen. Der Umschalter befindet sich im Konfigurationsfenster und wird erst beim Speichern (&quot;Save &amp; Close&quot;) wirksam.
+- Die Agenten erhalten zusaetzlich zu ihrer eigenen System-Prompt auch die System-Prompt des aktiven Projekts, damit sie denselben Kontext wie der Haupt-Chat haben. Die Projekt-System-Prompt wird dabei als erste User-Nachricht vor der Konversation uebergeben, damit sie nicht als System-Anweisung interpretiert wird.
+- Jeder Agent kann einzeln ein- bzw. ausgeschaltet werden (Standard: ausgeschaltet). Ausgeschaltete Agenten werden im Agenten-Balken ausgegraut angezeigt mit einem kleinen ✕-Badge und analysieren keine Nachrichten automatisch. Man kann jedoch auf das Icon klicken, um eine einmalige manuelle Analyse auszulösen. Der Umschalter befindet sich im Konfigurationsfenster und wird erst beim Speichern (&quot;Save &amp; Close&quot;) wirksam. Im Kopf des Konfigurationsfensters erlauben die Schaltflaechen &quot;Select all&quot; und &quot;Deselect all&quot;, alle Umschalter auf einmal zu aktivieren bzw. zu deaktivieren.
 
 ## Dokumente pro Projekt
 - Du kannst Text- oder Markdown-Dateien in ein Projekt hochladen.

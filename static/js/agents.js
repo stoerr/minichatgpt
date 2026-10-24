@@ -279,7 +279,11 @@ function createEditorModal() {
     <div class="modal-content">
       <div class="modal-header">
         <h5 class="modal-title">Configure Agents</h5>
-        <button type="button" class="btn-close" data-dismiss="modal" aria-label="Close"></button>
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="selectAllAgentsBtn">Select all</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="deselectAllAgentsBtn">Deselect all</button>
+          <button type="button" class="btn-close" data-dismiss="modal" aria-label="Close"></button>
+        </div>
       </div>
       <div class="modal-body">
         <table class="table table-sm">
@@ -337,9 +341,25 @@ function createEditorModal() {
   const addBtn = dialog.querySelector("#addAgentBtn");
   addBtn.addEventListener("click", () => addAgentRow(dialog));
 
+  const selectAllBtn = dialog.querySelector("#selectAllAgentsBtn");
+  selectAllBtn.addEventListener("click", () => {
+    toggleAllEnabledCheckboxes(dialog, true);
+  });
+
+  const deselectAllBtn = dialog.querySelector("#deselectAllAgentsBtn");
+  deselectAllBtn.addEventListener("click", () => {
+    toggleAllEnabledCheckboxes(dialog, false);
+  });
+
   populateAgentTable(dialog);
 
   return dialog;
+}
+
+function toggleAllEnabledCheckboxes(dialog, checked) {
+  dialog.querySelectorAll("#agentTableBody .agent-enabled").forEach((cb) => {
+    cb.checked = checked;
+  });
 }
 
 function populateAgentTable(dialog) {
