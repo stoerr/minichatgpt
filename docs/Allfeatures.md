@@ -70,6 +70,15 @@ spaeter wiederfinden moechten.
   (interim results) und nach jeder finalen Erkennung am Einfuegepunkt uebernommen; jeder
   gesprochene Abschnitt wird angehaengt statt vorherige Abschnitte zu ersetzen, und der
   provisorische Text waechst kontinuierlich, statt sich wortweise selbst zu ueberschreiben.
+- Der laufende Text wird aus allen Slots des Spracherkennungs-Ergebnisses zusammengesetzt
+  (die Erkennung verteilt den Transkript ueber mehrere Slots und oeffnet fuer jedes neue
+  Wort/Segment einen weiteren), sodass fruehere Woerter beim Oeffnen eines neuen Slots nicht
+  verschwinden und erst beim finalen Ergebnis zurueckkehren.
+- Waehrend des Diktats kann an eine beliebige andere Stelle im Feld geklickt werden; das Diktat
+  setzt dort an der neuen Cursorposition fort, ohne die Spracherkennung neu zu starten.
+- Zur Diagnose werden die rohen Events der Browser-Spracherkennung (onresult mit resultIndex und
+  allen Slots, inklusive Neustart-/Wiederholungs-Lieferung) sowie die daraus abgeleiteten
+  interim-/final-Schritte des Diktats im Aktivitaets-Log protokolliert.
 - Das Eingabefeld wird beim Diktat automatisch gescrollt, sodass der gerade eingefuegte Text
   sichtbar bleibt.
 - Das Diktat fuegt in das Ziel-Feld ein, ueber dem der Diktat-Button liegt (Chat-Eingabe oder
