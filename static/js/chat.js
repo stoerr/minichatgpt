@@ -289,6 +289,7 @@ export async function sendChatMessage(message) {
     await loadConversations();
     updateUrl({ project: payload.project_id || state.selectedProjectId, chat: payload.conversation_id });
     logEvent(`Assistant response received${payload.title ? ` for \"${payload.title}\"` : ""}`, "success");
+    logTokenUsage(payload);
     return true;
   } catch (error) {
     alertAndLogError(error, "Chat request failed");
@@ -297,6 +298,25 @@ export async function sendChatMessage(message) {
     state.loading = false;
     setChatThinking(false);
   }
+}
+
+/** Logs the OpenAI token counts from a chat response into the activity log. */
+function logTokenUsage(payload) {
+  const usage = payload.usage;
+  if (!usage || (usage.prompt_tokens == null && usage.completion_tokens == null && usage.total_tokens == null)) {
+    return;
+  }
+  const parts = [];
+  if (usage.prompt_tokens != null) {
+    parts.push(`${usage.prompt_tokens} prompt`);
+  }
+  if (usage.completion_tokens != null) {
+    parts.push(`${usage.completion_tokens} completion`);
+  }
+  if (usage.total_tokens != null) {
+    parts.push(`${usage.total_tokens} total`);
+  }
+  logEvent(`Token usage: ${parts.join(", ")}`, "info");
 }
 
 export function clearEditingContext() {

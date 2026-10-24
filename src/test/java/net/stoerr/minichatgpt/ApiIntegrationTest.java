@@ -13,9 +13,11 @@ import java.util.stream.StreamSupport;
 import net.stoerr.minichatgpt.ai.ChatClientFacade;
 import net.stoerr.minichatgpt.ai.DocumentSummarizer;
 import net.stoerr.minichatgpt.ai.EmbeddingService;
+import net.stoerr.minichatgpt.ai.GenerationResult;
 import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import net.stoerr.minichatgpt.ai.SpeechTranscriptionService;
 import net.stoerr.minichatgpt.ai.TextToSpeechService;
+import net.stoerr.minichatgpt.dto.TokenUsage;
 import net.stoerr.minichatgpt.model.MemoryEntity;
 import net.stoerr.minichatgpt.model.MemoryScope;
 import net.stoerr.minichatgpt.model.ProjectEntity;
@@ -649,12 +651,13 @@ class ApiIntegrationTest {
         ChatClientFacade testChatClientFacade() {
             return new ChatClientFacade() {
                 @Override
-                public String generateReply(Prompt prompt, List<Object> toolObjects) {
+                public GenerationResult generateReply(Prompt prompt, List<Object> toolObjects) {
                     var messages = prompt.getInstructions();
                     if (messages.isEmpty()) {
-                        return "";
+                        return new GenerationResult("", new TokenUsage(null, null, null));
                     }
-                    return "echo: " + messages.get(messages.size() - 1).getText();
+                    return new GenerationResult("echo: " + messages.get(messages.size() - 1).getText(),
+                            new TokenUsage(null, null, null));
                 }
             };
         }

@@ -34,7 +34,7 @@ class AiConfigurationTest {
                         {"status":"completed","output":[{"type":"message","content":[
                           {"type":"refusal","refusal":"Cannot help with that."}]}]}
                         """, MediaType.APPLICATION_JSON));
-        assertThat(client.generateReply(new Prompt("Hello"), List.of())).isEqualTo("Cannot help with that.");
+        assertThat(client.generateReply(new Prompt("Hello"), List.of()).text()).isEqualTo("Cannot help with that.");
         server.verify();
     }
 

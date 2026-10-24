@@ -19,5 +19,6 @@ public record ChatResponseDto(
         boolean automaticMemoryRead,
         boolean memoryWriteEnabled,
         String canvasMarkdown,
-        String canvasUpdatedBy
+        String canvasUpdatedBy,
+        TokenUsage usage
 ) { }
