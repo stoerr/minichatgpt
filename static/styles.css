@@ -279,6 +279,25 @@ main.container-fluid {
 
 .chat-main .card {
   width: 100%;
+  align-self: stretch;
+}
+
+/* Make the chat surface fill the available height on tall / narrow windows.
+   The card stretches to the full height of .chat-main, then each flex layer
+   (card-body → conversationView → canvas-chat-layout → panel/log) grows to
+   consume the remaining space, so there is no empty gap below the chat log. */
+.chat-main .card-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+#conversationView {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .canvas-toolbar .form-check-label {
@@ -330,7 +349,8 @@ main.container-fluid {
   display: flex;
   gap: 1rem;
   align-items: stretch;
-  min-height: 60vh;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .canvas-panel,
