@@ -55,6 +55,8 @@ spaeter wiederfinden moechten.
 - Voice Mode: Overlay fuer laengere sprachbasierte Bedienung.
 - Talk Mode: Freihand-Dialog, bei dem Transkription und TTS zusammenarbeiten.
 - TTS (Text-to-Speech) kann aktiviert werden, um Antworten vorlesen zu lassen.
+- Diktiert Text wird mit einem Leerzeichen vor und hinter dem diktierten Textstueck
+  eingefuegt (sofern dort nicht schon eines steht), damit es nicht am umgebenden Text klebt.
 - Push-to-talk bricht nicht mehr von selbst ab: Solange die Taste gehalten wird, startet
   die Browser-Spracherkennung nach einem unerwarteten Ende automatisch neu.
 - Wenn die Spracherkennung einen Fehler meldet, der nicht von einem Ende-Ereignis gefolgt

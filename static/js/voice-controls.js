@@ -1545,6 +1545,21 @@ function newTranscriptPortion(text, acceptedTranscript) {
   return tail;
 }
 
+// Surround a dictated region with single spaces where the surrounding text does not
+// already provide one, so dictated words never glue onto existing text. The region
+// itself may already begin/end with whitespace (e.g. a trigger-word expansion), in
+// which case no extra space is added.
+function withRegionSpacing(before, region, after) {
+  let out = region;
+  if (before && !/\s$/.test(before) && !/^\s/.test(out)) {
+    out = ` ${out}`;
+  }
+  if (after && !/^\s/.test(after) && !/\s$/.test(out)) {
+    out = `${out} `;
+  }
+  return out;
+}
+
 // Dictation driven by the browser SpeechRecognition API.
 async function startBrowserDictation(config) {
   const inputEl = config.targetInput || selectors.messageInput;
@@ -1611,8 +1626,9 @@ async function startBrowserDictation(config) {
       return;
     }
     const region = expandPunctuationWords(committed + provisional);
-    inputEl.value = `${beforeText}${region}${afterText}`;
-    setCaret(beforeText.length + region.length);
+    const spaced = withRegionSpacing(beforeText, region, afterText);
+    inputEl.value = `${beforeText}${spaced}${afterText}`;
+    setCaret(beforeText.length + spaced.length);
     try {
       inputEl.focus();
     } catch (_) {
@@ -1776,12 +1792,17 @@ function startBrowserPushToTalk(config) {
     if (!input) {
       return;
     }
-    let insertion = provisional;
-    if (committed && !/\s$/.test(committed) && !/^\s/.test(insertion)) {
-      insertion = ` ${insertion}`;
+    // Space the provisional tail off the committed words it follows, then space the
+    // whole dictated region off the surrounding text so it never glues onto it.
+    let region = committed;
+    if (committed && provisional && !/\s$/.test(committed) && !/^\s/.test(provisional)) {
+      region = `${committed} ${provisional}`;
+    } else if (provisional) {
+      region += provisional;
     }
-    input.value = `${beforeText}${committed}${insertion}${afterText}`;
-    const caret = beforeText.length + committed.length + insertion.length;
+    region = withRegionSpacing(beforeText, region, afterText);
+    input.value = `${beforeText}${region}${afterText}`;
+    const caret = beforeText.length + region.length;
     try {
       input.setSelectionRange(caret, caret);
     } catch (_) {
