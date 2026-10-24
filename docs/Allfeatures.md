@@ -76,6 +76,16 @@ spaeter wiederfinden moechten.
   verschwinden und erst beim finalen Ergebnis zurueckkehren.
 - Waehrend des Diktats kann an eine beliebige andere Stelle im Feld geklickt werden; das Diktat
   setzt dort an der neuen Cursorposition fort, ohne die Spracherkennung neu zu starten.
+- Waehrend des Diktats werden festgelegte Ausloeser-Woerter in Satzzeichen umgewandelt
+  (z. B. "Punkt" → ".", "Komma" → ",", "fragezeichen" → "?", "full stop" → ".", "new line" → "\n").
+  Die Umschreibung erfolgt in Echtzeit (live) und ist unabhaengig von der Sprache der Erkennung.
+- Nach Beendigung des Diktats kann ein optionaler LLM-Finish-Durchgang aktiviert werden, der
+  Grossschreibung, Zeichensetzung und Satzanfaenge im fertigen Text korrigiert; er nutzt den
+  bestehenden `/api/agent`-Endpunkt mit einem kurzen One-Shot-Aufruf und laeuft erst nach
+  dem Ende der Spracherkennung.
+- Beide Funktionen (Wort-Umschreibung und LLM-Finish) lassen sich in den Einstellungen einzeln
+  aktivieren bzw. deaktivieren; die Wort-Umschreibung wie auch das LLM-Finish sind standardmaessig
+  aktiv.
 - Zur Diagnose werden die rohen Events der Browser-Spracherkennung (onresult mit resultIndex und
   allen Slots, inklusive Neustart-/Wiederholungs-Lieferung) sowie die daraus abgeleiteten
   interim-/final-Schritte des Diktats im Aktivitaets-Log protokolliert.

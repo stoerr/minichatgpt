@@ -139,6 +139,8 @@ export const selectors = {
   voiceLanguageInput: document.getElementById("voiceLanguageInput"),
   voiceSelect: document.getElementById("voiceSelect"),
   talkPauseInput: document.getElementById("talkPauseInput"),
+  punctuationExpansionToggle: document.getElementById("punctuationExpansionToggle"),
+  llmFinishPunctuationToggle: document.getElementById("llmFinishPunctuationToggle"),
   saveSettingsBtn: document.getElementById("saveSettingsBtn"),
   moveConversationModal: document.getElementById("moveConversationModal"),
   moveConversationForm: document.getElementById("moveConversationForm"),
