@@ -22,7 +22,8 @@ public class SearchController {
     }
 
     @GetMapping("/api/search")
-    public List<SearchResultDto> search(@RequestParam("q") String query) {
-        return searchService.searchContent(query, SearchService.DEFAULT_LIMIT);
+    public List<SearchResultDto> search(@RequestParam("q") String query,
+                                        @RequestParam(value = "project_id", required = false) String projectId) {
+        return searchService.searchContent(query, projectId, SearchService.DEFAULT_LIMIT);
     }
 }

@@ -21,6 +21,7 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
      * the content and the search term, so different whitespace layouts still match.</p>
      *
      * @param queryLower the search term lower-cased, with whitespace collapsed to single spaces
+     * @param projectId  restrict results to one project, or {@code null} to search all projects
      * @param limit      maximum number of results
      */
     @Query(value = """
@@ -37,7 +38,10 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
               join conversations c on c.id = m.conversation_id
               join projects p on p.id = c.project_id
             where regexp_replace(lower(m.content), '\\s+', ' ', 'g') like :queryLower escape '\\'
+              and (:projectId is null or p.id = :projectId)
             order by c.updated_at desc, m.created_at desc
             """, nativeQuery = true)
-    List<MessageSearchProjection> searchContent(@Param("queryLower") String queryLower, @Param("limit") int limit);
+    List<MessageSearchProjection> searchContent(@Param("queryLower") String queryLower,
+                                                @Param("projectId") String projectId,
+                                                @Param("limit") int limit);
 }

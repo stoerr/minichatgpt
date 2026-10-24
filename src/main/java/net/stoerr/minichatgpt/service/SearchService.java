@@ -36,7 +36,7 @@ public class SearchService {
     }
 
     @Transactional(readOnly = true)
-    public List<SearchResultDto> searchContent(String query, int limit) {
+    public List<SearchResultDto> searchContent(String query, String projectId, int limit) {
         String term = normalize(query);
         if (term.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search query cannot be empty");
@@ -46,7 +46,7 @@ public class SearchService {
         // database side via LOWER(content), so we lower-case here to match.
         String escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
         String likePattern = "%" + escaped + "%";
-        List<MessageSearchProjection> rows = messageRepository.searchContent(likePattern.toLowerCase(), limit);
+        List<MessageSearchProjection> rows = messageRepository.searchContent(likePattern.toLowerCase(), projectId, limit);
         return rows.stream()
                 .map(this::toDto)
                 .toList();

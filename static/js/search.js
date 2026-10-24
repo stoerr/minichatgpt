@@ -1,6 +1,7 @@
 import { apiRequest } from "./api-client.js";
 import { alertAndLogError, logEvent } from "./activity-log.js";
 import { modalRefs, selectors } from "./selectors.js";
+import { state } from "./state.js";
 import { escapeHtml } from "./utils.js";
 import { selectConversation } from "./chat.js";
 
@@ -16,9 +17,54 @@ function getSearchModal() {
   return modalRefs.search;
 }
 
+function populateProjectSelect() {
+  if (!selectors.searchProjectSelect) return;
+  const current = selectors.searchProjectSelect.value;
+  const options = [`<option value="">All projects</option>`];
+  for (const project of state.projects) {
+    options.push(`<option value="${escapeHtml(project.id)}">${escapeHtml(project.name)}</option>`);
+  }
+  selectors.searchProjectSelect.innerHTML = options.join("");
+  // Restore the previously selected project if it still exists.
+  if ([...selectors.searchProjectSelect.options].some((option) => option.value === current)) {
+    selectors.searchProjectSelect.value = current;
+  }
+}
+
 function renderEmpty(message) {
   if (!selectors.searchResults) return;
   selectors.searchResults.innerHTML = `<div class="text-muted">${escapeHtml(message)}</div>`;
+}
+
+/** Group hits by conversation, preserving the first-hit order. */
+function groupByConversation(results) {
+  const groups = new Map();
+  for (const hit of results) {
+    if (!groups.has(hit.conversation_id)) {
+      groups.set(hit.conversation_id, { hit, hits: [] });
+    }
+    groups.get(hit.conversation_id).hits.push(hit);
+  }
+  return [...groups.values()];
+}
+
+function hitButton(hit, query) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "list-group-item list-group-item-action search-result-item";
+  button.innerHTML = `
+    <div class="search-result-snippet">${snippetHtml(hit.content, query)}</div>
+  `;
+  button.addEventListener("click", async () => {
+    const modal = getSearchModal();
+    modal?.hide();
+    try {
+      await selectConversation(hit.conversation_id);
+    } catch (error) {
+      alertAndLogError(error, "Failed to open conversation from search");
+    }
+  });
+  return button;
 }
 
 function renderResults(query, results) {
@@ -27,33 +73,49 @@ function renderResults(query, results) {
     renderEmpty(`No matches for “${query}”.`);
     return;
   }
-  const fragment = document.createDocumentFragment();
-  results.forEach((hit) => {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = "list-group-item list-group-item-action search-result-item";
-    item.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center gap-2">
-        <strong>${escapeHtml(hit.conversation_title || "Untitled")}</strong>
-        <small class="text-muted text-nowrap">${escapeHtml(hit.project_name || "")} · ${escapeHtml(hit.role || "")}</small>
-      </div>
-      <div class="search-result-snippet">${snippetHtml(hit.content, query)}</div>
-    `;
-    item.addEventListener("click", async () => {
-      const modal = getSearchModal();
-      modal?.hide();
-      try {
-        await selectConversation(hit.conversation_id);
-      } catch (error) {
-        alertAndLogError(error, "Failed to open conversation from search");
-      }
-    });
-    fragment.appendChild(item);
-  });
 
   const list = document.createElement("div");
-  list.className = "list-group";
-  list.appendChild(fragment);
+  list.className = "list-group search-results";
+  const groups = groupByConversation(results);
+  for (const group of groups) {
+    const heading = document.createElement("div");
+    heading.className = "search-group-header d-flex justify-content-between align-items-center";
+    heading.innerHTML = `
+      <div class="search-group-title">
+        <strong>${escapeHtml(group.hit.conversation_title || "Untitled")}</strong>
+        <small class="text-muted ms-2">${escapeHtml(group.hit.project_name || "")}</small>
+      </div>
+      <button type="button" class="btn btn-sm btn-link search-toggle-btn">Show all (${group.hits.length})</button>
+    `;
+    list.appendChild(heading);
+
+    // Initially show only the first hit of this conversation.
+    const hitsContainer = document.createElement("div");
+    hitsContainer.appendChild(hitButton(group.hits[0], query));
+    list.appendChild(hitsContainer);
+
+    const toggleBtn = heading.querySelector(".search-toggle-btn");
+    if (group.hits.length <= 1) {
+      toggleBtn.remove();
+    } else {
+      const remaining = group.hits.slice(1);
+      let expanded = false;
+      toggleBtn.addEventListener("click", () => {
+        expanded = !expanded;
+        hitsContainer.querySelectorAll(".search-result-item.additional").forEach((el) => el.remove());
+        if (expanded) {
+          for (const hit of remaining) {
+            const extra = hitButton(hit, query);
+            extra.classList.add("additional");
+            hitsContainer.appendChild(extra);
+          }
+          toggleBtn.textContent = "Collapse";
+        } else {
+          toggleBtn.textContent = `Show all (${group.hits.length})`;
+        }
+      });
+    }
+  }
 
   selectors.searchResults.innerHTML = "";
   selectors.searchResults.appendChild(list);
@@ -82,13 +144,18 @@ async function runSearch() {
     renderEmpty("Enter a search term to search the content of all chats.");
     return;
   }
+  const projectId = selectors.searchProjectSelect?.value || null;
   const requestId = ++searchRequestId;
   try {
-    const results = await apiRequest(`/search?q=${encodeURIComponent(query)}`);
+    const params = new URLSearchParams({ q: query });
+    if (projectId) {
+      params.set("project_id", projectId);
+    }
+    const results = await apiRequest(`/search?${params.toString()}`);
     if (requestId !== searchRequestId) {
       return;
     }
-    logEvent(`Search: “${query}” → ${results.length} hits`);
+    logEvent(`Search: “${query}”${projectId ? ` in ${projectId}` : " (all projects)"} → ${results.length} hits`);
     renderResults(query, results);
   } catch (error) {
     if (requestId !== searchRequestId) {
@@ -103,7 +170,6 @@ export function registerSearchEvents() {
   const modal = getSearchModal();
   selectors.searchBtn?.addEventListener("click", () => {
     modal?.show();
-    selectors.searchInput?.focus();
   });
   selectors.searchSubmitBtn?.addEventListener("click", runSearch);
   selectors.searchInput?.addEventListener("keydown", (event) => {
@@ -112,8 +178,9 @@ export function registerSearchEvents() {
       runSearch();
     }
   });
-  // Focus the input whenever the modal finishes opening.
+  // Populate the project dropdown and focus the input whenever the modal opens.
   selectors.searchModal?.addEventListener("shown.bs.modal", () => {
+    populateProjectSelect();
     selectors.searchInput?.focus();
     selectors.searchInput?.select();
   });
