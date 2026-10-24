@@ -141,6 +141,77 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void fullTextSearchFindsMessageContentAcrossConversations() throws Exception {
+        String uniqueTerm = "Zerbroeselungs-Haftnotiz-" + System.nanoTime();
+        MvcResult createResult = mockMvc.perform(post("/api/chat")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                objectMapper.createObjectNode().put("message", uniqueTerm))))
+                .andReturn();
+        assertThat(createResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode created = objectMapper.readTree(createResult.getResponse().getContentAsByteArray());
+        String conversationId = created.get("conversation_id").asText();
+
+        MvcResult searchResult = mockMvc.perform(get("/api/search")
+                        .param("q", "Haftnotiz")
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        assertThat(searchResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode hits = objectMapper.readTree(searchResult.getResponse().getContentAsByteArray());
+        assertThat(hits).isNotEmpty();
+        boolean found = false;
+        for (JsonNode hit : hits) {
+            if (hit.path("conversation_id").asText().equals(conversationId)) {
+                found = true;
+                assertThat(hit.path("content").asText()).contains("Haftnotiz");
+                assertThat(hit.path("project_name").asText()).isNotEmpty();
+                assertThat(hit.path("conversation_title").asText()).isNotEmpty();
+            }
+        }
+        assertThat(found).as("search hit for the created conversation").isTrue();
+    }
+
+    @Test
+    void fullTextSearchRejectsBlankQuery() throws Exception {
+        MvcResult searchResult = mockMvc.perform(get("/api/search")
+                        .param("q", "   ")
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        assertThat(searchResult.getResponse().getStatus()).isEqualTo(400);
+    }
+
+    @Test
+    void fullTextSearchNormalizesWhitespaceAcrossMessageAndQuery() throws Exception {
+        // The echoed content contains the term as supplied, with tabs/newlines as separators.
+        String uniqueTerm = "WhitespaceNormalisierung\tmit\tTab\nund\nNewline-" + System.nanoTime();
+        MvcResult createResult = mockMvc.perform(post("/api/chat")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                objectMapper.createObjectNode().put("message", uniqueTerm))))
+                .andReturn();
+        assertThat(createResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode created = objectMapper.readTree(createResult.getResponse().getContentAsByteArray());
+        String conversationId = created.get("conversation_id").asText();
+
+        // Query collapses tabs/newlines to single spaces; should still match the raw content.
+        MvcResult searchResult = mockMvc.perform(get("/api/search")
+                        .param("q", "WhitespaceNormalisierung mit Tab und Newline")
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        assertThat(searchResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode hits = objectMapper.readTree(searchResult.getResponse().getContentAsByteArray());
+        boolean found = false;
+        for (JsonNode hit : hits) {
+            if (hit.path("conversation_id").asText().equals(conversationId)) {
+                found = true;
+            }
+        }
+        assertThat(found).as("search hit with whitespace normalization").isTrue();
+    }
+
+    @Test
     void duplicateConversationCopiesMessagesAndCreatesNewConversation() throws Exception {
         MvcResult createResult = mockMvc.perform(post("/api/chat")
                         .header("X-APP-TOKEN", "test-token")

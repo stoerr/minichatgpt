@@ -23,6 +23,7 @@ import {
 import { initializeVoiceUi, registerVoiceEvents, setVoiceChatHandlers } from "./voice-controls.js";
 import { initializeSettingsUi, registerSettingsEvents } from "./settings.js";
 import { initializeMemoriesUi, registerMemoriesEvents } from "./memories.js";
+import { registerSearchEvents } from "./search.js";
 import { initializeSidebarLayout } from "./layout.js";
 import { initializeCanvasUi, resetCanvasForNewConversation } from "./canvas.js";
 import { initializeAgentsUi, resetAgents } from "./agents.js";
@@ -98,6 +99,7 @@ function bootstrap() {
   registerVoiceEvents();
   registerSettingsEvents();
   registerMemoriesEvents();
+  registerSearchEvents();
   updateSearchAgentToggleUi();
 
   loadAndScroll();

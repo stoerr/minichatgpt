@@ -510,6 +510,33 @@ body {
   min-width: 220px;
 }
 
+.search-results {
+  display: flex;
+  flex-direction: column;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.search-result-item {
+  text-align: left;
+  border: 1px solid #dee2e6;
+  border-radius: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.search-result-snippet {
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  color: #495057;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.night-mode .search-result-snippet {
+  color: #adb5bd;
+}
+
+
 .memory-manager-list {
   display: flex;
   flex-direction: column;
