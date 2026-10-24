@@ -94,6 +94,8 @@ spaeter wiederfinden moechten.
   Sie ist relativ zum sichtbaren Bildschirm fixiert: Auf Android-Chrome bleibt sie am Ort
   des Nutzers, statt von Tastatur/Adressleiste verschoben zu werden, und bewegt sich nur durch Ziehen von Hand.
 - Ein Aktivitaets-Log zeigt Ereignisse und kann kopiert oder geloescht werden.
+- Das Aktivitaets-Log protokolliert nach jeder Chat-Antwort die von der OpenAI-API
+  gemeldeten Token-Zahlen (Prompt-/Completion-/Total-Tokens), sofern sie geliefert werden.
 
 ## Einstellungen
 - Ein Settings-Dialog erlaubt die Anpassung von Optionen wie dem Speech-System-Prompt.

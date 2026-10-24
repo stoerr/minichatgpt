@@ -69,7 +69,7 @@ class OpenAiResponsesChatClientTest {
                 .andRespond(withSuccess(answerResponse(), MediaType.APPLICATION_JSON));
 
         assertThat(client.generateReply(new Prompt(List.of(new SystemMessage("Use tools"), new UserMessage("Count"))),
-                List.of(tool))).isEqualTo("All done.");
+                List.of(tool)).text()).isEqualTo("All done.");
         assertThat(tool.calls).isEqualTo(3);
         server.verify();
     }
@@ -89,8 +89,36 @@ class OpenAiResponsesChatClientTest {
                 .toolCalls(List.of(new AssistantMessage.ToolCall("old_call", "function", "count", "{}"))).build();
         var result = ToolResponseMessage.builder()
                 .responses(List.of(new ToolResponseMessage.ToolResponse("old_call", "count", "old result"))).build();
-        assertThat(client.generateReply(new Prompt(List.of(assistant, result, new UserMessage("Continue"))), null))
-                .isEqualTo("All done.");
+        assertThat(client.generateReply(new Prompt(List.of(assistant, result, new UserMessage("Continue"))), null)
+                .text()).isEqualTo("All done.");
+        server.verify();
+    }
+
+    @Test
+    void mapsResponsesApiUsageOntoTokenCounts() {
+        var client = client("low");
+        server.expect(requestTo("https://example.test/v1/responses"))
+                .andRespond(withSuccess("""
+                        {"status":"completed","output":[{"type":"message","role":"assistant","content":[
+                          {"type":"output_text","text":"All done."}]}],
+                          "usage":{"input_tokens":12,"output_tokens":7,"total_tokens":19}}
+                        """, MediaType.APPLICATION_JSON));
+        var result = client.generateReply(new Prompt("Count"), List.of());
+        assertThat(result.text()).isEqualTo("All done.");
+        assertThat(result.usage().promptTokens()).isEqualTo(12L);
+        assertThat(result.usage().completionTokens()).isEqualTo(7L);
+        assertThat(result.usage().totalTokens()).isEqualTo(19L);
+        server.verify();
+    }
+
+    @Test
+    void returnsEmptyUsageWhenResponseHasNoUsage() {
+        var client = client("low");
+        server.expect(requestTo("https://example.test/v1/responses"))
+                .andRespond(withSuccess(answerResponse(), MediaType.APPLICATION_JSON));
+        var result = client.generateReply(new Prompt("Count"), List.of());
+        assertThat(result.text()).isEqualTo("All done.");
+        assertThat(result.usage().isEmpty()).isTrue();
         server.verify();
     }
 

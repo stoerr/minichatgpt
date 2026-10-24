@@ -6,6 +6,7 @@ import net.stoerr.minichatgpt.ai.ChatClientFacade;
 import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import net.stoerr.minichatgpt.dto.ChatRequestDto;
 import net.stoerr.minichatgpt.dto.ChatResponseDto;
+import net.stoerr.minichatgpt.dto.TokenUsage;
 import net.stoerr.minichatgpt.mapper.ConversationMapper;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MessageEntity;
@@ -113,7 +114,8 @@ public class ChatService {
                 memoryPrompt
         ));
         modelLoggingService.write("chat-prompt-" + conversation.getId() + ".txt", prompt.toString());
-        String reply = chatClientFacade.generateReply(prompt, toolContext.toolObjects());
+        var generation = chatClientFacade.generateReply(prompt, toolContext.toolObjects());
+        String reply = generation.text();
         modelLoggingService.write("chat-reply-" + conversation.getId() + ".txt", reply);
 
         MessageMetadata metadata = new MessageMetadata(searchRuns);
@@ -129,7 +131,7 @@ public class ChatService {
                 null
         );
 
-        return buildResponse(conversation.getId(), reply, canvasUpdateState);
+        return buildResponse(conversation.getId(), reply, generation.usage(), canvasUpdateState);
     }
 
     private ChatContext prepareChatContext(ChatRequestDto request) {
@@ -185,7 +187,8 @@ public class ChatService {
         return activeMessages.get(activeMessages.size() - 1).getId();
     }
 
-    private ChatResponseDto buildResponse(String conversationId, String reply, ToolExecutionService.CanvasUpdateState canvasUpdateState) {
+    private ChatResponseDto buildResponse(String conversationId, String reply, TokenUsage usage,
+            ToolExecutionService.CanvasUpdateState canvasUpdateState) {
         ConversationView updatedView = conversationService.getConversationViewOrThrow(conversationId);
         return new ChatResponseDto(
                 updatedView.conversation().getId(),
@@ -200,7 +203,8 @@ public class ChatService {
                 updatedView.conversation().isAutomaticMemoryRead(),
                 updatedView.conversation().isMemoryWriteEnabled(),
                 updatedView.conversation().getCanvasMarkdown(),
-                canvasUpdateState.getUpdatedBy()
+                canvasUpdateState.getUpdatedBy(),
+                usage
         );
     }
 

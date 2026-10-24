@@ -1,7 +1,10 @@
 package net.stoerr.minichatgpt.ai;
 
 import java.util.List;
+import net.stoerr.minichatgpt.dto.TokenUsage;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
@@ -23,7 +26,7 @@ public class SpringAiChatClient implements ChatClientFacade {
     }
 
     @Override
-    public String generateReply(Prompt prompt, List<Object> toolObjects) {
+    public GenerationResult generateReply(Prompt prompt, List<Object> toolObjects) {
         OpenAiChatOptions options = OpenAiChatOptions.builder()
                 .model(model)
                 .reasoningEffort(StringUtils.hasText(reasoningEffort) ? reasoningEffort : null)
@@ -35,7 +38,22 @@ public class SpringAiChatClient implements ChatClientFacade {
         if (toolObjects != null && !toolObjects.isEmpty()) {
             request = request.tools(toolObjects.toArray());
         }
-        String content = request.call().content();
-        return content == null ? "" : content;
+        ChatResponse response = request.call().chatResponse();
+        String content = response != null && response.getResult() != null
+                ? response.getResult().getOutput().getText() : "";
+        return new GenerationResult(content == null ? "" : content, usageOf(response));
+    }
+
+    private TokenUsage usageOf(ChatResponse response) {
+        Usage usage = response == null || response.getMetadata() == null ? null : response.getMetadata().getUsage();
+        if (usage == null) {
+            return new TokenUsage(null, null, null);
+        }
+        Integer prompt = usage.getPromptTokens();
+        Integer completion = usage.getCompletionTokens();
+        Integer total = usage.getTotalTokens();
+        return new TokenUsage(prompt == null ? null : prompt.longValue(),
+                completion == null ? null : completion.longValue(),
+                total == null ? null : total.longValue());
     }
 }

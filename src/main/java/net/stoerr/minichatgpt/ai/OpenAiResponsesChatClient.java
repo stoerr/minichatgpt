@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.stoerr.minichatgpt.dto.TokenUsage;
 import net.stoerr.minichatgpt.service.ModelLoggingService;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
@@ -39,7 +40,7 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
     }
 
     @Override
-    public String generateReply(Prompt prompt, List<Object> toolObjects) {
+    public GenerationResult generateReply(Prompt prompt, List<Object> toolObjects) {
         Map<String, ToolCallback> callbacks = new LinkedHashMap<>();
         List<FunctionTool> tools = new ArrayList<>();
         if (toolObjects != null && !toolObjects.isEmpty()) {
@@ -96,7 +97,7 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
                 if (answer.isEmpty()) {
                     throw new IllegalStateException("OpenAI Responses returned neither text nor function calls");
                 }
-                return answer.toString();
+                return new GenerationResult(answer.toString(), TokenUsage.fromResponsesUsage(response.path("usage")));
             }
             if (round == MAX_TOOL_ROUNDS) {
                 throw new IllegalStateException("OpenAI Responses exceeded " + MAX_TOOL_ROUNDS + " tool rounds");
