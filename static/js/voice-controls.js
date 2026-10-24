@@ -1,6 +1,6 @@
 import { apiRequest } from "./api-client.js";
 import { alertAndLogError, logError, logEvent } from "./activity-log.js";
-import { combineInterimSlots, interimFold } from "./interim-fold.js";
+import { combineInterimSlots, expandPunctuationWords } from "./interim-fold.js";
 import { selectors } from "./selectors.js";
 import { state } from "./state.js";
 import { describeCaptureConfig, getLogSnippet, splitTextIntoSentences } from "./utils.js";
@@ -1180,6 +1180,43 @@ function resumeTalkModeAfterTts() {
   updateTalkStatusUi();
 }
 
+// --- LLM-based dictation punctuation & capitalization finish pass --------
+
+const DICTATION_LLM_PROMPT =
+  "Fix capitalization, sentence beginnings, and punctuation of the following dictation transcript. " +
+  "Keep the words exactly as spoken — do not add, remove, or change words. " +
+  "German and English are supported; match the language of the input. " +
+  "Return only the corrected text, no explanation.";
+
+async function runLlmFinishPunctuation(text) {
+  if (!text || !text.trim()) {
+    return text;
+  }
+  const snippet = getLogSnippet(text, 120);
+  logEvent(`Dictation LLM input: "${snippet}"`);
+  try {
+    const response = await apiRequest("/agent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messages: [{ role: "user", content: text }],
+        system_prompt: DICTATION_LLM_PROMPT,
+      }),
+    });
+    const finished = (response?.reply || text).trim();
+    if (finished !== text) {
+      logEvent(`Dictation LLM changed: "${getLogSnippet(finished, 120)}"`);
+    } else {
+      logEvent("Dictation LLM returned unchanged");
+    }
+    return finished;
+  } catch (error) {
+    logError("LLM punctuation finish failed", error);
+    logEvent("Dictation LLM failed — returning original text", "warn");
+    return text; // return original on failure
+  }
+}
+
 // --- Browser speech-to-text (Web Speech API) -----------------------------
 // Used in place of the MediaRecorder + /api/transcribe flow when the "browser"
 // voice engine is selected. Mirrors the reliable behaviour from voicetest.html.
@@ -1242,7 +1279,7 @@ function browserSttShouldRestartOnEnd() {
 // Flush any pending final transcript and tear the STT state down, exactly like the
 // non-keep-alive branch of onend. Guarded so it can safely fire from both onend and
 // onerror (a fatal error may also trigger onend afterwards) without running twice.
-function browserSttFinishAndTeardown() {
+async function browserSttFinishAndTeardown() {
   clearBrowserSttErrorFallback();
   if (browserSttPendingTimer) {
     clearTimeout(browserSttPendingTimer);
@@ -1253,12 +1290,24 @@ function browserSttFinishAndTeardown() {
   const finalCallback = browserSttOnFinal;
   const sessionEndCallback = browserSttOnSessionEnd;
   browserSttTeardown();
-  if (sessionEndCallback) {
-    // Let the consumer drop any provisional state (e.g. the dictation interim span).
-    sessionEndCallback().catch((error) => logError("Browser STT session-end callback failed", error));
-  }
+  // Dispatch the final transcript first and await it (dictation commits the last words),
+  // then run the session-end hook (dictation freezes any leftover provisional and runs
+  // the optional LLM punctuation pass) to completion. Awaiting both, final before
+  // session-end, stops the LLM's later render from being clobbered by a freeze and lets
+  // the LLM pass see every final word instead of only the pre-freeze committed text.
   if (finalText && finalCallback) {
-    finalCallback(finalText).catch((error) => logError("Browser STT dispatch failed", error));
+    try {
+      await finalCallback(finalText);
+    } catch (error) {
+      logError("Browser STT dispatch failed", error);
+    }
+  }
+  if (sessionEndCallback) {
+    try {
+      await sessionEndCallback();
+    } catch (error) {
+      logError("Browser STT session-end callback failed", error);
+    }
   }
 }
 
@@ -1281,7 +1330,7 @@ function scheduleBrowserSttErrorFallback() {
       // the state (and the button) is not stuck until a page reload.
       const config = state.browserSttConfig;
       browserSttKeepAlive = false;
-      browserSttFinishAndTeardown();
+      browserSttFinishAndTeardown().catch(() => {});
       config?.onRecordingStop?.();
       config?.onUploadEnd?.();
     }
@@ -1366,7 +1415,7 @@ async function startBrowserStt({ onFinal, onInterim, onSessionEnd, keepAlive = f
       // utterance is not lost, then tear down cleanly.
       logEvent("Browser speech recognition ended");
       browserSttKeepAlive = false;
-      browserSttFinishAndTeardown();
+      browserSttFinishAndTeardown().catch(() => {});
     }
   };
   recognition.onerror = (event) => {
@@ -1554,13 +1603,16 @@ async function startBrowserDictation(config) {
   };
 
   // Rebuild the field from the four regions and move the caret to the end of the
-  // provisional text (or of committed when provisional is empty).
+  // dictation region. `committed` + `provisional` are kept RAW (unexpanded recognizer
+  // transcript) so a keepAlive restart replay can be dropped by exact prefix match;
+  // spoken punctuation trigger words are expanded here, at render time, for display.
   const render = () => {
     if (!inputEl) {
       return;
     }
-    inputEl.value = `${beforeText}${committed}${provisional}${afterText}`;
-    setCaret(beforeText.length + committed.length + provisional.length);
+    const region = expandPunctuationWords(committed + provisional);
+    inputEl.value = `${beforeText}${region}${afterText}`;
+    setCaret(beforeText.length + region.length);
     try {
       inputEl.focus();
     } catch (_) {
@@ -1568,19 +1620,25 @@ async function startBrowserDictation(config) {
     }
   };
 
-  // Fold the latest recognizer transcript into the live (provisional) region. `full` is
+  // Fold the latest recognizer transcript into the live (provisional) region. `raw` is
   // the recognizer's cumulative text for the current period; we first drop anything that
-  // already lives in `committed` (a restart re-delivers it), then reconcile the rest
-  // against `provisional` so refinements replace rather than stack.
+  // already lives in `committed` (a restart re-delivers it), then adopt the rest as the
+  // provisional region (refinements replace, never stack).
+  //
+  // `committed`/`provisional` stay RAW (unexpanded). Expansion runs only in render(), so
+  // the prefix strip here compares raw recognizer text to raw committed text and stays
+  // exact even when a trigger word is committed half-way: if the recognizer committed
+  // "Hallo full" and a restart re-delivers "Hallo full stop Welt", the raw prefix still
+  // matches and only "stop Welt" becomes provisional. Expanding inside this step (as it
+  // used to) changed the length and broke the prefix match, duplicating the whole line.
   const applyInterim = (raw) => {
-    const full = (raw || "").trim();
-    if (!full) {
+    const fullRaw = (raw || "").trim();
+    if (!fullRaw) {
       return;
     }
-    // Ignore a re-delivery of text we have already committed (restart replay).
-    let delta = full;
-    if (committed && full.toLowerCase().startsWith(committed.toLowerCase())) {
-      delta = full.slice(committed.length).trim();
+    let delta = fullRaw;
+    if (committed && fullRaw.toLowerCase().startsWith(committed.toLowerCase())) {
+      delta = fullRaw.slice(committed.length).trim();
     }
     if (!delta) {
       return;
@@ -1588,15 +1646,13 @@ async function startBrowserDictation(config) {
     // Keep `committed` well-formed: after a restart the recognizer re-delivers the
     // committed text without a trailing space, so the next utterance gets a separator.
     // Adding it to `committed` (rather than `delta`) keeps `provisional` trimmed, which
-    // interimFold relies on.
+    // the render relies on.
     if (committed && !/\s$/.test(committed) && !/^\s/.test(delta)) {
       committed += " ";
     }
-    const { replace, tail } = interimFold(provisional, delta);
-    const kept = Math.max(0, provisional.length - replace);
-    provisional = provisional.slice(0, kept) + tail;
+    provisional = delta;
     logEvent(
-      `Dictate interim full="${full}" delta="${delta}" commited="@${committed}" prov="${provisional}"`
+      `Dictate interim raw="${getLogSnippet(fullRaw, 160)}" delta="${getLogSnippet(delta, 160)}" commited="@${committed}" prov="${getLogSnippet(provisional, 160)}"`
     );
     render();
   };
@@ -1627,7 +1683,9 @@ async function startBrowserDictation(config) {
         ? Math.min(inputEl.selectionStart, inputEl.value.length)
         : inputEl.value.length;
     const regionStart = beforeText.length;
-    const regionEnd = beforeText.length + committed.length + provisional.length;
+    // The dictation region is displayed expanded, so its on-screen span is the expanded
+    // region, not the raw committed+provisional lengths.
+    const regionEnd = beforeText.length + expandPunctuationWords(committed + provisional).length;
     // Still inside the region (or at its end): the user is just reviewing/editing the
     // dictation, keep growing there.
     if (caret >= regionStart && caret <= regionEnd) {
@@ -1647,8 +1705,19 @@ async function startBrowserDictation(config) {
     onSessionEnd: async () => {
       document.removeEventListener("selectionchange", onSelectionChange);
       inputEl?.removeEventListener("pointerdown", onSelectionChange);
-      // Session is over (dictation stopped / errored). Words that never went final stay
-      // as they are; the field keeps exactly what the user can see.
+      // Freeze anything still provisional so the LLM pass sees the complete dictation
+      // (this is a no-op when onFinal already committed it before this callback ran).
+      freezeRegion();
+      if (state.llmFinishPunctuation && committed) {
+        logEvent("Dictation: starting LLM punctuation pass");
+        // Feed the expanded text (real punctuation, not trigger words) to the LLM and
+        // keep its corrected output as the final display text. This runs after onFinal,
+        // so committed no longer needs to match a recognizer replay.
+        const finished = await runLlmFinishPunctuation(expandPunctuationWords(committed));
+        committed = finished;
+        render();
+        logEvent("Dictation: LLM punctuation pass complete");
+      }
     },
     onInterim: async (interim) => {
       applyInterim(interim);
@@ -1661,7 +1730,7 @@ async function startBrowserDictation(config) {
       applyInterim(text);
       freezeRegion();
       logEvent(
-        `Dictate final: commit="${committed}" before="@${beforeText}" after="${
+        `Dictate final: commit="${getLogSnippet(committed, 120)}" before="@${beforeText}" after="${
           afterText ? afterText.slice(0, 40) : ""
         }"`
       );

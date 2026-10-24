@@ -18,6 +18,8 @@ export const state = {
   voiceLanguage: localStorage.getItem("minichatgpt_voice_language") || "",
   voiceSelect: localStorage.getItem("minichatgpt_voice_select") || "",
   talkPauseMs: parseFloat(localStorage.getItem("minichatgpt_talk_pause_ms")) || 3,
+  punctuationExpansion: localStorage.getItem("minichatgpt_punctuation_expansion") !== "false",
+  llmFinishPunctuation: localStorage.getItem("minichatgpt_llm_finish_punctuation") !== "false",
   ttsAudio: null,
   ttsAudioUrl: null,
   ttsUtterance: null,

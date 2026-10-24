@@ -678,6 +678,24 @@
                   user has been silent for this long.</small
                 >
               </div>
+              <div class="mb-3 form-check">
+                <input type="checkbox" class="form-check-input" id="punctuationExpansionToggle" />
+                <label class="form-check-label" for="punctuationExpansionToggle">
+                  Punctuation word expansion
+                </label>
+                <small class="text-muted"
+                  >Dictation trigger words (German and English) like "Punkt", "Komma", "period", "comma" insert punctuation symbols during speaking.</small
+                >
+              </div>
+              <div class="mb-3 form-check">
+                <input type="checkbox" class="form-check-input" id="llmFinishPunctuationToggle" />
+                <label class="form-check-label" for="llmFinishPunctuationToggle">
+                  LLM punctuation &amp; capitalization finish
+                </label>
+                <small class="text-muted"
+                  >After dictation stops, send the text to the LLM for capitalization and punctuation correction. Requires an active chat session.</small
+                >
+              </div>
             </div>
             <div class="modal-footer">
               <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" title="Close settings">

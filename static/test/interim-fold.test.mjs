@@ -8,7 +8,7 @@
 // Run with: node static/test/interim-fold.test.mjs
 
 import assert from "node:assert/strict";
-import { combineInterimSlots, interimFold } from "../js/interim-fold.js";
+import { combineInterimSlots, expandPunctuationWords, interimFold } from "../js/interim-fold.js";
 
 /**
  * Mirror of the fold loop in voice-controls.js: fold a raw cumulative transcript into the
@@ -16,43 +16,50 @@ import { combineInterimSlots, interimFold } from "../js/interim-fold.js";
  * `beforeText`/`afterText` are carried through untouched and only concatenated at the end.
  */
 function makeDictation() {
+  // `committed`/`provisional` hold the RAW recognizer transcript (unexpanded).
+  // Punctuation trigger words are expanded only at render time, so the committed-prefix
+  // strip in applyInterim compares raw-to-raw and stays exact even when a trigger word is
+  // committed half-way and completed by a restart replay. A trailing newline from
+  // "neue Zeile"/"new line" is likewise generated at render time, so it can survive
+  // a commit instead of being stripped by trim().
   let committed = "";
   let provisional = "";
+  const render = () => expandPunctuationWords(committed + provisional);
   const applyInterim = (raw) => {
-    const full = (raw || "").trim();
-    if (!full) {
-      return "";
+    const fullRaw = (raw || "").trim();
+    if (!fullRaw) {
+      return render();
     }
-    let delta = full;
-    if (committed && full.toLowerCase().startsWith(committed.toLowerCase())) {
-      delta = full.slice(committed.length).trim();
+    let delta = fullRaw;
+    if (committed && fullRaw.toLowerCase().startsWith(committed.toLowerCase())) {
+      delta = fullRaw.slice(committed.length).trim();
     }
     if (!delta) {
-      return "";
+      return render();
     }
     // Keep committed well-formed: add a separator space when a new utterance follows a
     // frozen/committed one that lacks a trailing space (restart replay path). Putting it
-    // in committed keeps `provisional` trimmed so interimFold's invariant holds.
+    // in committed keeps `provisional` trimmed.
     if (committed && !/\s$/.test(committed) && !/^\s/.test(delta)) {
       committed += " ";
     }
-    const { replace, tail } = interimFold(provisional, delta);
-    const kept = Math.max(0, provisional.length - replace);
-    provisional = provisional.slice(0, kept) + tail;
-    return committed + provisional;
+    // The recognizer's cumulative transcript past `committed` is authoritative, so the
+    // provisional region is simply that remainder (refinements replace, not stack).
+    provisional = delta;
+    return render();
   };
   const freeze = () => {
     if (!provisional) {
-      return committed;
+      return render();
     }
     if (committed && !/\s$/.test(committed) && !/^\s/.test(provisional)) {
       committed += " ";
     }
     committed += provisional;
     provisional = "";
-    return committed;
+    return render();
   };
-  return { applyInterim, freeze };
+  return { applyInterim, freeze, render };
 }
 
 // ---- interimFold: direct unit cases -------------------------------------
@@ -199,4 +206,207 @@ const slot = (transcript, isFinal = false) => ({ isFinal, [0]: { transcript } })
   );
 }
 
+// ---- regression: partial punctuation trigger committed, then completed -------
+// The recognizer can freeze a region in the middle of a multi-word trigger ("full"
+// without "stop" yet) and a keepAlive restart then re-delivers the completed trigger
+// ("Hallo full stop Welt"). Previously expansion ran inside applyInterim on the whole
+// cumulative text, so the re-delivered "Hallo. Welt" no longer started with the
+// committed "Hallo full" and the whole transcript was duplicated. Keeping committed raw
+// and expanding only at render keeps the prefix strip exact, so this must not happen.
+{
+  const d = makeDictation();
+  d.applyInterim("Hallo full");
+  assert.equal(d.render(), "Hallo full", "an unfinished trigger word is shown literally");
+  d.freeze(); // caret move / final commits the partial trigger RAW
+  assert.equal(d.render(), "Hallo full", "partial trigger is committed raw");
+  // Restart re-delivers the completed trigger plus a new word.
+  const shown = d.applyInterim("Hallo full stop Welt");
+  assert.equal(shown, "Hallo. Welt", "completed trigger expands without duplicating the committed partial word");
+}
+
+// ---- regression: dictation can end on a newline ------------------------------
+// "neue Zeile"/"new line" produce trailing newlines via expansion. Those used to be
+// stripped by .trim() in applyInterim/onFinal, so a paragraph break at the very end of
+// a dictation was always lost. Because newlines are generated at render time (not
+// stored raw), a trailing newline now survives both the interim and the commit.
+{
+  const d = makeDictation();
+  d.applyInterim("Ende neue Zeile");
+  assert.equal(d.render(), "Ende\n", "provisional trailing newline is preserved");
+  d.freeze();
+  assert.equal(d.render(), "Ende\n", "committed trailing newline is preserved");
+}
+
 console.log("All interim-fold tests passed.");
+
+// ---- expandPunctuationWords: German trigger words ------------------------
+
+assert.equal(
+  expandPunctuationWords("mach weiter punkt"),
+  "mach weiter.",
+  "German 'punkt' → period"
+);
+
+assert.equal(
+  expandPunctuationWords("hallo komma wer ist da"),
+  "hallo, wer ist da",
+  "German 'komma' → comma with space"
+);
+
+assert.equal(
+  expandPunctuationWords("wer ist da fragezeichen"),
+  "wer ist da?",
+  "German 'fragezeichen' → question mark"
+);
+
+assert.equal(
+  expandPunctuationWords("guck mal ausrufezeichen"),
+  "guck mal!",
+  "German 'ausrufezeichen' → exclamation mark"
+);
+
+assert.equal(
+  expandPunctuationWords("hallo neue zeile wie geht es dir"),
+  "hallo\nwie geht es dir",
+  "German 'neue zeile' → newline"
+);
+
+assert.equal(
+  expandPunctuationWords("erst der titel neuer absatz dann der text"),
+  "erst der titel\n\ndann der text",
+  "German 'neuer absatz' → double newline"
+);
+
+// ---- expandPunctuationWords: English trigger words ------------------------
+
+assert.equal(
+  expandPunctuationWords("continue period"),
+  "continue.",
+  "English 'period' → period"
+);
+
+assert.equal(
+  expandPunctuationWords("hello comma who is there"),
+  "hello, who is there",
+  "English 'comma' → comma with space"
+);
+
+assert.equal(
+  expandPunctuationWords("what is that question mark"),
+  "what is that?",
+  "English 'question mark' → question mark"
+);
+
+assert.equal(
+  expandPunctuationWords("look exclamation mark"),
+  "look!",
+  "English 'exclamation mark' → exclamation mark"
+);
+
+assert.equal(
+  expandPunctuationWords("new line"),
+  "\n",
+  "English 'new line' → newline"
+);
+
+assert.equal(
+  expandPunctuationWords("new paragraph"),
+  "\n\n",
+  "English 'new paragraph' → double newline"
+);
+
+// ---- expandPunctuationWords: case handling --------------------------------
+
+assert.equal(
+  expandPunctuationWords("hallo Punkt"),
+  "hallo.",
+  "Capitalized trigger 'Punkt'"
+);
+
+assert.equal(
+  expandPunctuationWords("hallo PUNKT"),
+  "hallo.",
+  "Upper-case trigger 'PUNKT'"
+);
+
+assert.equal(
+  expandPunctuationWords("hallo Punkt neues Kapitel"),
+  "hallo. neues Kapitel",
+  "Punkt replaced, space added after period (capitalization is done by LLM finish)"
+);
+
+// ---- expandPunctuationWords: whole-word boundary --------------------------
+
+assert.equal(
+  expandPunctuationWords("Punktzahl"),
+  "Punktzahl",
+  "trigger inside another word is not replaced"
+);
+
+assert.equal(
+  expandPunctuationWords("Kommas"),
+  "Kommas",
+  "German 'komma' inside 'Kommas' is not replaced"
+);
+
+// ---- expandPunctuationWords: mixed DE + EN --------------------------------
+
+assert.equal(
+  expandPunctuationWords("hallo period punkt comma new line wie"),
+  "hallo..,\nwie",
+  "Mixed English and German triggers (both 'period' and 'punkt' → '.')"
+);
+
+// ---- expandPunctuationWords: consecutive punctuation ----------------------
+
+assert.equal(
+  expandPunctuationWords("was punkt punkt was"),
+  "was.. was",
+  "consecutive periods are not deduplicated"
+);
+
+assert.equal(
+  expandPunctuationWords("hallo komma Welt"),
+  "hallo, Welt",
+  "comma before capitalized word gets trailing space"
+);
+
+// ---- expandPunctuationWords: edge cases -----------------------------------
+
+assert.equal(
+  expandPunctuationWords(""),
+  "",
+  "empty string returns empty"
+);
+
+assert.equal(
+  expandPunctuationWords(null),
+  null,
+  "null returns null"
+);
+
+assert.equal(
+  expandPunctuationWords("keine trigger hier"),
+  "keine trigger hier",
+  "no triggers means unchanged text"
+);
+
+assert.equal(
+  expandPunctuationWords("doppelpunkt"),
+  ":",
+  "standalone colon trigger is just the symbol"
+);
+
+assert.equal(
+  expandPunctuationWords("semikolon"),
+  ";",
+  "standalone semicolon trigger is just the symbol"
+);
+
+assert.equal(
+  expandPunctuationWords("hallo new line new paragraph ende"),
+  "hallo\n\nende",
+  "consecutive newlines normalised to double by tidy pass"
+);
+
+console.log("All expandPunctuationWords tests passed.");

@@ -61,6 +61,26 @@ function persistTalkPause(value) {
   localStorage.setItem("minichatgpt_talk_pause_ms", String(seconds));
 }
 
+function persistPunctuationExpansion(enabled) {
+  state.punctuationExpansion = !!enabled;
+  if (state.punctuationExpansion) {
+    localStorage.removeItem("minichatgpt_punctuation_expansion");
+  } else {
+    localStorage.setItem("minichatgpt_punctuation_expansion", "false");
+  }
+}
+
+function persistLlmFinishPunctuation(enabled) {
+  state.llmFinishPunctuation = !!enabled;
+  // Default TRUE: absence of the key means enabled, so only persist "false"
+  // when disabled. Mirrors persistPunctuationExpansion.
+  if (state.llmFinishPunctuation) {
+    localStorage.removeItem("minichatgpt_llm_finish_punctuation");
+  } else {
+    localStorage.setItem("minichatgpt_llm_finish_punctuation", "false");
+  }
+}
+
 /**
  * Pick the voice object for the currently configured language / selection.
  * Priority: a voice explicitly chosen in the dropdown, else the first voice whose
@@ -149,6 +169,12 @@ function syncSettingsForm() {
   if (selectors.talkPauseInput) {
     selectors.talkPauseInput.value = state.talkPauseMs;
   }
+  if (selectors.punctuationExpansionToggle) {
+    selectors.punctuationExpansionToggle.checked = state.punctuationExpansion;
+  }
+  if (selectors.llmFinishPunctuationToggle) {
+    selectors.llmFinishPunctuationToggle.checked = state.llmFinishPunctuation;
+  }
   populateVoiceSelect();
 }
 
@@ -228,6 +254,8 @@ export function registerSettingsEvents() {
     persistVoiceLanguage(selectors.voiceLanguageInput?.value || "");
     persistVoiceSelect(selectors.voiceSelect?.value || "");
     persistTalkPause(selectors.talkPauseInput?.value || "3");
+    persistPunctuationExpansion(selectors.punctuationExpansionToggle?.checked);
+    persistLlmFinishPunctuation(selectors.llmFinishPunctuationToggle?.checked);
     modal?.hide();
   });
 }
