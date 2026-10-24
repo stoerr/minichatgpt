@@ -36,12 +36,14 @@ public class AgentService {
      */
     public String analyze(List<AgentMessageDto> messages, String systemPrompt, String projectSystemPrompt) {
         List<Message> springMessages = new ArrayList<>();
-        // Give the agent the same project system message the main chat sees, so it has
-        // the necessary context before its own specialized role prompt is applied.
-        if (projectSystemPrompt != null && !projectSystemPrompt.isBlank()) {
-            springMessages.add(new SystemMessage(projectSystemPrompt));
-        }
+        // The agent's specialized role prompt is the system message; the project
+        // system prompt is sent as the first user message, before the conversation,
+        // so the agent receives the shared project context without it being treated
+        // as a system directive.
         springMessages.add(new SystemMessage(systemPrompt));
+        if (projectSystemPrompt != null && !projectSystemPrompt.isBlank()) {
+            springMessages.add(new UserMessage(projectSystemPrompt));
+        }
 
         for (var msg : messages) {
             if ("user".equals(msg.role())) {
