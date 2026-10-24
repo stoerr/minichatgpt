@@ -2,6 +2,10 @@
 
 This file provides guidance to Claude Code when working in this repository.
 
+## Output Style
+
+- Minimize output length while preserving all info; prefer symbols/shorthand when shorter, omit redundant words and endings.
+
 ## Code Quality
 
 - Write tests for new functionality
