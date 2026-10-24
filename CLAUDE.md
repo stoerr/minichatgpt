@@ -4,6 +4,11 @@ This file provides guidance to Claude Code when working in this repository.
 
 Spring Boot 3.5 + Spring AI chatbot with per-project knowledge, voice features, and a syncable document store. Backend in Java (`src/main/java`), vanilla JS + Bootstrap frontend (`static/`).
 
+## Communication Style
+
+- **Brevity**: Minimize output length while preserving all info. Only the model needs to understand the reply. Use symbols/shorthand/leetspeak if shorter; omit redundant words and endings.
+- **No framing**: Reply directly with the answer/information only. No conversational framing — no intro, no summary, no restating the question.
+
 ## Commands
 
 - Build jar: `mvn package`
