@@ -18,6 +18,9 @@ Unless noted, all endpoints require the `X-APP-TOKEN` header set to the configur
 - `POST /api/conversations/{conversation_id}/select-message` — body: `{ message_id }`; switches the active branch to the chosen user message version.
 - `DELETE /api/conversations/{conversation_id}` — remove conversation.
 
+## Search
+- `GET /api/search?q={query}` — full-text search across all projects and conversations by message content. Whitespace (spaces, tabs, newlines) is normalized to a single space in both the query and the message before matching. Returns a list of result objects with `message_id`, `role`, `content`, `created_at`, `conversation_id`, `conversation_title`, `conversation_updated_at`, `project_id`, `project_name`.
+
 ## Agents
 - `GET /api/agents` — list agents (id, icon, name, system_prompt, enabled).
 - `POST /api/agent` — body: `{ messages: [{ role, content }], system_prompt, project_system_prompt? }`; runs a configurable analysis agent over the given messages. `system_prompt` is the agent's own role prompt; `project_system_prompt` (optional) is prepended as the project system message so agents share the main chat's context. Returns `{ reply }`.

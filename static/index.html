@@ -94,6 +94,9 @@
           >
             Hide Nav
           </button>
+          <button type="button" class="btn btn-sm btn-outline-light" id="searchBtn" title="Search across all projects and chats">
+            Search
+          </button>
           <button type="button" class="btn btn-sm btn-outline-light" id="memoriesBtn" title="Open memories">
             Memories
           </button>
@@ -534,6 +537,35 @@
         </div>
       </div>
     </main>
+
+    <div class="modal fade" id="searchModal" tabindex="-1" aria-labelledby="searchModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="searchModalLabel">Search across all projects and chats</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div class="input-group mb-3">
+              <input
+                type="text"
+                id="searchInput"
+                class="form-control"
+                placeholder="Search the content of all chats (full-text)…"
+                autocomplete="off"
+              />
+              <button type="button" class="btn btn-primary" id="searchSubmitBtn">Search</button>
+            </div>
+            <div id="searchResults" class="search-results">
+              <div class="text-muted">Enter a search term to search the content of all chats across every project.</div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <div class="modal fade" id="memoriesModal" tabindex="-1" aria-labelledby="memoriesModalLabel" aria-hidden="true">
       <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable memory-manager-dialog">
