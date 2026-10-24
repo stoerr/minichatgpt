@@ -1,5 +1,6 @@
 import { apiRequest } from "./api-client.js";
 import { alertAndLogError, logError, logEvent } from "./activity-log.js";
+import { combineInterimSlots, interimFold } from "./interim-fold.js";
 import { selectors } from "./selectors.js";
 import { state } from "./state.js";
 import { describeCaptureConfig, getLogSnippet, splitTextIntoSentences } from "./utils.js";
@@ -1379,16 +1380,30 @@ async function startBrowserStt({ onFinal, onInterim, onSessionEnd, keepAlive = f
   };
   recognition.onresult = (event) => {
     let finalText = "";
-    // The last non-final result holds the current provisional/interim transcript.
-    let interimText = "";
+    // The full transcript is spread across the slots (slot0 keeps the first words, a new
+    // slot opens for each further segment): `combineInterimSlots` concatenates ALL
+    // non-final slots so the running text is the real cumulative transcript instead of
+    // just the last slot, which would drop earlier words until the utterance goes final.
+    const interimText = combineInterimSlots(
+      Array.from(event.results),
+      event.resultIndex
+    );
     for (let i = event.resultIndex; i < event.results.length; i += 1) {
       const res = event.results[i];
-      const transcript = res?.[0]?.transcript || "";
-      if (res?.isFinal) {
-        finalText += `${transcript.trim()} `;
-      } else if (transcript) {
-        interimText = transcript;
+      if (res?.isFinal && res[0]?.transcript) {
+        finalText += `${res[0].transcript.trim()} `;
       }
+    }
+    // Diagnostic: dump what the browser actually handed us so dictation's interim handling
+    // can be checked against real delivery. The resultIndex + cumulative transcripts show
+    // both intra-utterance corrections and the restart-replay of already-final slots.
+    {
+      const slots = [];
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const res = event.results[i];
+        slots.push(`${i}${res?.isFinal ? "F" : "i"}:${JSON.stringify(res?.[0]?.transcript || "")}`);
+      }
+      logEvent(`STT onresult idx=${event.resultIndex} n=${event.results.length} ${slots.join(" | ")}`);
     }
     // Push the live interim transcript to the consumer (dictation) as it is spoken,
     // so text appears while the user is still talking. Interim text is provisional
@@ -1486,25 +1501,36 @@ async function startBrowserDictation(config) {
   const inputEl = config.targetInput || selectors.messageInput;
   config.onRecordingStart?.();
   logEvent("Browser dictation started");
-  // The browser's SpeechRecognition delivers (mostly) cumulative results: each
-  // onresult re-sends the transcript recognised so far, and after a restart it
-  // re-delivers text we have already accepted. So we can't blindly insert every
-  // transcript we receive or we would duplicate / overwrite the text in the field.
+  // The browser's SpeechRecognition delivers (mostly) cumulative results: each onresult
+  // re-sends the transcript recognised so far, and it also refines the words it already
+  // sent ("Grund" -> "grundlegende" -> "grundlegende Tätigkeit"). So we can't blindly
+  // append every transcript or we would stack the refinements into "Grund grundlegen
+  // grundlegende".
   //
-  // We render by growing a single insertion at the field's CURRENT caret, inserting
-  // only the not-yet-rendered tail of each transcript:
-  //   - words accumulate live instead of replacing each other, whether the browser
-  //     hands us one long cumulative transcript or short incremental chunks (a known
-  //     Android / restart behaviour) - the old length-comparison heuristic collapsed
-  //     the live text to just the newest chunk, which is why each word overwrote the
-  //     previous one and the whole phrase only appeared once dictation ended;
-  //   - the field is never rebuilt from a frozen snapshot, so edits and cursor moves
-  //     made while speaking are preserved and the next dictated words land wherever
-  //     the caret is at that moment.
-  const initialValue = inputEl?.value || "";
-  // The longest whole transcript the recognizer has handed us as a cumulative string.
-  // Incremental chunks (fresh shorts that don't extend this) do NOT advance it.
-  let acceptedTranscript = "";
+  // Instead we render dictation as a single live region whose words REPLACE each other
+  // until the recognizer settles on them, and the region follows the current caret:
+  //
+  //   field = beforeText + committed + provisional + afterText
+  //
+  //   - beforeText/afterText  everything outside the dictation region (user text, or
+  //                           text frozen by moving the caret elsewhere)
+  //   - committed             dictation words the recognizer already finalised
+  //   - provisional           the words currently being spoken; replaced on every
+  //                           interim until they go final
+  //
+  // The caret marks where beforeText ends and the region grows there. If the user clicks
+  // elsewhere mid-dictation we freeze the current provisional into committed and start a
+  // fresh region at the new caret, so dictated text can be sprinkled anywhere in the
+  // field without restarting recognition.
+  const value = inputEl?.value || "";
+  const initialCaret =
+    typeof inputEl?.selectionStart === "number"
+      ? Math.min(inputEl.selectionStart, value.length)
+      : value.length;
+  let beforeText = value.slice(0, initialCaret);
+  let committed = "";
+  let provisional = "";
+  let afterText = value.slice(initialCaret);
 
   const setCaret = (pos) => {
     if (typeof inputEl?.setSelectionRange === "function") {
@@ -1527,114 +1553,118 @@ async function startBrowserDictation(config) {
     }
   };
 
-  // Advance acceptedTranscript only when `full` is a genuine cumulative extension of
-  // what we already accepted (or the very first result). A short incremental chunk
-  // must not clobber the accepted prefix - otherwise a later cumulative final could
-  // not be recognised as already-spoken.
-  const acceptIfCumulative = (full) => {
-    if (
-      full.length > acceptedTranscript.length &&
-      (acceptedTranscript === "" || full.startsWith(acceptedTranscript))
-    ) {
-      acceptedTranscript = full;
+  // Rebuild the field from the four regions and move the caret to the end of the
+  // provisional text (or of committed when provisional is empty).
+  const render = () => {
+    if (!inputEl) {
+      return;
+    }
+    inputEl.value = `${beforeText}${committed}${provisional}${afterText}`;
+    setCaret(beforeText.length + committed.length + provisional.length);
+    try {
+      inputEl.focus();
+    } catch (_) {
+      // ignore focus errors
     }
   };
 
-  // Insert text at the field's CURRENT caret (not a fixed start position), then move
-  // the caret to just after what we inserted so the next tail follows it. This is what
-  // lets the user keep editing / moving the cursor while speaking: each new tail lands
-  // wherever the caret is at that moment, instead of being re-rendered from a frozen
-  // snapshot taken when dictation started.
-  const insertAtCaret = (text) => {
-    if (!inputEl || !text) {
+  // Fold the latest recognizer transcript into the live (provisional) region. `full` is
+  // the recognizer's cumulative text for the current period; we first drop anything that
+  // already lives in `committed` (a restart re-delivers it), then reconcile the rest
+  // against `provisional` so refinements replace rather than stack.
+  const applyInterim = (raw) => {
+    const full = (raw || "").trim();
+    if (!full) {
       return;
     }
-    const value = inputEl.value || "";
-    // Never re-insert words already at the end of the field. After a restart the
-    // recognizer often re-delivers its accepted transcript as one cumulative result
-    // even though we already inserted those words one chunk at a time, so without this
-    // guard the whole phrase would be duplicated.
-    if (value.endsWith(text)) {
+    // Ignore a re-delivery of text we have already committed (restart replay).
+    let delta = full;
+    if (committed && full.toLowerCase().startsWith(committed.toLowerCase())) {
+      delta = full.slice(committed.length).trim();
+    }
+    if (!delta) {
+      return;
+    }
+    // Keep `committed` well-formed: after a restart the recognizer re-delivers the
+    // committed text without a trailing space, so the next utterance gets a separator.
+    // Adding it to `committed` (rather than `delta`) keeps `provisional` trimmed, which
+    // interimFold relies on.
+    if (committed && !/\s$/.test(committed) && !/^\s/.test(delta)) {
+      committed += " ";
+    }
+    const { replace, tail } = interimFold(provisional, delta);
+    const kept = Math.max(0, provisional.length - replace);
+    provisional = provisional.slice(0, kept) + tail;
+    logEvent(
+      `Dictate interim full="${full}" delta="${delta}" commited="@${committed}" prov="${provisional}"`
+    );
+    render();
+  };
+
+  // Freeze the current provisional region: it becomes committed (never again replaced).
+  const freezeRegion = () => {
+    if (!provisional) {
+      return;
+    }
+    // Keep a single separating space between committed chunks.
+    if (committed && !/\s$/.test(committed) && !/^\s/.test(provisional)) {
+      committed += " ";
+    }
+    committed += provisional;
+    provisional = "";
+  };
+
+  // Follow the insertion point. The browser fires `selectionchange` for both real clicks
+  // and our own setSelectionRange caret moves; because our moves always land back inside
+  // the dictation region, the in-region check below lets them pass through and only
+  // relocates on a genuine user navigation.
+  const onSelectionChange = () => {
+    if (!inputEl || !inputEl.matches(":focus")) {
       return;
     }
     const caret =
       typeof inputEl.selectionStart === "number"
-        ? Math.min(inputEl.selectionStart, value.length)
-        : value.length;
-    // If a final extends the words we already put on screen (an interim that ended at
-    // "second" followed by a final "second phrase"), insert only the not-yet-present
-    // trailing part rather than duplicating the shared leading words. The shared
-    // prefix must align with whole words on both sides so a coincidental overlap
-    // (e.g. "...phrase" vs "second") is not stripped.
-    let insert = text;
-    for (let n = Math.min(text.length, value.length); n > 0; n -= 1) {
-      const prefix = text.slice(0, n);
-      if (!value.endsWith(prefix)) {
-        continue;
-      }
-      const before = n >= value.length ? "" : value[value.length - n - 1];
-      const after = n < text.length ? text[n] : "";
-      if (before !== "" && !/\s/.test(before)) {
-        continue;
-      }
-      if (after !== "" && !/\s/.test(after)) {
-        continue;
-      }
-      insert = text.slice(n);
-      break;
-    }
-    if (!insert) {
+        ? Math.min(inputEl.selectionStart, inputEl.value.length)
+        : inputEl.value.length;
+    const regionStart = beforeText.length;
+    const regionEnd = beforeText.length + committed.length + provisional.length;
+    // Still inside the region (or at its end): the user is just reviewing/editing the
+    // dictation, keep growing there.
+    if (caret >= regionStart && caret <= regionEnd) {
       return;
     }
-    if (caret > 0 && !/\s$/.test(value.slice(0, caret)) && !/^\s/.test(insert)) {
-      // keep a word boundary between what is already there and the dictated text
-      inputEl.value = `${value.slice(0, caret)} ${insert}${value.slice(caret)}`;
-      setCaret(caret + insert.length + 1);
-    } else {
-      inputEl.value = `${value.slice(0, caret)}${insert}${value.slice(caret)}`;
-      setCaret(caret + insert.length);
-    }
-    try {
-      inputEl.focus();
-    } catch (_) {
-      // ignore
-    }
+    // The user moved elsewhere: freeze the current region and relocate to the caret.
+    freezeRegion();
+    const current = inputEl.value || "";
+    beforeText = current.slice(0, caret);
+    afterText = current.slice(caret);
   };
+
+  document.addEventListener("selectionchange", onSelectionChange);
+  inputEl?.addEventListener("pointerdown", onSelectionChange);
 
   const started = await startBrowserStt({
     onSessionEnd: async () => {
-      // Session is over (dictation stopped / errored). Any live tail that never turned
-      // final is simply never inserted; the field keeps exactly what the user has.
+      document.removeEventListener("selectionchange", onSelectionChange);
+      inputEl?.removeEventListener("pointerdown", onSelectionChange);
+      // Session is over (dictation stopped / errored). Words that never went final stay
+      // as they are; the field keeps exactly what the user can see.
     },
     onInterim: async (interim) => {
-      // Insert just the newest spoken tail while the user is talking. `interim` can be
-      // a full cumulative transcript (in which case the accepted prefix is stripped
-      // away) or a short incremental chunk (in which case the whole chunk is the tail),
-      // and either way the words accumulate on screen instead of replacing each other.
-      const full = (interim || "").trim();
-      if (full) {
-        const tail = newTranscriptPortion(full, acceptedTranscript);
-        if (tail) {
-          insertAtCaret(tail);
-        }
-        acceptIfCumulative(full);
-      }
+      applyInterim(interim);
     },
     onFinal: async (transcript) => {
-      if (!transcript) {
+      const text = (transcript || "").trim();
+      if (!text) {
         return;
       }
-      const text = transcript.trim();
-      // Fold in only the part not already accepted. The browser re-delivers already
-      // recognised text (cumulative onresult, or a full repeat after a restart), so if
-      // the new transcript starts with what we already folded in, take only the suffix;
-      // anything else already on screen is caught by insertAtCaret's suffix guard.
-      const tail = newTranscriptPortion(text, acceptedTranscript);
-      if (tail) {
-        insertAtCaret(tail);
-      }
-      acceptIfCumulative(text);
-      logEvent(`Dictation: "${tail || text}"`);
+      applyInterim(text);
+      freezeRegion();
+      logEvent(
+        `Dictate final: commit="${committed}" before="@${beforeText}" after="${
+          afterText ? afterText.slice(0, 40) : ""
+        }"`
+      );
     },
     keepAlive: true,
   });
