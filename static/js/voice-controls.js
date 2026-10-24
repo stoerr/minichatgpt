@@ -1699,9 +1699,18 @@ async function startBrowserDictation(config) {
         ? Math.min(inputEl.selectionStart, inputEl.value.length)
         : inputEl.value.length;
     const regionStart = beforeText.length;
-    // The dictation region is displayed expanded, so its on-screen span is the expanded
-    // region, not the raw committed+provisional lengths.
-    const regionEnd = beforeText.length + expandPunctuationWords(committed + provisional).length;
+    // The dictation region is displayed expanded AND padded with the surrounding-space
+    // helper, so its on-screen span is the padded, expanded region -- not the raw
+    // committed+provisional lengths. Mirror render() exactly so a caret placed after
+    // that padding is still treated as inside the region and not mistaken for a user
+    // click (which would freeze every provisional word into committed and duplicate it).
+    const regionEnd =
+      beforeText.length +
+      withRegionSpacing(
+        beforeText,
+        expandPunctuationWords(committed + provisional),
+        afterText
+      ).length;
     // Still inside the region (or at its end): the user is just reviewing/editing the
     // dictation, keep growing there.
     if (caret >= regionStart && caret <= regionEnd) {
