@@ -126,6 +126,7 @@ export const selectors = {
   searchModal: document.getElementById("searchModal"),
   searchInput: document.getElementById("searchInput"),
   searchSubmitBtn: document.getElementById("searchSubmitBtn"),
+  searchProjectSelect: document.getElementById("searchProjectSelect"),
   searchResults: document.getElementById("searchResults"),
   memoriesScopeSelect: document.getElementById("memoriesScopeSelect"),
   newMemoryBtn: document.getElementById("newMemoryBtn"),

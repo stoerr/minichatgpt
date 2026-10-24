@@ -33,8 +33,12 @@ spaeter wiederfinden moechten.
 ## Suche
 - Eine Suche durchsucht alle Projekte und Konversationen und findet Nachrichten,
   deren Inhalt den Suchbegriff enthaelt (Volltextsuche im Nachrichten-Inhalt).
-- Treffer werden ueber Projekte und Konversationen hinweg in einer Ergebnisliste
-  angezeigt; ein Klick auf einen Treffer oeffnet die zugehoerige Konversation.
+- Ein Dropdown oberhalb der Ergebnisse erlaubt die Auswahl eines einzelnen Projekts
+  oder "Alle Projekte" (Standard); die Suche wird dann auf das gewaehlte Projekt eingeschraenkt.
+- Treffer werden je Konversation gruppiert; zunaechst wird nur der erste Treffer einer
+  Konversation angezeigt. Ein Button "Zeige alle (N)" klappt die weiteren Treffer auf
+  bzw. wieder zu. Ein Klick auf einen Treffer oeffnet die zugehoerige Konversation,
+  und das aktive Projekt in der Seitenleiste wird dabei mit aktualisiert.
 - Die Suchbegriffe werden raumnormalisiert: Folgen von Leerzeichen, Tabs und
   Zeilenumbruechen werden in Treffer und Suchbegriff wie ein einzelnes Leerzeichen
   behandelt, sodass z. B. ein abgebrochener Zeilenumbruch eine Suche nicht stoert.

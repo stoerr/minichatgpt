@@ -212,6 +212,75 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void fullTextSearchFiltersByProject() throws Exception {
+        String term = "ProjektfilterSuchbegriff-" + System.nanoTime();
+
+        // Create a dedicated project and a chat inside it with the term.
+        MvcResult projectResult = mockMvc.perform(post("/api/projects")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                objectMapper.createObjectNode()
+                                        .put("name", "SearchFilterProject-" + System.nanoTime()))))
+                .andReturn();
+        assertThat(projectResult.getResponse().getStatus()).isEqualTo(201);
+        String filterProjectId = objectMapper.readTree(projectResult.getResponse().getContentAsByteArray())
+                .path("id").asText();
+        assertThat(filterProjectId).isNotEmpty();
+
+        // Chat in the filtered project.
+        MvcResult inProject = mockMvc.perform(post("/api/chat")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                objectMapper.createObjectNode()
+                                        .put("project_id", filterProjectId)
+                                        .put("message", term))))
+                .andReturn();
+        assertThat(inProject.getResponse().getStatus()).isEqualTo(200);
+        String inProjectConversation = objectMapper.readTree(inProject.getResponse().getContentAsByteArray())
+                .path("conversation_id").asText();
+
+        // Chat in the default project with the same term.
+        MvcResult defaultChat = mockMvc.perform(post("/api/chat")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                objectMapper.createObjectNode().put("message", term))))
+                .andReturn();
+        assertThat(defaultChat.getResponse().getStatus()).isEqualTo(200);
+        String defaultConversation = objectMapper.readTree(defaultChat.getResponse().getContentAsByteArray())
+                .path("conversation_id").asText();
+
+        MvcResult fullResult = mockMvc.perform(get("/api/search")
+                        .param("q", "ProjektfilterSuchbegriff")
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        assertThat(fullResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode fullHits = objectMapper.readTree(fullResult.getResponse().getContentAsByteArray());
+        assertThat(idsOfConversations(fullHits)).contains(inProjectConversation, defaultConversation);
+
+        // Restricting to the filter project should exclude the default-project chat.
+        MvcResult filteredResult = mockMvc.perform(get("/api/search")
+                        .param("q", "ProjektfilterSuchbegriff")
+                        .param("project_id", filterProjectId)
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        assertThat(filteredResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode filteredHits = objectMapper.readTree(filteredResult.getResponse().getContentAsByteArray());
+        assertThat(idsOfConversations(filteredHits)).contains(inProjectConversation)
+                .doesNotContain(defaultConversation);
+    }
+
+    private static List<String> idsOfConversations(JsonNode hits) {
+        List<String> ids = new java.util.ArrayList<>();
+        for (JsonNode hit : hits) {
+            ids.add(hit.path("conversation_id").asText());
+        }
+        return ids;
+    }
+
+    @Test
     void duplicateConversationCopiesMessagesAndCreatesNewConversation() throws Exception {
         MvcResult createResult = mockMvc.perform(post("/api/chat")
                         .header("X-APP-TOKEN", "test-token")

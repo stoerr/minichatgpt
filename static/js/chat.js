@@ -818,6 +818,7 @@ export async function selectConversation(conversationId) {
     if (state.selectedProjectId !== convo.project_id) {
       state.selectedProjectId = convo.project_id;
       updateSelectedProjectLabel();
+      renderProjectList(state.projects);
     }
     state.activeProjectId = null;
     selectors.title.textContent = convo.title;

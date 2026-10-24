@@ -19,7 +19,7 @@ Unless noted, all endpoints require the `X-APP-TOKEN` header set to the configur
 - `DELETE /api/conversations/{conversation_id}` — remove conversation.
 
 ## Search
-- `GET /api/search?q={query}` — full-text search across all projects and conversations by message content. Whitespace (spaces, tabs, newlines) is normalized to a single space in both the query and the message before matching. Returns a list of result objects with `message_id`, `role`, `content`, `created_at`, `conversation_id`, `conversation_title`, `conversation_updated_at`, `project_id`, `project_name`.
+- `GET /api/search?q={query}&project_id={optional}` — full-text search across all projects and conversations by message content. Whitespace (spaces, tabs, newlines) is normalized to a single space in both the query and the message before matching. `project_id` (optional) restricts results to a single project; when omitted, all projects are searched. Returns a list of result objects with `message_id`, `role`, `content`, `created_at`, `conversation_id`, `conversation_title`, `conversation_updated_at`, `project_id`, `project_name`.
 
 ## Agents
 - `GET /api/agents` — list agents (id, icon, name, system_prompt, enabled).

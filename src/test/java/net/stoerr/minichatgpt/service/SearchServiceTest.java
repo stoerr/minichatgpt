@@ -2,6 +2,7 @@ package net.stoerr.minichatgpt.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -41,13 +42,13 @@ class SearchServiceTest {
                 "project-1", "Work"
         );
         // The query should be trimmed, inner whitespace collapsed, and LIKE wildcards escaped.
-        when(messageRepository.searchContent(anyString(), anyInt())).thenAnswer(invocation -> {
+        when(messageRepository.searchContent(anyString(), any(), anyInt())).thenAnswer(invocation -> {
             String pattern = invocation.getArgument(0);
             assertThat(pattern).isEqualTo("%search%").as("query is lower-cased and wrapped in LIKE pattern");
             return List.of(hit);
         });
 
-        List<SearchResultDto> results = service.searchContent("  Search  ", SearchService.DEFAULT_LIMIT);
+        List<SearchResultDto> results = service.searchContent("  Search  ", null, SearchService.DEFAULT_LIMIT);
 
         assertThat(results).hasSize(1);
         SearchResultDto dto = results.get(0);
@@ -67,19 +68,32 @@ class SearchServiceTest {
         org.mockito.Mockito.doAnswer(invocation -> {
             captured.set(invocation.getArgument(0));
             return List.of();
-        }).when(messageRepository).searchContent(anyString(), anyInt());
+        }).when(messageRepository).searchContent(anyString(), any(), anyInt());
 
         // Underscore and percent must not act as LIKE wildcards.
-        service.searchContent("100%_ready", SearchService.DEFAULT_LIMIT);
+        service.searchContent("100%_ready", null, SearchService.DEFAULT_LIMIT);
 
         assertThat(captured.get()).isEqualTo("%100\\%\\_ready%");
     }
 
     @Test
     void searchContentRejectsBlankQuery() {
-        assertThatThrownBy(() -> service.searchContent("   ", SearchService.DEFAULT_LIMIT))
+        assertThatThrownBy(() -> service.searchContent("   ", null, SearchService.DEFAULT_LIMIT))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Search query cannot be empty");
+    }
+
+    @Test
+    void searchContentForwardsProjectIdFilter() {
+        java.util.concurrent.atomic.AtomicReference<String> captured = new java.util.concurrent.atomic.AtomicReference<>();
+        org.mockito.Mockito.doAnswer(invocation -> {
+            captured.set(invocation.getArgument(1));
+            return List.of();
+        }).when(messageRepository).searchContent(anyString(), any(), anyInt());
+
+        service.searchContent("some term", "project-7", SearchService.DEFAULT_LIMIT);
+
+        assertThat(captured.get()).isEqualTo("project-7");
     }
 
     private MessageSearchProjection projection(
