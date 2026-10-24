@@ -42,6 +42,8 @@ spaeter wiederfinden moechten.
 - Die Suchbegriffe werden raumnormalisiert: Folgen von Leerzeichen, Tabs und
   Zeilenumbruechen werden in Treffer und Suchbegriff wie ein einzelnes Leerzeichen
   behandelt, sodass z. B. ein abgebrochener Zeilenumbruch eine Suche nicht stoert.
+- Die Suche ist unabhängig von der Gross-/Kleinschreibung: Ein Suchbegriff findet
+  Treffer ungeachtet der Schreibweise im Nachrichteninhalt.
 
 ## Dokumente pro Projekt
 - Du kannst Text- oder Markdown-Dateien in ein Projekt hochladen.

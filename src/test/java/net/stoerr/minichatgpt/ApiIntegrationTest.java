@@ -212,6 +212,35 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void fullTextSearchIsCaseInsensitive() throws Exception {
+        // Mixed-case term stored in the message; a differently-mixed-case query must still match.
+        String uniqueTerm = "MiXeDcAsE-Suchbegriff-" + System.nanoTime();
+        MvcResult createResult = mockMvc.perform(post("/api/chat")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                objectMapper.createObjectNode().put("message", uniqueTerm))))
+                .andReturn();
+        assertThat(createResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode created = objectMapper.readTree(createResult.getResponse().getContentAsByteArray());
+        String conversationId = created.get("conversation_id").asText();
+
+        MvcResult searchResult = mockMvc.perform(get("/api/search")
+                        .param("q", "mIxedCasE-sUcHbEgRiFf")
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+        assertThat(searchResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode hits = objectMapper.readTree(searchResult.getResponse().getContentAsByteArray());
+        boolean found = false;
+        for (JsonNode hit : hits) {
+            if (hit.path("conversation_id").asText().equals(conversationId)) {
+                found = true;
+            }
+        }
+        assertThat(found).as("search hit with differing case in query").isTrue();
+    }
+
+    @Test
     void fullTextSearchFiltersByProject() throws Exception {
         String term = "ProjektfilterSuchbegriff-" + System.nanoTime();
 
