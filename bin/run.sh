@@ -30,6 +30,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+mvn clean package || exit 1
+
 if [[ $DEBUG_MODEL_REQUESTS -eq 1 ]]; then
   export MINICHATGPT_SERVER_MODEL_LOG_DIR="${MINICHATGPT_SERVER_MODEL_LOG_DIR:-$PROJECT_ROOT/logs/model}"
   mkdir -p "$MINICHATGPT_SERVER_MODEL_LOG_DIR"

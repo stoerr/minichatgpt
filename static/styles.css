@@ -1,5 +1,23 @@
+/* Fill the height of the visible window so the chat area reaches the bottom edge
+   instead of leaving a band of page background below it on tall / portrait windows.
+   The body is a flex column: the navbar keeps its height, and main (flex: 1) grows
+   to fill the remaining space, so the content stretches with no gap at the bottom. */
+html, body {
+  min-height: 100%;
+}
+
 body {
-  min-height: 100vh;
+  min-height: 100vh;   /* fallback for browsers without dvh support */
+  min-height: 100dvh;  /* matches the window even when browser chrome shows/hides */
+  display: flex;
+  flex-direction: column;
+}
+
+main.container-fluid {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 /* Let the navbar action buttons flow onto their own full-width row on narrow
@@ -124,6 +142,8 @@ body {
   gap: 0.5rem;
   overflow-x: hidden;
   --sidebar-width: 360px;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .floating-sidebar-toolbar {
