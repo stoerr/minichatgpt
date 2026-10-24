@@ -3,14 +3,16 @@
    The body is a flex column: the navbar keeps its height, and main (flex: 1) grows
    to fill the remaining space, so the content stretches with no gap at the bottom. */
 html, body {
-  min-height: 100%;
+  height: 100%;
 }
 
 body {
-  min-height: 100vh;   /* fallback for browsers without dvh support */
-  min-height: 100dvh;  /* matches the window even when browser chrome shows/hides */
+  height: 100vh;   /* fallback for browsers without dvh support */
+  height: 100dvh;  /* matches the window even when browser chrome shows/hides */
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 main.container-fluid {
@@ -18,6 +20,7 @@ main.container-fluid {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
 }
 
 /* Let the navbar action buttons flow onto their own full-width row on narrow
@@ -471,6 +474,12 @@ main.container-fluid {
 }
 
 @media (max-width: 991.98px) {
+  body {
+    height: auto;
+    min-height: 100dvh;
+    overflow: auto;
+  }
+
   .chat-layout {
     flex-direction: column;
   }
