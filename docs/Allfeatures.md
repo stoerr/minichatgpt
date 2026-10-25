@@ -117,6 +117,9 @@ spaeter wiederfinden moechten.
 - Ein Aktivitaets-Log zeigt Ereignisse und kann kopiert oder geloescht werden.
 - Das Aktivitaets-Log protokolliert nach jeder Chat-Antwort die von der OpenAI-API
   gemeldeten Token-Zahlen (Prompt-/Completion-/Total-Tokens), sofern sie geliefert werden.
+- Nach einer KI-Aenderung am Canvas laesst sich diese mit "Undo AI" zuruecksetzen; der Button
+  wechselt dann kurzzeitig zu "Redo AI", um die KI-Version wiederherzustellen und zu vergleichen.
+  Sobald man danach selbst im Canvas etwas aendert, wird "Redo AI" wieder zum bekannten "Undo AI".
 
 ## Einstellungen
 - Ein Settings-Dialog erlaubt die Anpassung von Optionen wie dem Speech-System-Prompt.
