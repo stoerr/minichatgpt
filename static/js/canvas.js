@@ -260,7 +260,12 @@ function setCanvasEnabled(enabled, { persist = true } = {}) {
 
 function updateUndoButton() {
   if (!selectors.canvasUndoBtn) return;
-  selectors.canvasUndoBtn.disabled = !state.canvasUndoMarkdown;
+  const redo = !!state.canvasRedoMarkdown;
+  selectors.canvasUndoBtn.textContent = redo ? "Redo AI" : "Undo AI";
+  selectors.canvasUndoBtn.title = redo
+    ? "Restore the last AI canvas edit"
+    : "Revert the last AI canvas edit";
+  selectors.canvasUndoBtn.disabled = redo ? !state.canvasRedoMarkdown : !state.canvasUndoMarkdown;
 }
 
 function setCanvasValue(markdown) {
@@ -362,6 +367,7 @@ function handleCanvasInput() {
   if (!selectors.canvasEditor) return;
   state.canvasMarkdown = selectors.canvasEditor.value;
   state.canvasUndoMarkdown = null;
+  state.canvasRedoMarkdown = null;
   updateUndoButton();
   scheduleCanvasSave();
 }
@@ -378,15 +384,35 @@ function handleCanvasAiToggle(event) {
   updateCanvasToggles();
 }
 
+async function handleCanvasUndoClick() {
+  if (state.canvasRedoMarkdown) {
+    return handleCanvasRedo();
+  }
+  return handleCanvasUndo();
+}
+
 async function handleCanvasUndo() {
   if (!state.canvasUndoMarkdown) {
     return;
   }
   const previous = state.canvasUndoMarkdown;
-  state.canvasUndoMarkdown = null;
+  state.canvasUndoMarkdown = state.canvasRedoMarkdown;
+  state.canvasRedoMarkdown = state.canvasMarkdown;
   updateUndoButton();
   setCanvasValue(previous);
   await saveCanvasNow(previous);
+}
+
+async function handleCanvasRedo() {
+  if (!state.canvasRedoMarkdown) {
+    return;
+  }
+  const redoValue = state.canvasRedoMarkdown;
+  state.canvasRedoMarkdown = state.canvasUndoMarkdown;
+  state.canvasUndoMarkdown = state.canvasMarkdown;
+  updateUndoButton();
+  setCanvasValue(redoValue);
+  await saveCanvasNow(redoValue);
 }
 
 async function handleCanvasDictation() {
@@ -668,7 +694,7 @@ export function initializeCanvasUi() {
 
   selectors.canvasToggle?.addEventListener("click", handleCanvasToggle);
   selectors.canvasAiToggle?.addEventListener("click", handleCanvasAiToggle);
-  selectors.canvasUndoBtn?.addEventListener("click", handleCanvasUndo);
+  selectors.canvasUndoBtn?.addEventListener("click", handleCanvasUndoClick);
   selectors.canvasSaveBtn?.addEventListener("click", handleCanvasSave);
   selectors.canvasUploadBtn?.addEventListener("click", handleCanvasUploadOpen);
   selectors.canvasDownloadBtn?.addEventListener("click", handleCanvasDownloadOpen);
@@ -694,6 +720,7 @@ export function loadCanvasFromConversation(conversation) {
   setCanvasValue(markdown);
   setLinkedDocument(conversation?.linked_document);
   state.canvasUndoMarkdown = null;
+  state.canvasRedoMarkdown = null;
   updateUndoButton();
   updateCanvasLinkedDocumentLabel();
   setCanvasDirty(false);
@@ -710,6 +737,7 @@ export function resetCanvasForNewConversation() {
   setCanvasValue("");
   setLinkedDocument(null);
   state.canvasUndoMarkdown = null;
+  state.canvasRedoMarkdown = null;
   updateUndoButton();
   updateCanvasLinkedDocumentLabel();
   setCanvasDirty(false);
@@ -725,6 +753,7 @@ export function applyCanvasFromChatResponse(payload) {
     } else {
       state.canvasUndoMarkdown = null;
     }
+    state.canvasRedoMarkdown = null;
     setCanvasValue(markdown);
     updateUndoButton();
   }
