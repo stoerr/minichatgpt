@@ -126,6 +126,14 @@ spaeter wiederfinden moechten.
 - Die Talk-Mode-Pause vor der Antwort (wie lange der Nutzer still sein muss, bevor eine Aeuesserung
   abgeschickt wird) ist global einstellbar (Standard: 3 Sekunden).
 
+## Eingabelaengen
+- Die textbasierten Eingabefelder sind auf die serverseitigen Groessenbegrenzungen begrenzt (via `maxlength`):
+  - Canvas (Markdown): bis zu 200.000 Zeichen
+  - Projekt-Beschreibung: bis zu 2.000 Zeichen
+  - Projekt-Notizen: bis zu 4.000 Zeichen
+  - Projekt-System-Prompt: bis zu 10.000 Zeichen
+  - Speech-System-Prompt: bis zu 4.000 Zeichen
+
 ## Hinweis zur Weiterentwicklung
 Die App ist modular aufgebaut (Projekte, Chats, Dokumente, Sprache).
 Neue Ideen koennen pro Modul getestet werden, ohne den Rest stark zu beeinflussen.
