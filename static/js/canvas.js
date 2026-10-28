@@ -9,7 +9,6 @@ const CANVAS_ENABLED_KEY = "minichatgpt_canvas_enabled";
 const CANVAS_AI_EDIT_KEY = "minichatgpt_canvas_ai_edit";
 const CANVAS_WIDTH_KEY = "minichatgpt_canvas_width";
 const CANVAS_SAVE_DELAY_MS = 600;
-const CANVAS_MAX_LENGTH = 200000;
 
 let canvasDirty = false;
 const CANVAS_MIN_WIDTH = 280;
@@ -270,7 +269,7 @@ function updateUndoButton() {
 }
 
 function setCanvasValue(markdown) {
-  state.canvasMarkdown = (markdown || "").slice(0, CANVAS_MAX_LENGTH);
+  state.canvasMarkdown = markdown || "";
   if (selectors.canvasEditor && selectors.canvasEditor.value !== state.canvasMarkdown) {
     selectors.canvasEditor.value = state.canvasMarkdown;
   }
@@ -366,10 +365,7 @@ function scheduleCanvasSave() {
 
 function handleCanvasInput() {
   if (!selectors.canvasEditor) return;
-  state.canvasMarkdown = selectors.canvasEditor.value.slice(0, CANVAS_MAX_LENGTH);
-  if (state.canvasMarkdown.length !== selectors.canvasEditor.value.length) {
-    selectors.canvasEditor.value = state.canvasMarkdown;
-  }
+  state.canvasMarkdown = selectors.canvasEditor.value;
   state.canvasUndoMarkdown = null;
   state.canvasRedoMarkdown = null;
   updateUndoButton();
@@ -668,9 +664,6 @@ async function submitCanvasDownload(event) {
 }
 
 export function initializeCanvasUi() {
-  if (selectors.canvasEditor) {
-    selectors.canvasEditor.maxLength = CANVAS_MAX_LENGTH;
-  }
   if (!state.conversationId && !state.canvasMarkdown) {
     setCanvasEnabled(false, { persist: false });
   }
