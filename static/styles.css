@@ -151,7 +151,7 @@ main.container-fluid {
 
 .floating-sidebar-toolbar {
   position: fixed;
-  top: 84px;
+  top: var(--navbar-height, 84px);
   left: 12px;
   z-index: 1040;
   display: flex;
@@ -163,6 +163,10 @@ main.container-fluid {
   border-radius: 1rem;
   box-shadow: 0 0.5rem 1.5rem rgba(15, 23, 42, 0.14);
   touch-action: none;
+}
+
+.floating-sidebar-toolbar-hidden {
+  display: none !important;
 }
 
 .floating-sidebar-toolbar-titlebar {
@@ -483,6 +487,10 @@ main.container-fluid {
 }
 
 @media (max-width: 991.98px) {
+  :root {
+    --navbar-height: 130px;
+  }
+
   body {
     height: auto;
     min-height: 100dvh;
@@ -506,10 +514,6 @@ main.container-fluid {
 
   .conversation-list {
     max-height: 20em;
-  }
-
-  .floating-sidebar-toolbar {
-    display: none !important;
   }
 
   .canvas-chat-layout {

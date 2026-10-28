@@ -240,8 +240,8 @@ export function initializeSidebarLayout() {
   }
 
   function setFloatingToolbarUi(isVisible) {
-    floatingToolbar.classList.toggle("d-none", !isVisible);
     floatingToolbar.hidden = !isVisible;
+    floatingToolbar.classList.toggle("floating-sidebar-toolbar-hidden", !isVisible);
     if (selectors.floatingSidebarToggleBtn) {
       selectors.floatingSidebarToggleBtn.textContent = "−";
       selectors.floatingSidebarToggleBtn.title = "Hide message navigation";
@@ -263,7 +263,8 @@ export function initializeSidebarLayout() {
       Number.isFinite(storedState.x) && Number.isFinite(storedState.y)
         ? { x: storedState.x, y: storedState.y }
         : loadFloatingToolbarPosition();
-    const defaultPosition = storedPosition || { x: 12, y: 84 };
+    const navbarHeight = document.querySelector(".navbar")?.getBoundingClientRect().height || 84;
+    const defaultPosition = storedPosition || { x: 12, y: navbarHeight };
     window.requestAnimationFrame(() => {
       applyFloatingToolbarPosition(defaultPosition.x, defaultPosition.y);
     });
@@ -286,7 +287,8 @@ export function initializeSidebarLayout() {
     });
   }
 
-  if (!loadFloatingToolbarState().visible) {
+  const toolbarState = loadFloatingToolbarState();
+  if (toolbarState.visible === false) {
     hideFloatingToolbar();
   } else {
     showFloatingToolbar();
