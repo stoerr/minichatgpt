@@ -504,6 +504,10 @@ main.container-fluid {
     display: none;
   }
 
+  .conversation-list {
+    max-height: 20em;
+  }
+
   .canvas-chat-layout {
     flex-direction: column;
   }
