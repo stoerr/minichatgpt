@@ -31,19 +31,21 @@ class AgentControllerTest {
     }
 
     @Test
-    void analyzeForwardsMessagesAndBothSystemPromptsToService() {
+    void analyzeForwardsMessagesSystemPromptsAndCanvasToService() {
         when(agentService.analyze(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.anyString())).thenReturn("agent reply");
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn("agent reply");
 
         AgentAnalyzeRequestDto request = new AgentAnalyzeRequestDto(
                 List.of(new AgentMessageDto("user", "hello")),
                 "agent-specific prompt",
-                "project system prompt"
+                "project system prompt",
+                "# canvas content"
         );
 
         AgentAnalyzeResponseDto response = controller.analyze(request);
 
         assertThat(response.reply()).isEqualTo("agent reply");
-        verify(agentService).analyze(request.messages(), "agent-specific prompt", "project system prompt");
+        verify(agentService).analyze(request.messages(), "agent-specific prompt", "project system prompt", "# canvas content");
     }
 }

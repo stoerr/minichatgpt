@@ -11,5 +11,7 @@ public record AgentAnalyzeRequestDto(
     @JsonProperty("system_prompt")
     String systemPrompt,
     @JsonProperty("project_system_prompt")
-    String projectSystemPrompt
+    String projectSystemPrompt,
+    @JsonProperty("canvas_markdown")
+    String canvasMarkdown
 ) {}
