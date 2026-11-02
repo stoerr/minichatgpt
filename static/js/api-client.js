@@ -6,8 +6,7 @@ export function setTokenChangeHandler(handler) {
   tokenChangeHandler = typeof handler === "function" ? handler : null;
 }
 
-export function setToken(value) {
-  state.token = value;
+export function setToken(value) {  state.token = value;
   if (value) {
     localStorage.setItem("minichatgpt_token", value);
   } else {
@@ -95,5 +94,21 @@ export async function apiRequest(path, options = {}, responseType = "json") {
     return null;
   }
   return JSON.parse(text);
+}
+
+/**
+ * Fetch read-only info about the active AI chat provider (provider, model, API type).
+ * Returns the object, or null on failure (never throws; used for UI display only).
+ */
+export async function getConfig() {
+  try {
+    const config = await apiRequest("/config");
+    if (config && typeof config === "object") {
+      return config;
+    }
+  } catch (_) {
+    // ignore; provider info is only for display
+  }
+  return null;
 }
 

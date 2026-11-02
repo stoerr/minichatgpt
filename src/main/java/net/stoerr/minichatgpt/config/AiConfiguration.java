@@ -40,10 +40,11 @@ import org.springframework.web.client.RestClient;
 @Configuration
 public class AiConfiguration {
 
+    /** OpenAI aux API for embeddings and web search — always OpenAI, independent of the chat provider. */
     @Bean
     OpenAiApi openAiApi(MiniChatGptProperties properties) {
         MiniChatGptProperties.OpenAi openAi = properties.getOpenai();
-        requireApiKey(openAi);
+        requireApiKey(openAi, "OPENAI_API_KEY must be configured");
         OpenAiApi.Builder builder = OpenAiApi.builder().apiKey(openAi.getApiKey());
         if (StringUtils.hasText(openAi.getBaseUrl())) {
             builder.baseUrl(openAi.getBaseUrl());
@@ -51,10 +52,26 @@ public class AiConfiguration {
         return builder.build();
     }
 
+    /** Provider-aware OpenAI-compatible chat API: OpenAI, or Anthropic's OpenAI-compatible chat endpoint. */
+    @Bean
+    @ConditionalOnMissingBean(name = "openAiChatApi")
+    OpenAiApi openAiChatApi(MiniChatGptProperties properties) {
+        if (!StringUtils.hasText(properties.chatApiKey())) {
+            throw new IllegalStateException(properties.useAnthropic()
+                    ? "ANTHROPIC_API_KEY must be configured when CHAT_PROVIDER=anthropic"
+                    : "OPENAI_API_KEY must be configured");
+        }
+        OpenAiApi.Builder builder = OpenAiApi.builder().apiKey(properties.chatApiKey());
+        if (StringUtils.hasText(properties.chatBaseUrl())) {
+            builder.baseUrl(properties.chatBaseUrl());
+        }
+        return builder.build();
+    }
+
     @Bean
     OpenAiAudioApi openAiAudioApi(MiniChatGptProperties properties) {
         MiniChatGptProperties.OpenAi openAi = properties.getOpenai();
-        requireApiKey(openAi);
+        requireApiKey(openAi, "OPENAI_API_KEY must be configured");
         OpenAiAudioApi.Builder builder = OpenAiAudioApi.builder().apiKey(openAi.getApiKey());
         if (StringUtils.hasText(openAi.getBaseUrl())) {
             builder.baseUrl(openAi.getBaseUrl());
@@ -63,13 +80,14 @@ public class AiConfiguration {
     }
 
     @Bean
-    OpenAiChatModel openAiChatModel(OpenAiApi openAiApi, MiniChatGptProperties properties, ObservationRegistry observationRegistry) {
+    OpenAiChatModel openAiChatModel(@org.springframework.beans.factory.annotation.Qualifier("openAiChatApi") OpenAiApi openAiChatApi,
+            MiniChatGptProperties properties, ObservationRegistry observationRegistry) {
         OpenAiChatOptions options = OpenAiChatOptions.builder()
-                .model(properties.getOpenai().getChatModel())
+                .model(properties.chatModel())
                 .internalToolExecutionEnabled(true)
                 .parallelToolCalls(true)
                 .build();
-        return new OpenAiChatModel(openAiApi, options, org.springframework.ai.model.tool.ToolCallingManager.builder().build(),
+        return new OpenAiChatModel(openAiChatApi, options, org.springframework.ai.model.tool.ToolCallingManager.builder().build(),
                 org.springframework.ai.retry.RetryUtils.DEFAULT_RETRY_TEMPLATE, observationRegistry);
     }
 
@@ -77,16 +95,14 @@ public class AiConfiguration {
     @ConditionalOnMissingBean(ChatClientFacade.class)
     ChatClientFacade chatClientFacade(OpenAiChatModel openAiChatModel, MiniChatGptProperties properties,
             RestClient.Builder restClientBuilder, ObjectMapper objectMapper, ModelLoggingService logging) {
-        var openAi = properties.getOpenai();
-        if (openAi.useResponsesApi()) {
-            String baseUrl = StringUtils.hasText(openAi.getBaseUrl()) ? openAi.getBaseUrl() : "https://api.openai.com";
+        if (properties.chatUseResponsesApi()) {
+            String baseUrl = StringUtils.hasText(properties.getOpenai().getBaseUrl()) ? properties.getOpenai().getBaseUrl() : "https://api.openai.com";
             RestClient client = restClientBuilder.clone().baseUrl(baseUrl)
-                    .defaultHeaders(headers -> headers.setBearerAuth(openAi.getApiKey())).build();
+                    .defaultHeaders(headers -> headers.setBearerAuth(properties.getOpenai().getApiKey())).build();
             return new OpenAiResponsesChatClient(client, objectMapper, logging,
-                    openAi.getChatModel(), openAi.getReasoningEffort());
+                    properties.getOpenai().getChatModel(), properties.getOpenai().getReasoningEffort());
         }
-        return new SpringAiChatClient(openAiChatModel, properties.getOpenai().getChatModel(),
-                properties.getOpenai().getReasoningEffort());
+        return new SpringAiChatClient(openAiChatModel, properties.chatModel(), properties.chatReasoningEffort());
     }
 
     @Bean
@@ -105,7 +121,7 @@ public class AiConfiguration {
     @Bean
     @ConditionalOnMissingBean(DocumentSummarizer.class)
     DocumentSummarizer documentSummarizer(OpenAiChatModel openAiChatModel, MiniChatGptProperties properties) {
-        return new SpringAiDocumentSummarizer(openAiChatModel, properties.getOpenai().getSummarizerModel());
+        return new SpringAiDocumentSummarizer(openAiChatModel, properties.chatSummarizerModel());
     }
 
     @Bean
@@ -137,9 +153,9 @@ public class AiConfiguration {
         return new OpenAiSearchAgentClient(openAiApi, properties.getOpenai().getSearchModel(), modelLoggingService);
     }
 
-    private void requireApiKey(MiniChatGptProperties.OpenAi openAi) {
+    private void requireApiKey(MiniChatGptProperties.OpenAi openAi, String message) {
         if (!StringUtils.hasText(openAi.getApiKey())) {
-            throw new IllegalStateException("OPENAI_API_KEY must be configured");
+            throw new IllegalStateException(message);
         }
     }
 

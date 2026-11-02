@@ -21,5 +21,7 @@ public record ChatRequestDto(
         @Size(max = 4000) String speechSystemPrompt,
         @Size(max = 200000) String canvasMarkdown,
         Boolean canvasEnabled,
-        Boolean canvasAiEditEnabled
+        Boolean canvasAiEditEnabled,
+        /** Chat provider override from the browser settings: "openai", "anthropic", or "auto" (use server default). */
+        @Size(max = 20) String provider
 ) { }
