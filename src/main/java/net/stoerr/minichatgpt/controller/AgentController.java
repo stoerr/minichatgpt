@@ -28,7 +28,8 @@ public class AgentController {
 
     @PostMapping("/api/agent")
     public AgentAnalyzeResponseDto analyze(@RequestBody AgentAnalyzeRequestDto request) {
-        String reply = agentService.analyze(request.messages(), request.systemPrompt(), request.projectSystemPrompt());
+        String reply = agentService.analyze(request.messages(), request.systemPrompt(), request.projectSystemPrompt(),
+                request.canvasMarkdown());
         return new AgentAnalyzeResponseDto(reply);
     }
 

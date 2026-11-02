@@ -232,6 +232,7 @@ async function runAgent(def, messages) {
         messages,
         system_prompt: def.system_prompt,
         project_system_prompt: project?.system_prompt || "",
+        canvas_markdown: state.canvasEnabled ? state.canvasMarkdown || "" : "",
       }),
     });
 
