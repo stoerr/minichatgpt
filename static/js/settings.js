@@ -1,5 +1,6 @@
 import { modalRefs, selectors } from "./selectors.js";
 import { state } from "./state.js";
+import { getConfig } from "./api-client.js";
 
 function getSettingsModal() {
   if (!selectors.settingsModal || !window.bootstrap?.Modal) {
@@ -156,6 +157,40 @@ function populateVoiceSelect() {
   }
 }
 
+/**
+ * Fetch and render the active AI chat provider info (read-only display).
+ * This is a server-side setting, so it is shown for information only.
+ */
+async function refreshAiProviderConfig() {
+  const el = selectors.aiProviderConfig;
+  if (!el) {
+    return;
+  }
+  const cacheKey = state.aiConfig;
+  if (cacheKey) {
+    renderAiProviderConfig(cacheKey);
+    return;
+  }
+  const config = await getConfig();
+  if (!config) {
+    el.textContent = "Unavailable";
+    return;
+  }
+  state.aiConfig = config;
+  renderAiProviderConfig(config);
+}
+
+function renderAiProviderConfig(config) {
+  const el = selectors.aiProviderConfig;
+  if (!el) {
+    return;
+  }
+  const provider = String(config.provider || "openai");
+  const model = String(config.chat_model || "?");
+  const api = String(config.chat_api || "chat-completions");
+  el.textContent = `${provider} · ${model} (${api})`;
+}
+
 function syncSettingsForm() {
   if (selectors.speechSystemPromptInput) {
     selectors.speechSystemPromptInput.value = state.speechSystemPrompt || "";
@@ -176,6 +211,29 @@ function syncSettingsForm() {
     selectors.llmFinishPunctuationToggle.checked = state.llmFinishPunctuation;
   }
   populateVoiceSelect();
+  if (selectors.chatProviderSelect) {
+    selectors.chatProviderSelect.value = state.chatProvider || "auto";
+  }
+  refreshAiProviderConfig();
+}
+
+/**
+ * Persist the chat provider override chosen in the settings modal.
+ */
+function saveChatProvider() {
+  if (!selectors.chatProviderSelect) {
+    return;
+  }
+  state.chatProvider = selectors.chatProviderSelect.value || "auto";
+  try {
+    if (state.chatProvider === "auto") {
+      localStorage.removeItem("minichatgpt_chat_provider");
+    } else {
+      localStorage.setItem("minichatgpt_chat_provider", state.chatProvider);
+    }
+  } catch (e) {
+    /* storage unavailable — provider still applies for this session */
+  }
 }
 
 /**
@@ -256,6 +314,7 @@ export function registerSettingsEvents() {
     persistTalkPause(selectors.talkPauseInput?.value || "3");
     persistPunctuationExpansion(selectors.punctuationExpansionToggle?.checked);
     persistLlmFinishPunctuation(selectors.llmFinishPunctuationToggle?.checked);
+    saveChatProvider();
     modal?.hide();
   });
 }

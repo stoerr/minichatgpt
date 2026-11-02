@@ -21,11 +21,15 @@ public class MiniChatGptProperties {
     private static final String DEFAULT_TTS_MODEL = "gpt-4o-mini-tts";
     private static final String DEFAULT_TTS_VOICE = "alloy";
     private static final String DEFAULT_TTS_FORMAT = "wav";
+    private static final String DEFAULT_ANTHROPIC_CHAT_MODEL = "claude-sonnet-5-5";
+    private static final String DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 
     private final Server server = new Server();
     private final Auth auth = new Auth();
     private final Sync sync = new Sync();
     private final OpenAi openai = new OpenAi();
+    private final Anthropic anthropic = new Anthropic();
+    private String provider = "openai";
 
     public Server getServer() {
         return server;
@@ -41,6 +45,53 @@ public class MiniChatGptProperties {
 
     public OpenAi getOpenai() {
         return openai;
+    }
+
+    public Anthropic getAnthropic() {
+        return anthropic;
+    }
+
+    public String getProvider() {
+        return provider;
+    }
+
+    public void setProvider(String provider) {
+        this.provider = provider == null ? "openai" : provider;
+    }
+
+    /** True when the Anthropic OpenAI-compatible chat endpoint is selected as the chat provider. */
+    public boolean useAnthropic() {
+        return "anthropic".equalsIgnoreCase(provider.trim());
+    }
+
+    // ---- Active chat provider helpers ----
+    // The chat chain (main chat, summarizer, agent analysis) follows the selected provider;
+    // embeddings, audio (STT/TTS) and web search always stay on OpenAI.
+
+    public String chatApiKey() {
+        return useAnthropic() ? anthropic.getApiKey() : openai.getApiKey();
+    }
+
+    public String chatBaseUrl() {
+        return useAnthropic() ? anthropic.getBaseUrl() : openai.getBaseUrl();
+    }
+
+    public String chatModel() {
+        return useAnthropic() ? anthropic.getChatModel() : openai.getChatModel();
+    }
+
+    public String chatReasoningEffort() {
+        return useAnthropic() ? anthropic.getReasoningEffort() : openai.getReasoningEffort();
+    }
+
+    /** Chat-completions vs Responses API. Anthropic's compatible endpoint only supports chat completions. */
+    public boolean chatUseResponsesApi() {
+        return !useAnthropic() && openai.useResponsesApi();
+    }
+
+    /** Model used for document summarization; follows the selected chat provider. */
+    public String chatSummarizerModel() {
+        return useAnthropic() ? anthropic.getChatModel() : openai.getSummarizerModel();
     }
 
     @PostConstruct
@@ -76,6 +127,17 @@ public class MiniChatGptProperties {
         applyIfBlankOrDefault(config, "openai", "tts_model", section.getTtsModel(), section::setTtsModel, DEFAULT_TTS_MODEL);
         applyIfBlankOrDefault(config, "openai", "tts_voice", section.getTtsVoice(), section::setTtsVoice, DEFAULT_TTS_VOICE);
         applyIfBlankOrDefault(config, "openai", "tts_format", section.getTtsFormat(), section::setTtsFormat, DEFAULT_TTS_FORMAT);
+
+        applyIfBlankOrDefault(config, "general", "provider", getProvider(), this::setProvider, "openai");
+        applyIfBlankOrDefault(config, "anthropic", "provider", getProvider(), this::setProvider, "openai");
+        applyIfBlankOrDefault(config, "openai", "provider", getProvider(), this::setProvider, "openai");
+
+        Anthropic anthropic = getAnthropic();
+        applyIfBlankOrDefault(config, "anthropic", "api_key", anthropic.getApiKey(), anthropic::setApiKey, "");
+        applyIfBlankOrDefault(config, "anthropic", "base_url", anthropic.getBaseUrl(), anthropic::setBaseUrl, DEFAULT_ANTHROPIC_BASE_URL);
+        applyIfBlankOrDefault(config, "anthropic", "model", anthropic.getChatModel(), anthropic::setChatModel, DEFAULT_ANTHROPIC_CHAT_MODEL);
+        applyIfBlankOrDefault(config, "anthropic", "chat_model", anthropic.getChatModel(), anthropic::setChatModel, DEFAULT_ANTHROPIC_CHAT_MODEL);
+        applyIfBlankOrDefault(config, "anthropic", "reasoning_effort", anthropic.getReasoningEffort(), anthropic::setReasoningEffort, "");
     }
 
     private void applyIfBlankOrDefault(
@@ -294,8 +356,47 @@ public class MiniChatGptProperties {
         }
     }
 
-    static final class LegacyIniConfig {
+    /** Chat provider configuration for Anthropic's OpenAI-compatible endpoint. */
+    public static class Anthropic {
+        private String apiKey = "";
+        private String baseUrl = DEFAULT_ANTHROPIC_BASE_URL;
+        private String chatModel = DEFAULT_ANTHROPIC_CHAT_MODEL;
+        private String reasoningEffort = "";
 
+        public String getApiKey() {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
+        }
+
+        public String getBaseUrl() {
+            return baseUrl;
+        }
+
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl;
+        }
+
+        public String getChatModel() {
+            return chatModel;
+        }
+
+        public void setChatModel(String chatModel) {
+            this.chatModel = chatModel;
+        }
+
+        public String getReasoningEffort() {
+            return reasoningEffort;
+        }
+
+        public void setReasoningEffort(String reasoningEffort) {
+            this.reasoningEffort = reasoningEffort;
+        }
+    }
+
+    static final class LegacyIniConfig {
         private final java.util.Map<String, java.util.Map<String, String>> sections = new java.util.LinkedHashMap<>();
 
         static LegacyIniConfig load(Path path) {

@@ -24,7 +24,9 @@ public class AgentService {
     private final String model;
     private final ObservationRegistry observationRegistry;
 
-    public AgentService(OpenAiChatModel chatModel, OpenAiApi openAiApi, ObservationRegistry observationRegistry) {
+    public AgentService(OpenAiChatModel chatModel,
+            @org.springframework.beans.factory.annotation.Qualifier("openAiChatApi") OpenAiApi openAiApi,
+            ObservationRegistry observationRegistry) {
         this.openAiApi = openAiApi;
         this.model = chatModel.getDefaultOptions().getModel();
         this.observationRegistry = observationRegistry;

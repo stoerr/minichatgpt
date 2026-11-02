@@ -5,6 +5,9 @@ Unless noted, all endpoints require the `X-APP-TOKEN` header set to the configur
 ## Health
 - `GET /api/health` — simple `{ "status": "ok" }`, no auth.
 
+## Config
+- `GET /api/config` — read-only info about the active AI chat provider for UI display: `{ provider: "openai"|"anthropic", chat_model, chat_api: "chat-completions"|"responses", base_url }`. Never includes API keys or secrets.
+
 ## Conversations & Chat
 - `GET /api/conversations?project_id={optional}` — list conversations (id, title, project, timestamps, search_agent_enabled).
 - `GET /api/conversations/{conversation_id}` — full conversation detail with messages.

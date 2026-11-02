@@ -38,7 +38,8 @@ class PromptAssemblyServiceTest {
                 "Speech system",
                 null,
                 true,
-                true
+                true,
+                null
         );
 
         List<Message> prompt = service.buildPrompt(
@@ -91,6 +92,7 @@ class PromptAssemblyServiceTest {
                 null,
                 null,
                 null,
+                null,
                 null
         );
 
@@ -135,6 +137,7 @@ class PromptAssemblyServiceTest {
                 MemoryScope.PROJECT,
                 true,
                 false,
+                null,
                 null,
                 null,
                 null,

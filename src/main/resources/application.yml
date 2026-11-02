@@ -40,6 +40,7 @@ minichatgpt:
   sync:
     token: ${SYNC_TOKEN:}
     max-file-bytes: ${SYNC_MAX_FILE_BYTES:10485760}
+  provider: ${CHAT_PROVIDER:openai}
   openai:
     api-key: ${OPENAI_API_KEY:}
     base-url: ${OPENAI_BASE_URL:}
@@ -53,3 +54,8 @@ minichatgpt:
     tts-model: ${OPENAI_TTS_MODEL:gpt-4o-mini-tts}
     tts-voice: ${OPENAI_TTS_VOICE:alloy}
     tts-format: ${OPENAI_TTS_FORMAT:wav}
+  anthropic:
+    api-key: ${ANTHROPIC_API_KEY:}
+    base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
+    chat-model: ${ANTHROPIC_CHAT_MODEL:claude-sonnet-5-5}
+    reasoning-effort: ${ANTHROPIC_REASONING_EFFORT:}

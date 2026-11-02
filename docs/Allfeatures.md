@@ -126,6 +126,24 @@ spaeter wiederfinden moechten.
 - Ein Settings-Dialog erlaubt die Anpassung von Optionen wie dem Speech-System-Prompt.
 - Die Talk-Mode-Pause vor der Antwort (wie lange der Nutzer still sein muss, bevor eine Aeuesserung
   abgeschickt wird) ist global einstellbar (Standard: 3 Sekunden).
+- Der Settings-Dialog zeigt (nur lesend) den aktiven KI-Chat-Provider, das Modell und die API-Art
+  (Chat-Completions vs. Responses) an. Die Auswahl selbst erfolgt serverseitig (siehe naechster Abschnitt).
+
+## KI-Chat-Provider (OpenAI / Anthropic)
+- Der Chat-Provider ist serverseitig waehlbar: `openai` (Standard) oder `anthropic`
+  (Anthropics OpenAI-kompatibler Chat-Completions-Endpunkt, Basis-URL `https://api.anthropic.com`).
+- Einstellung ueber Umgebungsvariablen (`CHAT_PROVIDER`, `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`,
+  `ANTHROPIC_CHAT_MODEL`, `ANTHROPIC_REASONING_EFFORT`) oder in `minichatgpt.conf`:
+  `[general] provider = anthropic` und `[anthropic] api_key = ...`, `base_url`, `chat_model`, `reasoning_effort`.
+  Der API-Key stammt aus der Konfiguration (Umgebung oder `minichatgpt.conf`), nie aus dem Browser.
+- Haupt-Chat, Dokumenten-Zusammenfassung und Agenten-Analyse nutzen den gewaehlten Provider;
+  Embeddings, Sprache (STT/TTS) und Web-Suche bleiben immer auf OpenAI (der Anthropic-Endpunkt kann nur Chat).
+- Anthropic zwingt auf den Chat-Completions-Endpunkt (nie Responses API, da dieser OpenAI-exklusiv ist).
+- Im Einstellungs-Dialog kann pro Browser ein Chat-Provider-Uebersteuerung gewaehlt werden
+  (Auto/Server-Standard, OpenAI oder Anthropic). Sie wird im localStorage gespeichert und mit jedem
+  Chat-Request gesendet; der API-Key stammt weiterhin nur aus der Server-Konfiguration
+  (minichatgpt.conf / Umgebung), nie aus dem Browser. Die Uebersteuerung gilt nur fuer den Haupt-Chat;
+  Dokumenten-Zusammenfassung und Agenten-Analyse nutzen weiterhin den Server-Standard.
 
 ## Hinweis zur Weiterentwicklung
 Die App ist modular aufgebaut (Projekte, Chats, Dokumente, Sprache).

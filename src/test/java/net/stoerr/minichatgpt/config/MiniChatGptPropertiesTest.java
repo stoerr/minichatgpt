@@ -77,6 +77,82 @@ class MiniChatGptPropertiesTest {
     }
 
     @Test
+    void providerHelpersDefaultToOpenAi() {
+        MiniChatGptProperties properties = new MiniChatGptProperties();
+        properties.getOpenai().setApiKey("oa-key");
+        properties.getOpenai().setChatModel("gpt-4o");
+        properties.getOpenai().setBaseUrl("https://api.openai.com");
+        properties.getOpenai().setReasoningEffort("high");
+        properties.getOpenai().setSummarizerModel("gpt-4o-mini");
+
+        assertThat(properties.useAnthropic()).isFalse();
+        assertThat(properties.chatApiKey()).isEqualTo("oa-key");
+        assertThat(properties.chatBaseUrl()).isEqualTo("https://api.openai.com");
+        assertThat(properties.chatModel()).isEqualTo("gpt-4o");
+        assertThat(properties.chatReasoningEffort()).isEqualTo("high");
+        assertThat(properties.chatSummarizerModel()).isEqualTo("gpt-4o-mini");
+    }
+
+    @Test
+    void providerHelpersFollowAnthropicWhenSelected() {
+        MiniChatGptProperties properties = new MiniChatGptProperties();
+        properties.getAnthropic().setApiKey("anthropic-key");
+        properties.getAnthropic().setBaseUrl("https://api.anthropic.com");
+        properties.getAnthropic().setChatModel("claude-sonnet-5-5");
+        properties.getAnthropic().setReasoningEffort("medium");
+        properties.setProvider("anthropic");
+
+        assertThat(properties.useAnthropic()).isTrue();
+        assertThat(properties.chatApiKey()).isEqualTo("anthropic-key");
+        assertThat(properties.chatBaseUrl()).isEqualTo("https://api.anthropic.com");
+        assertThat(properties.chatModel()).isEqualTo("claude-sonnet-5-5");
+        assertThat(properties.chatReasoningEffort()).isEqualTo("medium");
+        assertThat(properties.chatSummarizerModel()).isEqualTo("claude-sonnet-5-5");
+        // Anthropic's compatible endpoint only supports chat completions.
+        assertThat(properties.chatUseResponsesApi()).isFalse();
+    }
+
+    @Test
+    void anthropicForcesChatCompletionsEvenWhenOpenAiWouldUseResponses() {
+        MiniChatGptProperties properties = new MiniChatGptProperties();
+        properties.getOpenai().setChatModel("gpt-6-astra");
+        properties.getOpenai().setChatApi("responses");
+        assertThat(properties.getOpenai().useResponsesApi()).isTrue();
+        assertThat(properties.chatUseResponsesApi()).isTrue();
+
+        properties.setProvider("anthropic");
+        assertThat(properties.chatUseResponsesApi()).isFalse();
+    }
+
+    @Test
+    void loadsAnthropicProviderFromLegacyConfigFile() throws Exception {
+        Path configFile = Files.createTempFile("minichatgpt", ".conf");
+        Files.writeString(configFile, """
+                [general]
+                provider = anthropic
+                [anthropic]
+                api_key = anthropic-conf-key
+                base_url = https://api.anthropic.com
+                chat_model = claude-conf-chat
+                reasoning_effort = low
+                """);
+
+        MiniChatGptProperties properties = new MiniChatGptProperties() {
+            @Override
+            Path resolveLegacyConfigPath() {
+                return configFile;
+            }
+        };
+
+        properties.loadLegacyConfigFile();
+
+        assertThat(properties.useAnthropic()).isTrue();
+        assertThat(properties.getAnthropic().getApiKey()).isEqualTo("anthropic-conf-key");
+        assertThat(properties.chatModel()).isEqualTo("claude-conf-chat");
+        assertThat(properties.chatReasoningEffort()).isEqualTo("low");
+    }
+
+    @Test
     void routesAstraToResponsesAndAllowsExplicitOptInForOtherModels() {
         var settings = new MiniChatGptProperties.OpenAi();
         assertThat(settings.useResponsesApi()).isFalse();

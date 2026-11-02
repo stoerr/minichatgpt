@@ -3,6 +3,7 @@ package net.stoerr.minichatgpt.service;
 import java.util.ArrayList;
 import java.util.List;
 import net.stoerr.minichatgpt.ai.ChatClientFacade;
+import net.stoerr.minichatgpt.ai.ChatCompletionClientFactory;
 import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import net.stoerr.minichatgpt.dto.ChatRequestDto;
 import net.stoerr.minichatgpt.dto.ChatResponseDto;
@@ -25,6 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class ChatService {
 
     private final ChatClientFacade chatClientFacade;
+    private final ChatCompletionClientFactory chatCompletionClientFactory;
     private final ConversationService conversationService;
     private final ProjectService projectService;
     private final DocumentSearchService documentSearchService;
@@ -38,6 +40,7 @@ public class ChatService {
 
     public ChatService(
             ChatClientFacade chatClientFacade,
+            ChatCompletionClientFactory chatCompletionClientFactory,
             ConversationService conversationService,
             ProjectService projectService,
             DocumentSearchService documentSearchService,
@@ -50,6 +53,7 @@ public class ChatService {
             ModelLoggingService modelLoggingService
     ) {
         this.chatClientFacade = chatClientFacade;
+        this.chatCompletionClientFactory = chatCompletionClientFactory;
         this.conversationService = conversationService;
         this.projectService = projectService;
         this.documentSearchService = documentSearchService;
@@ -114,7 +118,8 @@ public class ChatService {
                 memoryPrompt
         ));
         modelLoggingService.write("chat-prompt-" + conversation.getId() + ".txt", prompt.toString());
-        var generation = chatClientFacade.generateReply(prompt, toolContext.toolObjects());
+        ChatClientFacade facade = chatTypeFacade(request.provider());
+        var generation = facade.generateReply(prompt, toolContext.toolObjects());
         String reply = generation.text();
         modelLoggingService.write("chat-reply-" + conversation.getId() + ".txt", reply);
 
@@ -185,6 +190,17 @@ public class ChatService {
             return null;
         }
         return activeMessages.get(activeMessages.size() - 1).getId();
+    }
+
+    /**
+     * The browser may request a specific chat provider ("openai" / "anthropic") via
+     * {@code request.provider()}; that override applies only to the main chat, never to document
+     * summarization or agent analysis, which keep the server-default {@link #chatClientFacade}.
+     * Falls back to the server-default whenever the provider is absent, "auto" or unknown.
+     */
+    private ChatClientFacade chatTypeFacade(String provider) {
+        ChatClientFacade facade = chatCompletionClientFactory.clientFor(provider);
+        return facade != null ? facade : chatClientFacade;
     }
 
     private ChatResponseDto buildResponse(String conversationId, String reply, TokenUsage usage,

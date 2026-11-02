@@ -248,6 +248,7 @@ export async function sendChatMessage(message) {
       canvas_markdown: state.canvasMarkdown,
       canvas_enabled: state.canvasEnabled,
       canvas_ai_edit_enabled: state.canvasEnabled && state.canvasAiEditEnabled,
+      provider: state.chatProvider || "auto",
     };
     const speechPrompt = getSpeechSystemPromptForRequest();
     if (speechPrompt) {

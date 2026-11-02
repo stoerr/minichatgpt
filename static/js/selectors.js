@@ -135,6 +135,8 @@ export const selectors = {
   settingsModal: document.getElementById("settingsModal"),
   settingsForm: document.getElementById("settingsForm"),
   speechSystemPromptInput: document.getElementById("speechSystemPromptInput"),
+  aiProviderConfig: document.getElementById("aiProviderConfig"),
+  chatProviderSelect: document.getElementById("chatProviderSelect"),
   voiceEngineSelect: document.getElementById("voiceEngineSelect"),
   voiceLanguageInput: document.getElementById("voiceLanguageInput"),
   voiceSelect: document.getElementById("voiceSelect"),

@@ -614,6 +614,28 @@
           <form id="settingsForm">
             <div class="modal-body">
               <div class="mb-3">
+                <label class="form-label">Active AI chat provider</label>
+                <div id="aiProviderConfig" class="form-control-plaintext text-muted small">Loading…</div>
+                <small class="text-muted"
+                  >Server default, configured via minichatgpt.conf or environment. If you override the chat
+                  provider below, chat uses that; summarization and agent analysis still use this default.
+                  Embeddings, speech and web search always use OpenAI.</small
+                >
+              </div>
+              <div class="mb-3">
+                <label for="chatProviderSelect" class="form-label">Chat provider override</label>
+                <select class="form-select" id="chatProviderSelect">
+                  <option value="auto">Auto (server default)</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="anthropic">Anthropic</option>
+                </select>
+                <small class="text-muted"
+                  >Choose which provider this browser uses for chat. The API key still comes from the server
+                  (minichatgpt.conf / environment), never from the browser. Only affects chat — summarization and
+                  agent analysis keep the server default.</small
+                >
+              </div>
+              <div class="mb-3">
                 <label for="speechSystemPromptInput" class="form-label">Speech system prompt</label>
                 <textarea
                   class="form-control"
