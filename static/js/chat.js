@@ -457,6 +457,59 @@ function getMessageOffsetTop(container, message) {
   return message.offsetTop - container.offsetTop;
 }
 
+// Matches the @media (max-width: 991.98px) CSS breakpoint. In the stacked layout
+// the chat log is NOT the scroll container: it grows to its full content height
+// while the page (window) scrolls instead, so `messageList.scrollTo()` is a no-op
+// and the jump buttons would light up but move nothing. In that mode we must
+// scroll the window.
+function isStackedLayout() {
+  return window.innerWidth <= 991.98;
+}
+
+function getScroller() {
+  if (isStackedLayout()) {
+    return document.scrollingElement || document.documentElement;
+  }
+  return selectors.messageList;
+}
+
+function getScrollTop() {
+  const scroller = getScroller();
+  return scroller ? scroller.scrollTop : 0;
+}
+
+function messageScrollTop(message) {
+  // Position of a message in the coordinate space the scroller uses: for the
+  // message list this is its offset within the list; for the window scroller
+  // this is its absolute position in the document.
+  if (!message) {
+    return 0;
+  }
+  if (isStackedLayout()) {
+    return message.getBoundingClientRect().top + getScrollTop();
+  }
+  return getMessageOffsetTop(selectors.messageList, message);
+}
+
+function scrollTo(scrollTop, behavior = "smooth") {
+  const scroller = getScroller();
+  if (!scroller) {
+    return;
+  }
+  let clamped = scrollTop;
+  if (isStackedLayout()) {
+    const doc = document.scrollingElement || document.documentElement;
+    clamped = Math.min(Math.max(scrollTop, 0), Math.max(0, doc.scrollHeight - window.innerHeight));
+  } else {
+    clamped = clampContainerScroll(scroller, scrollTop);
+  }
+  if (scroller.scrollTo) {
+    scroller.scrollTo({ top: clamped, behavior });
+  } else {
+    scroller.scrollTop = clamped;
+  }
+}
+
 function clampContainerScroll(container, scrollTop) {
   if (!container) {
     return 0;
@@ -465,21 +518,14 @@ function clampContainerScroll(container, scrollTop) {
   return Math.min(Math.max(scrollTop, 0), maxScroll);
 }
 
-function getMessageTopScrollTop(container, message) {
-  if (!container || !message) {
-    return 0;
-  }
-  return clampContainerScroll(container, getMessageOffsetTop(container, message));
-}
-
 function findTopVisibleMessageIndex(container, messages, threshold = 8) {
   if (!container || !messages.length) {
     return -1;
   }
-  const currentTop = container.scrollTop;
+  const currentTop = getScrollTop();
   let firstVisibleIndex = messages.length - 1;
   for (let index = 0; index < messages.length; index += 1) {
-    const messageTop = getMessageOffsetTop(container, messages[index]);
+    const messageTop = messageScrollTop(messages[index]);
     const messageBottom = messageTop + messages[index].offsetHeight;
     if (messageBottom > currentTop + threshold) {
       firstVisibleIndex = index;
@@ -487,7 +533,7 @@ function findTopVisibleMessageIndex(container, messages, threshold = 8) {
     }
   }
 
-  const firstVisibleTop = getMessageOffsetTop(container, messages[firstVisibleIndex]);
+  const firstVisibleTop = messageScrollTop(messages[firstVisibleIndex]);
   if (Math.abs(firstVisibleTop - currentTop) <= threshold) {
     return firstVisibleIndex;
   }
@@ -495,55 +541,45 @@ function findTopVisibleMessageIndex(container, messages, threshold = 8) {
 }
 
 function scrollToMessage(target, behavior = "smooth") {
-  const container = selectors.messageList;
-  if (!container || !target) {
+  if (!target) {
     return;
   }
-  container.scrollTo({
-    top: getMessageTopScrollTop(container, target),
-    behavior,
-  });
+  scrollTo(messageScrollTop(target), behavior);
 }
 
 export function jumpToTop() {
-  const container = selectors.messageList;
-  if (!container) {
-    return;
-  }
-  container.scrollTo({
-    top: 0,
-    behavior: "smooth",
-  });
+  scrollTo(0);
 }
 
 export function jumpToBottom() {
-  const container = selectors.messageList;
-  if (!container) {
+  const scroller = getScroller();
+  if (!scroller) {
     return;
   }
-  container.scrollTo({
-    top: container.scrollHeight,
-    behavior: "smooth",
-  });
+  scrollTo(scroller.scrollHeight);
 }
 
 export function jumpToPreviousMessage() {
-  const container = selectors.messageList;
   const messages = getMessageElements();
-  if (!container || !messages.length) {
+  if (!messages.length) {
     return;
   }
-  const activeIndex = findTopVisibleMessageIndex(container, messages);
+  const activeIndex = findTopVisibleMessageIndex(selectors.messageList, messages);
+  if (activeIndex < 0) {
+    return;
+  }
   scrollToMessage(messages[Math.max(0, activeIndex - 1)]);
 }
 
 export function jumpToNextMessage() {
-  const container = selectors.messageList;
   const messages = getMessageElements();
-  if (!container || !messages.length) {
+  if (!messages.length) {
     return;
   }
-  const activeIndex = findTopVisibleMessageIndex(container, messages);
+  const activeIndex = findTopVisibleMessageIndex(selectors.messageList, messages);
+  if (activeIndex < 0) {
+    return;
+  }
   scrollToMessage(messages[Math.min(messages.length - 1, activeIndex + 1)]);
 }
 
