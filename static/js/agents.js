@@ -303,6 +303,7 @@ function createEditorModal() {
         <button type="button" class="btn btn-sm btn-primary" id="addAgentBtn">+ Add Agent</button>
       </div>
       <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="cancelBtn">Cancel</button>
         <button type="button" class="btn btn-sm btn-secondary" id="resetBtn">Reset Defaults</button>
         <button type="button" class="btn btn-sm btn-primary" id="saveBtn">Save & Close</button>
       </div>
@@ -311,6 +312,9 @@ function createEditorModal() {
 
   const closeBtn = dialog.querySelector(".btn-close");
   closeBtn.addEventListener("click", () => dialog.close());
+
+  const cancelBtn = dialog.querySelector("#cancelBtn");
+  cancelBtn.addEventListener("click", () => dialog.close());
 
   const saveBtn = dialog.querySelector("#saveBtn");
   saveBtn.addEventListener("click", async () => {
