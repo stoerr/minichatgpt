@@ -15,5 +15,6 @@ public record ConversationSummaryDto(
         boolean searchAgentEnabled,
         MemoryScope memoryScope,
         boolean automaticMemoryRead,
-        boolean memoryWriteEnabled
+        boolean memoryWriteEnabled,
+        String provider
 ) { }

@@ -9,6 +9,7 @@ import net.stoerr.minichatgpt.dto.CanvasUpdateRequestDto;
 import net.stoerr.minichatgpt.dto.ConversationDetailDto;
 import net.stoerr.minichatgpt.dto.ConversationFavoriteDto;
 import net.stoerr.minichatgpt.dto.ConversationMemorySettingsDto;
+import net.stoerr.minichatgpt.dto.ConversationProviderDto;
 import net.stoerr.minichatgpt.dto.ConversationSummaryDto;
 import net.stoerr.minichatgpt.dto.InterruptAssistantRequestDto;
 import net.stoerr.minichatgpt.dto.MessageBranchSelectDto;
@@ -164,6 +165,15 @@ public class ConversationController {
                 conversation.isAutomaticMemoryRead(),
                 conversation.isMemoryWriteEnabled()
         );
+    }
+
+    @PostMapping("/api/conversations/{conversationId}/provider")
+    public ConversationProviderDto updateProvider(
+            @PathVariable String conversationId,
+            @RequestBody ConversationProviderDto payload
+    ) {
+        ConversationEntity conversation = conversationService.setProvider(conversationId, payload.provider());
+        return new ConversationProviderDto(conversation.getProvider());
     }
 
     @PostMapping("/api/conversations/{conversationId}/move")

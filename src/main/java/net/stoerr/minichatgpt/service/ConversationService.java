@@ -113,6 +113,7 @@ public class ConversationService {
         duplicate.setMemoryScope(source.getMemoryScope());
         duplicate.setAutomaticMemoryRead(source.isAutomaticMemoryRead());
         duplicate.setMemoryWriteEnabled(source.isMemoryWriteEnabled());
+        duplicate.setProvider(source.getProvider());
         duplicate.setCanvasMarkdown(source.getCanvasMarkdown());
         duplicate.setCanvasUpdatedAt(source.getCanvasUpdatedAt());
         duplicate.setCanvasUpdatedBy(source.getCanvasUpdatedBy());
@@ -213,6 +214,18 @@ public class ConversationService {
     public ConversationEntity setFavorite(String conversationId, boolean favorite) {
         ConversationEntity conversation = getConversationOrThrow(conversationId);
         conversation.setFavorite(favorite);
+        return conversationRepository.save(conversation);
+    }
+
+    /**
+     * Set the per-conversation chat provider override. Blank or {@code "auto"} clears the override,
+     * meaning the global/server default applies. Null/blank is stored as {@code null}.
+     */
+    @Transactional
+    public ConversationEntity setProvider(String conversationId, String provider) {
+        ConversationEntity conversation = getConversationOrThrow(conversationId);
+        conversation.setProvider(provider);
+        conversation.setUpdatedAt(Support.now());
         return conversationRepository.save(conversation);
     }
 

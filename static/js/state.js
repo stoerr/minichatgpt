@@ -3,6 +3,7 @@ export const state = {
   conversationId: null,
   conversationProjectId: null,
   conversationFavorite: false,
+  conversationProvider: "",
   projects: [],
   selectedProjectId: null,
   activeProjectId: null,

@@ -17,6 +17,7 @@ public record ConversationDetailDto(
         MemoryScope memoryScope,
         boolean automaticMemoryRead,
         boolean memoryWriteEnabled,
+        String provider,
         List<MessageDto> messages,
         String canvasMarkdown,
         String canvasUpdatedAt,

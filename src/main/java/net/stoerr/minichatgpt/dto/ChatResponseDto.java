@@ -18,6 +18,7 @@ public record ChatResponseDto(
         MemoryScope memoryScope,
         boolean automaticMemoryRead,
         boolean memoryWriteEnabled,
+        String provider,
         String canvasMarkdown,
         String canvasUpdatedBy,
         TokenUsage usage

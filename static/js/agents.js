@@ -37,6 +37,33 @@ async function loadAgents() {
   }
 }
 
+/**
+ * Persist the per-conversation chat provider override. "auto"/"" clears the override
+ * so the global/server default applies. Re-renders the bar to keep the DDL in sync.
+ */
+async function setConversationProvider(value) {
+  const provider = (value || "").trim();
+  const normalized = provider === "auto" ? "" : provider;
+  state.conversationProvider = normalized;
+  if (!state.conversationId || !normalized) {
+    renderAgentsBar();
+    return;
+  }
+  try {
+    await apiRequest(`/conversations/${state.conversationId}/provider`, {
+      method: "POST",
+      body: JSON.stringify({ provider: normalized }),
+    });
+  } catch (error) {
+    logError("Failed to save chat provider", error);
+  }
+  renderAgentsBar();
+}
+
+export function refreshAgentsBar() {
+  renderAgentsBar();
+}
+
 function renderAgentsBar() {
   const bar = selectors.agentsBar;
   if (!bar) return;
@@ -87,6 +114,41 @@ function renderAgentsBar() {
 
       bar.appendChild(btn);
     }
+  }
+
+  // Per-conversation chat provider override (default = use the global setting).
+  // Only meaningful inside a conversation, like the per-agent buttons.
+  if (hasConversation) {
+    const spacer = document.createElement("span");
+    spacer.className = "agents-bar-spacer";
+    bar.appendChild(spacer);
+
+    const providerLabel = document.createElement("span");
+    providerLabel.className = "agents-bar-label";
+    providerLabel.textContent = "Provider";
+    bar.appendChild(providerLabel);
+
+    const providerSelect = document.createElement("select");
+    providerSelect.className = "form-select form-select-sm agents-bar-provider";
+    providerSelect.title = "Chat provider for this conversation (default = global setting)";
+    const options = [
+      { value: "", label: "Default" },
+      { value: "openai", label: "OpenAI" },
+      { value: "anthropic", label: "Anthropic" },
+    ];
+    for (const opt of options) {
+      const option = document.createElement("option");
+      option.value = opt.value;
+      option.textContent = opt.label;
+      if ((state.conversationProvider || "") === opt.value) {
+        option.selected = true;
+      }
+      providerSelect.appendChild(option);
+    }
+    providerSelect.addEventListener("change", () => {
+      setConversationProvider(providerSelect.value);
+    });
+    bar.appendChild(providerSelect);
   }
 
   // The configure button must always be reachable, even without an active
