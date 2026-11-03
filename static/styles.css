@@ -699,7 +699,8 @@ main.container-fluid {
 }
 
 .project-list {
-  max-height: 30vh;
+  flex: 0 0 auto;
+  max-height: 21vh;
   overflow-y: auto;
 }
 
