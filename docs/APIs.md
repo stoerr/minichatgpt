@@ -9,12 +9,13 @@ Unless noted, all endpoints require the `X-APP-TOKEN` header set to the configur
 - `GET /api/config` — read-only info about the active AI chat provider for UI display: `{ provider: "openai"|"anthropic", chat_model, chat_api: "chat-completions"|"responses", base_url }`. Never includes API keys or secrets.
 
 ## Conversations & Chat
-- `GET /api/conversations?project_id={optional}` — list conversations (id, title, project, timestamps, search_agent_enabled).
-- `GET /api/conversations/{conversation_id}` — full conversation detail with messages.
+- `GET /api/conversations?project_id={optional}` — list conversations (id, title, project, timestamps, search_agent_enabled, provider).
+- `GET /api/conversations/{conversation_id}` — full conversation detail with messages (includes `provider`).
 - Message payloads include `id` plus optional `branch_index`/`branch_count`/`branch_prev_id`/`branch_next_id` for user-message versioning.
 - `POST /api/chat` — body: `{ conversation_id?, project_id?, message, edit_from_index?, edit_message_id?, search_agent_enabled? }`; creates or continues a conversation, returns conversation detail + reply. `edit_message_id`/`edit_from_index` create a new branch from the selected user message. Reply includes an optional `usage` object with the OpenAI token counts: `{ prompt_tokens, completion_tokens, total_tokens }` (present when the model reports them).
 - `POST /api/conversations/{conversation_id}/rename` — body: `{ title }`.
 - `POST /api/conversations/{conversation_id}/move` — body: `{ project_id }`; reassigns conversation.
+- `POST /api/conversations/{conversation_id}/provider` — body: `{ provider }`; sets per-conversation chat provider override. `provider` is `"openai"`, `"anthropic"`, or empty (`""`/`null`) to fall back to the global/server default. The override applies to the main chat and takes precedence over the browser's global override.
 - `POST /api/conversations/{conversation_id}/search-agent` — body: `{ enabled }`; toggles search agent flag.
 - `POST /api/conversations/{conversation_id}/compact` — compacts history, returns refreshed conversation detail.
 - `POST /api/conversations/{conversation_id}/interrupt` — body: `{ spoken_text }`; truncate or remove the last assistant message based on spoken portion.

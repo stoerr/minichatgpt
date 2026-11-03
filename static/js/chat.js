@@ -13,7 +13,7 @@ import {
 import { getSpeechSystemPromptForRequest } from "./settings.js";
 import { maybeSpeakAssistantReply } from "./voice-controls.js";
 import { applyCanvasFromChatResponse, loadCanvasFromConversation, resetCanvasForNewConversation } from "./canvas.js";
-import { notifyAgentsOfNewMessages } from "./agents.js";
+import { notifyAgentsOfNewMessages, refreshAgentsBar } from "./agents.js";
 import { readUrlState, updateUrl } from "./router.js";
 
 let conversationListRequestId = 0;
@@ -275,6 +275,8 @@ export async function sendChatMessage(message) {
     state.pendingSearchAgentEnabled = null;
     updateSearchAgentToggleUi();
     applyConversationMemorySettings(payload);
+    state.conversationProvider = payload.provider || "";
+    refreshAgentsBar();
     clearEditingContext();
     if (state.selectedProjectId !== payload.project_id) {
       state.selectedProjectId = payload.project_id;
@@ -872,6 +874,8 @@ export async function selectConversation(conversationId) {
     state.pendingSearchAgentEnabled = null;
     updateSearchAgentToggleUi();
     applyConversationMemorySettings(convo);
+    state.conversationProvider = convo.provider || "";
+    refreshAgentsBar();
     if (state.selectedProjectId !== convo.project_id) {
       state.selectedProjectId = convo.project_id;
       updateSelectedProjectLabel();

@@ -39,7 +39,8 @@ public class ConversationMapper {
                 entity.isSearchAgentEnabled(),
                 entity.getMemoryScope(),
                 entity.isAutomaticMemoryRead(),
-                entity.isMemoryWriteEnabled()
+                entity.isMemoryWriteEnabled(),
+                entity.getProvider()
         );
     }
 
@@ -61,6 +62,7 @@ public class ConversationMapper {
                 entity.getMemoryScope(),
                 entity.isAutomaticMemoryRead(),
                 entity.isMemoryWriteEnabled(),
+                entity.getProvider(),
                 visibleMessages.stream()
                         .map(message -> {
                             ConversationService.BranchInfo info = branchInfo.get(message.getId());

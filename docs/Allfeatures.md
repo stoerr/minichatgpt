@@ -144,6 +144,9 @@ spaeter wiederfinden moechten.
   Chat-Request gesendet; der API-Key stammt weiterhin nur aus der Server-Konfiguration
   (minichatgpt.conf / Umgebung), nie aus dem Browser. Die Uebersteuerung gilt nur fuer den Haupt-Chat;
   Dokumenten-Zusammenfassung und Agenten-Analyse nutzen weiterhin den Server-Standard.
+- Pro Konversation kann direkt neben der Agenten-Config-Schaltflaeche ein Chat-Provider gewaehlt werden
+  (Default = globale Einstellung, OpenAI oder Anthropic). Die Auswahl wird auf der Konversation gespeichert
+  und hat Vorrang vor der globalen Browser-Uebersteuerung; sie gilt nur fuer den Haupt-Chat.
 
 ## Hinweis zur Weiterentwicklung
 Die App ist modular aufgebaut (Projekte, Chats, Dokumente, Sprache).

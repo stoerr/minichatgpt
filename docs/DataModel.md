@@ -33,6 +33,7 @@ erDiagram
         timestamp canvas_updated_at
         string canvas_updated_by
         bigint root_message_id
+        string provider
         timestamp created_at
         timestamp updated_at
     }
@@ -105,5 +106,6 @@ erDiagram
 
 - `messages.parent_id` and `messages.active_child_id` are logical self-references used for branching and branch selection. They are stored as IDs but are not declared as foreign-key constraints in the current schema.
 - `conversations.root_message_id` points to the root of the currently active message path. It is also stored without a declared foreign-key constraint.
+- `conversations.provider` holds an optional per-conversation chat provider override (`"openai"`/`"anthropic"`); `NULL`/blank means the global/server default applies.
 - `documents.kb_file_id` links an ingested searchable document to its underlying synced knowledge-base file when that document originates from the sync/file layer.
 - `document_chunks` reference both `documents` and `projects` so chunk retrieval and project-scoped search can be performed efficiently.

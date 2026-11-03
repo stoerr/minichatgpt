@@ -55,6 +55,9 @@ public class ConversationEntity {
     @Column(name = "linked_document_id")
     private String linkedDocumentId;
 
+    @Column(name = "provider", length = 20)
+    private String provider;
+
     @Column(name = "root_message_id")
     private Long rootMessageId;
 
@@ -88,6 +91,10 @@ public class ConversationEntity {
     public void setCanvasUpdatedBy(String canvasUpdatedBy) { this.canvasUpdatedBy = canvasUpdatedBy; }
     public String getLinkedDocumentId() { return linkedDocumentId; }
     public void setLinkedDocumentId(String linkedDocumentId) { this.linkedDocumentId = linkedDocumentId; }
+    public String getProvider() { return provider; }
+    public void setProvider(String provider) {
+        this.provider = (provider == null || provider.isBlank()) ? null : provider.trim();
+    }
     public Long getRootMessageId() { return rootMessageId; }
     public void setRootMessageId(Long rootMessageId) { this.rootMessageId = rootMessageId; }
     public Instant getCreatedAt() { return createdAt; }

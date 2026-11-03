@@ -1087,6 +1087,23 @@ main.container-fluid {
   flex-wrap: wrap;
 }
 
+/* Per-conversation provider selector next to the agents configure button. */
+.agents-bar-spacer {
+  flex: 1 1 auto;
+}
+
+.agents-bar-label {
+  font-size: 0.75rem;
+  color: var(--bs-secondary-color, #6c757d);
+  margin-left: auto;
+}
+
+.agents-bar-provider {
+  width: auto;
+  min-width: 7.5rem;
+  max-width: 10rem;
+}
+
 .agent-editor-modal {
   position: fixed;
   top: 50%;

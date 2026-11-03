@@ -118,7 +118,9 @@ public class ChatService {
                 memoryPrompt
         ));
         modelLoggingService.write("chat-prompt-" + conversation.getId() + ".txt", prompt.toString());
-        ChatClientFacade facade = chatTypeFacade(request.provider());
+        // Per-conversation provider override wins over the browser's global override.
+        String provider = conversation.getProvider() != null ? conversation.getProvider() : request.provider();
+        ChatClientFacade facade = chatTypeFacade(provider);
         var generation = facade.generateReply(prompt, toolContext.toolObjects());
         String reply = generation.text();
         modelLoggingService.write("chat-reply-" + conversation.getId() + ".txt", reply);
@@ -218,6 +220,7 @@ public class ChatService {
                 updatedView.conversation().getMemoryScope(),
                 updatedView.conversation().isAutomaticMemoryRead(),
                 updatedView.conversation().isMemoryWriteEnabled(),
+                updatedView.conversation().getProvider(),
                 updatedView.conversation().getCanvasMarkdown(),
                 canvasUpdateState.getUpdatedBy(),
                 usage
