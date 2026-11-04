@@ -9,7 +9,7 @@ const DEFAULT_SIDEBAR_WIDTH = 360;
 const MIN_SIDEBAR_WIDTH = 240;
 const MAX_SIDEBAR_WIDTH = 640;
 const KEYBOARD_STEP = 20;
-const FLOATING_TOOLBAR_MARGIN = 12;
+const FLOATING_TOOLBAR_MARGIN = 0;
 
 function clampSidebarWidth(width) {
   const layoutWidth = selectors.chatLayout?.clientWidth || MAX_SIDEBAR_WIDTH;
