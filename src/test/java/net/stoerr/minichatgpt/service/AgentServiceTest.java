@@ -31,7 +31,7 @@ class AgentServiceTest {
     }
 
     @Test
-    void includesCanvasAsSystemMessageWhenPresent() {
+    void includesCanvasAsUserMessageWhenPresent() {
         List<Message> messages = service.buildSpringMessages(
                 List.of(new AgentMessageDto("user", "hello")),
                 "agent role",
@@ -41,9 +41,9 @@ class AgentServiceTest {
         assertThat(messages).hasSize(4);
         assertThat(messages.get(0)).isInstanceOf(SystemMessage.class);
         assertThat(messages.get(1)).isInstanceOf(UserMessage.class);
-        assertThat(messages.get(2)).isInstanceOf(SystemMessage.class);
+        assertThat(messages.get(2)).isInstanceOf(UserMessage.class);
         assertThat(messages.get(3)).isInstanceOf(UserMessage.class);
-        assertThat(canvasText(messages.get(2))).contains("# my canvas").contains("some content");
+        assertThat(messages.get(2).getText()).contains("# my canvas").contains("some content");
     }
 
     @Test

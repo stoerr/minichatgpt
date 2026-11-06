@@ -1088,7 +1088,7 @@ main.container-fluid {
   flex-wrap: wrap;
 }
 
-/* Per-conversation provider selector next to the agents configure button. */
+/* Per-conversation provider selector, pushed to the right of the agents bar. */
 .agents-bar-spacer {
   flex: 1 1 auto;
 }

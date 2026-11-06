@@ -155,6 +155,22 @@ class ConversationServiceTest {
         verify(conversationRepository).save(conversation);
     }
 
+    @Test
+    void nextCopyTitleIncrementsExistingCopySuffix() {
+        String[][] cases = {
+            {"My Chat", "My Chat (Copy)"},
+            {"My Chat (Copy)", "My Chat (Copy 2)"},
+            {"My Chat (Copy 2)", "My Chat (Copy 3)"},
+            {"(Copy)", "(Copy 2)"},
+            {"(Copy 10)", "(Copy 11)"},
+            {"My Chat (Copy) 3", "My Chat (Copy) 3 (Copy)"},
+        };
+        for (String[] testCase : cases) {
+            assertThat(ConversationService.nextCopyTitle(testCase[0])).isEqualTo(testCase[1]);
+        }
+        assertThat(ConversationService.nextCopyTitle(null)).isNull();
+    }
+
     private ConversationEntity conversation(String id, Long rootMessageId) {
         ConversationEntity conversation = new ConversationEntity();
         conversation.setId(id);

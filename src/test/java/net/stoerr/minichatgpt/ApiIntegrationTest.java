@@ -335,11 +335,19 @@ class ApiIntegrationTest {
         assertThat(duplicated.path("messages").get(0).path("content").asText()).isEqualTo("Hello duplicate");
         assertThat(duplicated.path("messages").get(1).path("content").asText()).isEqualTo("echo: Hello duplicate");
 
+        MvcResult copyOfCopyResult = mockMvc.perform(post("/api/conversations/{id}/duplicate", duplicated.path("id").asText())
+                        .header("X-APP-TOKEN", "test-token"))
+                .andReturn();
+
+        assertThat(copyOfCopyResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode copyOfCopy = objectMapper.readTree(copyOfCopyResult.getResponse().getContentAsByteArray());
+        assertThat(copyOfCopy.path("title").asText()).isEqualTo(created.path("title").asText() + " (Copy 2)");
+
         MvcResult listResult = mockMvc.perform(get("/api/conversations")
                         .header("X-APP-TOKEN", "test-token"))
                 .andReturn();
         JsonNode conversations = objectMapper.readTree(listResult.getResponse().getContentAsByteArray());
-        assertThat(conversations).hasSize(2);
+        assertThat(conversations).hasSize(3);
     }
 
     @Test
