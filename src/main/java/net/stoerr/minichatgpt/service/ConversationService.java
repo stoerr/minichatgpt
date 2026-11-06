@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MemoryScope;
 import net.stoerr.minichatgpt.model.MessageEntity;
@@ -106,7 +108,7 @@ public class ConversationService {
         Instant now = Support.now();
         ConversationEntity duplicate = new ConversationEntity();
         duplicate.setId(Support.uuid());
-        duplicate.setTitle(source.getTitle() + " (Copy)");
+        duplicate.setTitle(nextCopyTitle(source.getTitle()));
         duplicate.setProject(source.getProject());
         duplicate.setSearchAgentEnabled(source.isSearchAgentEnabled());
         duplicate.setFavorite(false);
@@ -157,6 +159,31 @@ public class ConversationService {
         }
         return conversationRepository.save(savedConversation);
     }
+
+    /**
+     * Computes the title for a duplicated conversation: a plain title gets a " (Copy)" suffix,
+     * an existing " (Copy)" or " (Copy N)" suffix is incremented instead, e.g.
+     * "My Chat" -> "My Chat (Copy)" -> "My Chat (Copy 2)" -> "My Chat (Copy 3)".
+     */
+    static String nextCopyTitle(String title) {
+        if (title == null) {
+            return null;
+        }
+        Matcher matcher = COPY_TITLE_SUFFIX.matcher(title);
+        if (!matcher.matches()) {
+            return title + " (Copy)";
+        }
+        String base = matcher.group(1);
+        String number = matcher.group(2);
+        int next = number == null ? 2 : Integer.parseInt(number) + 1;
+        return (base.stripTrailing() + " (Copy " + next + ")").stripLeading();
+    }
+
+    /**
+     * Matches a trailing " (Copy)" or " (Copy N)" suffix; group 1 is the base title,
+     * group 2 the existing copy number (null for a plain " (Copy)").
+     */
+    private static final Pattern COPY_TITLE_SUFFIX = Pattern.compile("^(.*)\\s*\\(Copy(?:\\s+(\\d+))?\\)$");
 
     @Transactional
     public void deleteConversation(String conversationId) {

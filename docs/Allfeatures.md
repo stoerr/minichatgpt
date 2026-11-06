@@ -25,7 +25,7 @@ spaeter wiederfinden moechten.
 
 ## KI-Agenten
 - Zusaetzliche KI-Agenten (Standard: Kritiker, Ideen-Streuer, Faktenpruefer) analysieren neue Nachrichten und zeigen ihre Hinweise als Hinweis-Icons an.
-- Die Agenten lassen sich ueber das Zahnrad-Icon (⚙) konfigurieren: hinzufuegen, bearbeiten, loeschen oder auf Standardwerte zuruecksetzen.
+- Die Agenten lassen sich ueber das Zahnrad-Icon (⚙) am linken Rand des Agenten-Balkens, direkt neben den Agenten-Icons, konfigurieren: hinzufuegen, bearbeiten, loeschen oder auf Standardwerte zuruecksetzen.
 - Das Konfigurations-Icon ist auch ohne aktive Konversation und ohne vorhandene Agenten erreichbar, damit Agenten jederzeit wieder hinzugefuegt werden koennen.
 - Die Agenten erhalten zusaetzlich zu ihrer eigenen System-Prompt auch die System-Prompt des aktiven Projekts, damit sie denselben Kontext wie der Haupt-Chat haben. Die Projekt-System-Prompt wird dabei als erste User-Nachricht vor der Konversation uebergeben, damit sie nicht als System-Anweisung interpretiert wird.
 - Sind im Canvas-Editor Inhalte vorhanden und der Canvas ist aktiviert, erhalten die Agenten den Canvas-Inhalt als System-Nachricht (analog zum Haupt-Chat), damit sie ihn beim Analysieren referenzieren koennen.
@@ -144,7 +144,7 @@ spaeter wiederfinden moechten.
   Chat-Request gesendet; der API-Key stammt weiterhin nur aus der Server-Konfiguration
   (minichatgpt.conf / Umgebung), nie aus dem Browser. Die Uebersteuerung gilt nur fuer den Haupt-Chat;
   Dokumenten-Zusammenfassung und Agenten-Analyse nutzen weiterhin den Server-Standard.
-- Pro Konversation kann direkt neben der Agenten-Config-Schaltflaeche ein Chat-Provider gewaehlt werden
+- Pro Konversation kann rechts im Agenten-Balken ein Chat-Provider gewaehlt werden
   (Default = globale Einstellung, OpenAI oder Anthropic). Die Auswahl wird auf der Konversation gespeichert
   und hat Vorrang vor der globalen Browser-Uebersteuerung; sie gilt nur fuer den Haupt-Chat.
 

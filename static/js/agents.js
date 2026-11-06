@@ -75,6 +75,17 @@ function renderAgentsBar() {
   bar.innerHTML = "";
   bar.classList.remove("d-none");
 
+  // The configure button must always be reachable, even without an active
+  // conversation or any agents, so users can add agents back. It sits on the
+  // left, next to the agent icons.
+  const settingsBtn = document.createElement("button");
+  settingsBtn.type = "button";
+  settingsBtn.className = "btn btn-sm btn-outline-secondary";
+  settingsBtn.title = "Configure agents";
+  settingsBtn.textContent = "⚙️";
+  settingsBtn.addEventListener("click", openAgentEditor);
+  bar.appendChild(settingsBtn);
+
   // Per-agent buttons are only meaningful within a conversation.
   if (hasConversation) {
     for (const def of agentDefinitions) {
@@ -150,16 +161,6 @@ function renderAgentsBar() {
     });
     bar.appendChild(providerSelect);
   }
-
-  // The configure button must always be reachable, even without an active
-  // conversation or any agents, so users can add agents back.
-  const settingsBtn = document.createElement("button");
-  settingsBtn.type = "button";
-  settingsBtn.className = "btn btn-sm btn-outline-secondary";
-  settingsBtn.title = "Configure agents";
-  settingsBtn.textContent = "⚙️";
-  settingsBtn.addEventListener("click", openAgentEditor);
-  bar.appendChild(settingsBtn);
 }
 
 function renderMarkdownToElement(text) {

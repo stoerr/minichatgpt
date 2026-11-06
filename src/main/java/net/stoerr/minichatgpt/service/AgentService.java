@@ -55,9 +55,8 @@ public class AgentService {
 
     /**
      * Builds the agent prompt messages. The agent's specialized role prompt is the system message; the project
-     * system prompt is sent as the first user message, before the conversation, so the agent receives the shared
-     * project context without it being treated as a system directive. The conversation canvas is included as a
-     * system message when present, mirroring the main chat flow.
+     * system prompt and the conversation canvas are sent as user messages, before the conversation, so the agent
+     * receives the shared project context without it being treated as a system directive.
      */
     List<Message> buildSpringMessages(List<AgentMessageDto> messages, String systemPrompt, String projectSystemPrompt,
             String canvasMarkdown) {
@@ -67,7 +66,7 @@ public class AgentService {
             springMessages.add(new UserMessage(projectSystemPrompt));
         }
         if (canvasMarkdown != null && !canvasMarkdown.isBlank()) {
-            springMessages.add(new SystemMessage(
+            springMessages.add(new UserMessage(
                     "Canvas (markdown). You can reference this document. Do not repeat the canvas content unless the user asks for it:\n\n"
                             + canvasMarkdown
             ));
