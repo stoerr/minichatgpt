@@ -19,6 +19,8 @@ spaeter wiederfinden moechten.
 - Im Chatfenster siehst du Nachrichten in chronologischer Reihenfolge.
 - Du kannst neue Nachrichten senden und bestehende Verlaeufe weiterfuehren.
 - Ein Such-Agent kann optional zugeschaltet werden (Schalter im Eingabebereich).
+  Sein Ergebnis-Dialog rendert Frage und Antwort als Markdown (mit hervorgehobenen
+  Code-Bloecken und Listen).
 - Gesendet wird ueber den Send-Button oder per Umschalt+Enter; die Enter-Taste allein fuegt eine neue Zeile ein und sendet nicht.
 - Der Chat ist nicht horizontal verschiebbar: Die Nachrichten-Blöcke passen sich der Panel-Breite an; lange Code-Zeilen oder Tabellen scrollen innerhalb des Blocks.
 - Das aktive Projekt und die aktive Konversation werden im URL-Pfad kodiert (`/project/&lt;id&gt;` bzw. `/project/&lt;id&gt;/chat/&lt;id&gt;`). Beim Neuladen oder Teilen der Seite wird dieselbe Konversation wieder geoeffnet.

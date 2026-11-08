@@ -63,14 +63,51 @@ function setChatThinking(isThinking) {
   }
 }
 
+// Render Markdown to sanitized HTML. Uses `marked` + DOMPurify when available,
+// otherwise a small fallback renderer; always falls back to escaped text.
+function markdownToSafeHtml(content) {
+  const hasMarked =
+    typeof window.marked === "function" ||
+    (window.marked && typeof window.marked.parse === "function");
+  const hasPurify =
+    window.DOMPurify &&
+    (typeof window.DOMPurify.sanitize === "function" ||
+      (window.DOMPurify.default && typeof window.DOMPurify.default.sanitize === "function"));
+  const sanitize = (rawHtml) => {
+    if (!hasPurify) {
+      return rawHtml;
+    }
+    const purify = window.DOMPurify.sanitize ? window.DOMPurify : window.DOMPurify.default;
+    return purify.sanitize(rawHtml);
+  };
+  if (hasMarked) {
+    try {
+      const rawHtml =
+        typeof window.marked === "function"
+          ? window.marked(content || "")
+          : window.marked.parse(content || "");
+      return sanitize(rawHtml);
+    } catch (e) {
+      // fall through to escaped plain text
+    }
+  } else {
+    try {
+      return sanitize(simpleMarkdownToHtml(content || ""));
+    } catch (e) {
+      // fall through to escaped plain text
+    }
+  }
+  return escapeHtml(content).replace(/\n/g, "<br>");
+}
+
 function showSearchAgentResult(searchTask, answer) {
   const normalizedQuestion = (searchTask || "").trim() || "[No search task provided]";
   const normalizedAnswer = (answer || "").trim() || "[No answer returned]";
   if (selectors.searchAgentQuestion) {
-    selectors.searchAgentQuestion.textContent = normalizedQuestion;
+    selectors.searchAgentQuestion.innerHTML = markdownToSafeHtml(normalizedQuestion);
   }
   if (selectors.searchAgentAnswer) {
-    selectors.searchAgentAnswer.textContent = normalizedAnswer;
+    selectors.searchAgentAnswer.innerHTML = markdownToSafeHtml(normalizedAnswer);
   }
   const modal = getSearchAgentModal();
   if (modal) {
@@ -780,36 +817,8 @@ export function renderMessages(messages = [], options = {}) {
       meta.appendChild(copyBtn);
     }
 
-    // Robustly detect `marked` (may be a function or an object with `parse`) and DOMPurify
-    const hasMarked = (typeof window.marked === "function") || (window.marked && typeof window.marked.parse === "function");
-    const hasPurify = window.DOMPurify && (typeof window.DOMPurify.sanitize === "function" || (window.DOMPurify.default && typeof window.DOMPurify.default.sanitize === "function"));
-    if (hasMarked) {
-      try {
-        const rawHtml = typeof window.marked === "function" ? window.marked(content || "") : window.marked.parse(content || "");
-        let safe = rawHtml;
-        if (hasPurify) {
-          const purify = window.DOMPurify.sanitize ? window.DOMPurify : window.DOMPurify.default;
-          safe = purify.sanitize(rawHtml);
-        }
-        body.innerHTML = safe;
-      } catch (e) {
-        // Fallback to escaped plain text on error
-        body.innerHTML = escapeHtml(content).replace(/\n/g, "<br>");
-      }
-    } else {
-      // No marked available: use the small fallback renderer and sanitize if possible
-      try {
-        const rawHtml = simpleMarkdownToHtml(content || "");
-        let safe = rawHtml;
-        if (hasPurify) {
-          const purify = window.DOMPurify.sanitize ? window.DOMPurify : window.DOMPurify.default;
-          safe = purify.sanitize(rawHtml);
-        }
-        body.innerHTML = safe;
-      } catch (e) {
-        body.innerHTML = escapeHtml(content).replace(/\n/g, "<br>");
-      }
-    }
+    // Render Markdown (with a plain-text fallback) into the message body.
+    body.innerHTML = markdownToSafeHtml(content);
 
     wrapper.appendChild(header);
     wrapper.appendChild(body);
