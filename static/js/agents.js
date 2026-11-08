@@ -350,17 +350,16 @@ function createEditorModal() {
     <div class="modal-content">
       <div class="modal-header">
         <h5 class="modal-title">Configure Agents</h5>
-        <div class="d-flex align-items-center gap-2">
-          <button type="button" class="btn btn-sm btn-outline-secondary" id="selectAllAgentsBtn">Select all</button>
-          <button type="button" class="btn btn-sm btn-outline-secondary" id="deselectAllAgentsBtn">Deselect all</button>
-          <button type="button" class="btn-close" data-dismiss="modal" aria-label="Close"></button>
-        </div>
+        <button type="button" class="btn-close" data-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
         <table class="table table-sm">
           <thead>
             <tr>
-              <th></th>
+              <th class="agent-master-cell">
+                <input type="checkbox" class="form-check-input" id="masterAgentEnabled"
+                  title="Toggle all agents on/off" aria-label="Toggle all agents">
+              </th>
               <th>Icon</th>
               <th>Name</th>
               <th>System Prompt</th>
@@ -402,13 +401,13 @@ function createEditorModal() {
   resetBtn.addEventListener("click", async () => {
     if (confirm("Reset all agents to defaults?")) {
       try {
-        await apiRequest("/agents/reset-to-defaults", { method: "POST" });
-        await loadAgents();
-        renderAgentsBar();
-        populateAgentTable(dialog);
+        // Read-only: repopulate the window from the server defaults. Nothing is
+        // written to the database — persistence only happens on "Save & Close".
+        const defaults = await apiRequest("/agents/defaults");
+        populateAgentTable(dialog, defaults);
       } catch (error) {
-        logError("Failed to reset agents", error);
-        alert("Error resetting agents");
+        logError("Failed to load default agents", error);
+        alert("Error loading default agents");
       }
     }
   });
@@ -416,14 +415,14 @@ function createEditorModal() {
   const addBtn = dialog.querySelector("#addAgentBtn");
   addBtn.addEventListener("click", () => addAgentRow(dialog));
 
-  const selectAllBtn = dialog.querySelector("#selectAllAgentsBtn");
-  selectAllBtn.addEventListener("click", () => {
-    toggleAllEnabledCheckboxes(dialog, true);
-  });
-
-  const deselectAllBtn = dialog.querySelector("#deselectAllAgentsBtn");
-  deselectAllBtn.addEventListener("click", () => {
-    toggleAllEnabledCheckboxes(dialog, false);
+  const masterAgentEnabled = dialog.querySelector("#masterAgentEnabled");
+  masterAgentEnabled.addEventListener("click", () => {
+    // Toggle all row checkboxes: if every agent is on, turn all off; otherwise
+    // turn all on. Window-only — persistence waits for "Save & Close".
+    const boxes = Array.from(dialog.querySelectorAll("#agentTableBody .agent-enabled"));
+    const allOn = boxes.length > 0 && boxes.every((cb) => cb.checked);
+    toggleAllEnabledCheckboxes(dialog, !allOn);
+    updateMasterAgentEnabled(dialog);
   });
 
   populateAgentTable(dialog);
@@ -437,69 +436,76 @@ function toggleAllEnabledCheckboxes(dialog, checked) {
   });
 }
 
-function populateAgentTable(dialog) {
-  const tbody = dialog.querySelector("#agentTableBody");
-  tbody.innerHTML = "";
-
-  for (const def of agentDefinitions) {
-    const row = document.createElement("tr");
-    row.dataset.agentId = def.id;
-    row.innerHTML = `
-      <td>
-        <input type="checkbox" class="form-check-input agent-enabled" ${def.enabled ? "checked" : ""} title="Enable agent">
-      </td>
-      <td>
-        <input type="text" class="form-control form-control-sm agent-icon" value="${escapeHtml(def.icon)}" style="width: 60px;" maxlength="2">
-      </td>
-      <td>
-        <input type="text" class="form-control form-control-sm agent-name" value="${escapeHtml(def.name)}">
-      </td>
-      <td>
-        <textarea class="form-control form-control-sm agent-prompt" rows="2">${escapeHtml(def.system_prompt)}</textarea>
-      </td>
-      <td>
-        <button type="button" class="btn btn-sm btn-danger delete-btn">Delete</button>
-      </td>
-    `;
-
-    const deleteBtn = row.querySelector(".delete-btn");
-    deleteBtn.addEventListener("click", () => {
-      row.remove();
-    });
-
-    tbody.appendChild(row);
-  }
+/**
+ * Keep the tri-state master checkbox in sync with the row checkboxes:
+ * checked when all agents are on, unchecked+indeterminate=false when none are
+ * on, and indeterminate when some are on.
+ */
+function updateMasterAgentEnabled(dialog) {
+  const master = dialog.querySelector("#masterAgentEnabled");
+  if (!master) return;
+  const boxes = Array.from(dialog.querySelectorAll("#agentTableBody .agent-enabled"));
+  const checked = boxes.filter((cb) => cb.checked).length;
+  master.checked = boxes.length > 0 && checked === boxes.length;
+  master.indeterminate = checked > 0 && checked < boxes.length;
 }
 
-function addAgentRow(dialog) {
-  const tbody = dialog.querySelector("#agentTableBody");
-  const newId = "agent-" + Date.now();
+// Append a row of the given agent (allowing for brand-new rows with a fresh id)
+// and keep the tri-state master checkbox in sync. New rows get a unique id not
+// in `agentDefinitions` so saveAgents treats them as creates rather than updates.
+function appendAgentRow(dialog, tbody, def, isNew) {
+  // New rows get a unique id that is not in `agentDefinitions`, so saveAgents
+  // treats them as creates (POST) rather than updates (PUT).
   const row = document.createElement("tr");
-  row.dataset.agentId = newId;
+  row.dataset.agentId = isNew ? "agent-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) : def.id;
   row.innerHTML = `
     <td>
-      <input type="checkbox" class="form-check-input agent-enabled" title="Enable agent">
+      <input type="checkbox" class="form-check-input agent-enabled" ${def.enabled ? "checked" : ""} title="Enable agent">
     </td>
     <td>
-      <input type="text" class="form-control form-control-sm agent-icon" value="🔧" style="width: 60px;" maxlength="2">
+      <input type="text" class="form-control form-control-sm agent-icon" value="${escapeHtml(def.icon)}" style="width: 60px;" maxlength="2">
     </td>
     <td>
-      <input type="text" class="form-control form-control-sm agent-name" value="" placeholder="Agent name">
+      <input type="text" class="form-control form-control-sm agent-name" value="${escapeHtml(def.name)}" ${isNew ? 'placeholder="Agent name"' : ""}>
     </td>
     <td>
-      <textarea class="form-control form-control-sm agent-prompt" rows="2" placeholder="System prompt..."></textarea>
+      <textarea class="form-control form-control-sm agent-prompt" rows="2" ${isNew ? 'placeholder="System prompt..."' : ""}>${escapeHtml(def.system_prompt)}</textarea>
     </td>
     <td>
       <button type="button" class="btn btn-sm btn-danger delete-btn">Delete</button>
     </td>
   `;
 
-  const deleteBtn = row.querySelector(".delete-btn");
-  deleteBtn.addEventListener("click", () => {
+  row.querySelector(".delete-btn").addEventListener("click", () => {
     row.remove();
+    updateMasterAgentEnabled(dialog);
+  });
+
+  row.querySelector(".agent-enabled").addEventListener("change", () => {
+    updateMasterAgentEnabled(dialog);
   });
 
   tbody.appendChild(row);
+}
+
+// Populate the table from an optional agent list. Defaults to the current
+// database-backed definitions. No persistence happens here.
+function populateAgentTable(dialog, agents = agentDefinitions) {
+  const tbody = dialog.querySelector("#agentTableBody");
+  tbody.innerHTML = "";
+
+  for (const def of agents) {
+    appendAgentRow(dialog, tbody, def, false);
+  }
+
+  updateMasterAgentEnabled(dialog);
+}
+
+function addAgentRow(dialog) {
+  const tbody = dialog.querySelector("#agentTableBody");
+  const def = { id: "", icon: "🔧", name: "", system_prompt: "", enabled: false };
+  appendAgentRow(dialog, tbody, def, true);
+  updateMasterAgentEnabled(dialog);
 }
 
 async function saveAgents(dialog) {

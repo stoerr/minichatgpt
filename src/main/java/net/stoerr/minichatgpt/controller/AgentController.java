@@ -38,6 +38,11 @@ public class AgentController {
         return agentConfigService.getAllAgents();
     }
 
+    @GetMapping("/api/agents/defaults")
+    public List<AgentDto> getDefaultAgents() {
+        return agentConfigService.getDefaultAgents();
+    }
+
     @GetMapping("/api/agents/{id}")
     public AgentDto getAgent(@PathVariable String id) {
         return agentConfigService.getAgent(id);

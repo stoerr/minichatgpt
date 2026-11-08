@@ -1168,6 +1168,12 @@ main.container-fluid {
   text-align: center;
 }
 
+/* Keep the tri-state "toggle all" checkbox column narrow. */
+.agent-editor-modal .agent-master-cell {
+  width: 1.5rem;
+  text-align: center;
+}
+
 .agent-editor-modal .agent-prompt {
   resize: vertical;
   min-height: 60px;
