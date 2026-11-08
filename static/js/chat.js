@@ -612,11 +612,14 @@ export function jumpToTop() {
     }
   }
   anchors.push(0);
-  // Step up: pick the deepest anchor that is above the current scroll position.
+  // Step up: pick the deepest (first) anchor that is above the current scroll
+  // position, so each press lands on the next region up instead of jumping
+  // straight to the top.
   let next = 0;
   for (const a of anchors) {
     if (a < current - 1) {
       next = a;
+      break;
     }
   }
   scrollTo(next);
