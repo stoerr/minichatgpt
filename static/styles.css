@@ -1075,9 +1075,16 @@ main.container-fluid {
   border: 1px solid #e2e3e5;
   border-radius: 0.25rem;
   padding: 0.75rem;
-  white-space: pre-wrap;
   max-height: 40vh;
   overflow: auto;
+}
+.search-agent-question > :first-child,
+.search-agent-answer > :first-child {
+  margin-top: 0;
+}
+.search-agent-answer > :last-child,
+.search-agent-question > :last-child {
+  margin-bottom: 0;
 }
 
 .agents-bar {
