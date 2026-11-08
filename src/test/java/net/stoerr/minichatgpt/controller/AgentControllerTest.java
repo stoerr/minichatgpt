@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import net.stoerr.minichatgpt.dto.AgentAnalyzeRequestDto;
 import net.stoerr.minichatgpt.dto.AgentAnalyzeResponseDto;
+import net.stoerr.minichatgpt.dto.AgentDto;
 import net.stoerr.minichatgpt.dto.AgentMessageDto;
 import net.stoerr.minichatgpt.service.AgentConfigService;
 import net.stoerr.minichatgpt.service.AgentService;
@@ -47,5 +48,18 @@ class AgentControllerTest {
 
         assertThat(response.reply()).isEqualTo("agent reply");
         verify(agentService).analyze(request.messages(), "agent-specific prompt", "project system prompt", "# canvas content");
+    }
+
+    @Test
+    void getDefaultAgentsDelegatesToService() {
+        List<AgentDto> defaults = List.of(
+                new AgentDto("critic", "🧐", "Critic", "prompt", false)
+        );
+        when(agentConfigService.getDefaultAgents()).thenReturn(defaults);
+
+        List<AgentDto> result = controller.getDefaultAgents();
+
+        assertThat(result).isEqualTo(defaults);
+        verify(agentConfigService).getDefaultAgents();
     }
 }

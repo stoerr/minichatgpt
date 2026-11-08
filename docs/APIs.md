@@ -27,6 +27,7 @@ Unless noted, all endpoints require the `X-APP-TOKEN` header set to the configur
 
 ## Agents
 - `GET /api/agents` — list agents (id, icon, name, system_prompt, enabled).
+- `GET /api/agents/defaults` — read-only list of the default agents (id, icon, name, system_prompt, enabled); never writes to the database.
 - `POST /api/agent` — body: `{ messages: [{ role, content }], system_prompt, project_system_prompt?, canvas_markdown? }`; runs a configurable analysis agent over the given messages. `system_prompt` is the agent's own role prompt; `project_system_prompt` (optional) is prepended as the project system message so agents share the main chat's context; `canvas_markdown` (optional) is included as a system message so agents can reference the conversation canvas, mirroring the main chat. Returns `{ reply }`.
 - `POST /api/agents` — body: `{ id, icon, name, system_prompt, enabled }`; creates an agent.
 - `PUT /api/agents/{id}` — body: `{ id, icon, name, system_prompt, enabled }`; updates an agent (including its `enabled` flag).

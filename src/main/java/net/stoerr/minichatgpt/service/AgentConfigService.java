@@ -42,6 +42,10 @@ public class AgentConfigService {
             .toList();
     }
 
+    public List<AgentDto> getDefaultAgents() {
+        return DEFAULT_AGENTS;
+    }
+
     public AgentDto getAgent(String id) {
         return agentRepository.findById(id)
             .map(this::entityToDto)
