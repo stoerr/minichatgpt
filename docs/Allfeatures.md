@@ -111,10 +111,16 @@ spaeter wiederfinden moechten.
   Seite ueber den rechten Rand hinauszudruecken.
 - Die Sidebar kann ein- und ausgeklappt werden.
 - Breite und Status der Sidebar werden lokal gespeichert.
+- Beim Oeffnen einer Unterhaltung wird der Chatverlauf am Anfang (erste
+  Nutzernachricht) angezeigt; das aktive Projekt und die aktive Unterhaltung
+  werden in der Sidebar wieder in den sichtbaren Bereich gescrollt.
 - Eine frei verschiebbare Navigationsleiste springt zu vorherigen/naechsten Nachrichten,
   zum Anfang bzw. Ende des Verlaufs und bleibt beim Scrollen immer sichtbar (auch mobil).
   Sie ist relativ zum sichtbaren Bildschirm fixiert: Auf Android-Chrome bleibt sie am Ort
   des Nutzers, statt von Tastatur/Adressleiste verschoben zu werden, und bewegt sich nur durch Ziehen von Hand.
+- Im gestapelten (Mobil-)Layout springt "Zum Anfang" stufenweise nach oben: erst zur aktuellen
+  (obersten sichtbaren) Chat-Nachricht, dann zur ersten Nutzernachricht, dann zum Canvas (falls aktiviert)
+  und schliesslich ganz nach oben. Im Desktop-Layout springt es direkt zum Anfang des Verlaufs.
 - Ein Aktivitaets-Log zeigt Ereignisse und kann kopiert oder geloescht werden.
 - Das Aktivitaets-Log protokolliert nach jeder Chat-Antwort die von der OpenAI-API
   gemeldeten Token-Zahlen (Prompt-/Completion-/Total-Tokens), sofern sie geliefert werden.

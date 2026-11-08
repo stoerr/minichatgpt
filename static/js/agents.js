@@ -332,6 +332,13 @@ async function openAgentEditor() {
   document.body.appendChild(modal);
   modal.addEventListener("close", () => modal.remove(), { once: true });
   modal.showModal();
+  // Open the dialog at its top: reset the scrollable body and make sure the
+  // header is visible (an unanchored native <dialog> keeps the previous
+  // browser scroll, which can leave the top cut off on short viewports).
+  const body = modal.querySelector(".modal-body");
+  if (body) body.scrollTop = 0;
+  modal.scrollTop = 0;
+  modal.scrollIntoView({ block: "start" });
 }
 
 function createEditorModal() {

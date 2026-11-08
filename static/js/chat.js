@@ -520,6 +520,16 @@ function clampContainerScroll(container, scrollTop) {
   return Math.min(Math.max(scrollTop, 0), maxScroll);
 }
 
+// On reload the sidebar is scrolled to wherever it last was, so the active
+// project/chat may be off-screen. `block: "nearest"` nudges only the sidebar
+// scroller (not the whole page) just enough to reveal the active row.
+function revealActiveSidebarItem() {
+  const projectActive = selectors.projectList?.querySelector(".active");
+  projectActive?.scrollIntoView({ block: "nearest" });
+  const chatActive = selectors.conversationList?.querySelector(".active");
+  chatActive?.scrollIntoView({ block: "nearest" });
+}
+
 function findTopVisibleMessageIndex(container, messages, threshold = 8) {
   if (!container || !messages.length) {
     return -1;
@@ -549,8 +559,67 @@ function scrollToMessage(target, behavior = "smooth") {
   scrollTo(messageScrollTop(target), behavior);
 }
 
+// Document-space top of an element in the stacked (window-scroller) layout.
+function stackedElementTop(elem) {
+  if (!elem) {
+    return null;
+  }
+  return elem.getBoundingClientRect().top + getScrollTop();
+}
+
+// The "current message" in view: the topmost message at the top edge of the
+// chat, so one "go to top" aligns the conversation the user is reading.
+function currentChatAnchorTop() {
+  const messages = getMessageElements();
+  if (!messages.length) {
+    return null;
+  }
+  const index = findTopVisibleMessageIndex(selectors.messageList, messages);
+  return stackedElementTop(messages[Math.max(0, index)]);
+}
+
+function firstUserMessageTop() {
+  const first = selectors.messageList?.querySelector(".chat-message.user");
+  return first ? stackedElementTop(first) : null;
+}
+
+// "Go to top" moves the view upward in steps: in the stacked layout the page
+// scrolls, so each press lands on the next region up — current chat message,
+// then the first user message, then the canvas (if shown), then the very top.
+// In the desktop layout the message list is its own scroller, so it jumps
+// straight to the top of the conversation.
 export function jumpToTop() {
-  scrollTo(0);
+  if (!isStackedLayout()) {
+    scrollTo(0);
+    return;
+  }
+  const current = getScrollTop();
+  // Anchors from deepest (largest scroll) to topmost (0). Only include regions
+  // that exist / are shown.
+  const anchors = [];
+  const chat = currentChatAnchorTop();
+  if (chat != null) {
+    anchors.push(chat);
+  }
+  const firstUser = firstUserMessageTop();
+  if (firstUser != null) {
+    anchors.push(firstUser);
+  }
+  if (state.canvasEnabled) {
+    const canvas = stackedElementTop(selectors.canvasEditor);
+    if (canvas != null) {
+      anchors.push(canvas);
+    }
+  }
+  anchors.push(0);
+  // Step up: pick the deepest anchor that is above the current scroll position.
+  let next = 0;
+  for (const a of anchors) {
+    if (a < current - 1) {
+      next = a;
+    }
+  }
+  scrollTo(next);
 }
 
 export function jumpToBottom() {
@@ -587,7 +656,7 @@ export function jumpToNextMessage() {
 
 export function renderMessages(messages = [], options = {}) {
   showConversationView();
-  const { preserveScroll = false, scrollTargetRole = null } = options || {};
+  const { preserveScroll = false, scrollTargetRole = null, scrollToStart = false } = options || {};
   const container = selectors.messageList;
   const previousScrollTop = preserveScroll ? container.scrollTop : 0;
   selectors.messageList.innerHTML = "";
@@ -755,7 +824,12 @@ export function renderMessages(messages = [], options = {}) {
     const targetRole = scrollTargetRole || "assistant";
     const targetMessages = selectors.messageList.querySelectorAll(`.chat-message.${targetRole}`);
     if (targetMessages && targetMessages.length) {
-      const targetMessage = targetMessages[targetMessages.length - 1];
+      // `scrollToStart` (e.g. opening a conversation) aligns the FIRST match
+      // with the viewport top so the history is shown from the beginning.
+      // Otherwise align the newest match with the top (resume / latest reply).
+      const targetMessage = scrollToStart
+        ? targetMessages[0]
+        : targetMessages[targetMessages.length - 1];
       scrollToMessage(targetMessage, "auto");
       return;
     }
@@ -884,10 +958,11 @@ export async function selectConversation(conversationId) {
     state.activeProjectId = null;
     selectors.title.textContent = convo.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(convo.updated_at).toLocaleString()}`;
-    renderMessages(convo.messages);
+    renderMessages(convo.messages, { scrollToStart: true });
     loadCanvasFromConversation(convo);
     updateConversationProjectLabel();
     await loadConversations();
+    revealActiveSidebarItem();
     updateUrl({ project: state.conversationProjectId || state.selectedProjectId, chat: conversationId });
   } catch (error) {
     alertAndLogError(error, "Failed to load conversation");
