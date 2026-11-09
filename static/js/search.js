@@ -59,7 +59,7 @@ function hitButton(hit, query) {
     const modal = getSearchModal();
     modal?.hide();
     try {
-      await selectConversation(hit.conversation_id);
+      await selectConversation(hit.conversation_id, { push: true });
     } catch (error) {
       alertAndLogError(error, "Failed to open conversation from search");
     }

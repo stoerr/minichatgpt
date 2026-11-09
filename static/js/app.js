@@ -4,12 +4,14 @@ import {
   appendLocalMessage,
   interruptConversation,
   loadConversations,
+  navigateFromUrlState,
   registerChatEvents,
   renderMessages,
   restoreFromUrl,
   sendChatMessage,
   updateSearchAgentToggleUi,
 } from "./chat.js";
+import { installHistoryListener } from "./router.js";
 import { selectors } from "./selectors.js";
 import { state } from "./state.js";
 import {
@@ -101,6 +103,10 @@ function bootstrap() {
   registerMemoriesEvents();
   registerSearchEvents();
   updateSearchAgentToggleUi();
+
+  // Browser back/forward steps through selected projects/chats (history entries
+  // added on selection); reapply the URL state without adding a new entry.
+  installHistoryListener((urlState) => navigateFromUrlState(urlState));
 
   loadAndScroll();
 
