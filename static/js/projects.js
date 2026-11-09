@@ -446,12 +446,12 @@ export function renderProjectList(projects = []) {
       </div>
       <div class="text-muted small">${escapeHtml(project.description || "No description")}</div>
     `;
-    item.onclick = () => handleProjectSelection(project.id);
+    item.onclick = () => selectProject(project.id);
     selectors.projectList.appendChild(item);
   });
 }
 
-function handleProjectSelection(projectId) {
+export function selectProject(projectId, { push = false } = {}) {
   const project = getProjectById(projectId);
   if (!project) {
     alert("Project not found.");
@@ -467,7 +467,7 @@ function handleProjectSelection(projectId) {
   renderProjectList(state.projects);
   showProjectView(projectId);
   projectSelectionHandler?.(projectId);
-  updateUrl({ project: projectId, chat: null });
+  updateUrl({ project: projectId, chat: null, push });
 }
 
 export async function loadProjects() {
@@ -555,7 +555,7 @@ export async function createProject() {
       body: JSON.stringify({ name, description: "", notes: "", system_prompt: "" }),
     });
     await loadProjects();
-    handleProjectSelection(created.id);
+    selectProject(created.id);
   } catch (error) {
     alertAndLogError(error, "Failed to create project");
   }

@@ -11,7 +11,7 @@ export function readUrlState() {
   return { project, chat };
 }
 
-export function updateUrl({ project, chat }) {
+export function updateUrl({ project, chat, push = false }) {
   let path = "/";
   if (project) {
     path = `/project/${encodeURIComponent(project)}`;
@@ -19,7 +19,21 @@ export function updateUrl({ project, chat }) {
       path += `/chat/${encodeURIComponent(chat)}`;
     }
   }
-  // replaceState: the URL always reflects the current project/chat without
-  // adding a history entry per navigation (so the back button still exits).
-  window.history.replaceState(null, "", path);
+  // replaceState keeps the URL reflecting the current project/chat without a
+  // history entry (internal refreshes, e.g. after a reply). pushState adds a
+  // history entry for explicit user navigations (selecting a project/chat) so
+  // the browser back/forward buttons step through them.
+  const method = push ? "pushState" : "replaceState";
+  window.history[method](null, "", path);
+}
+
+// Dispatches browser back/forward to the current navigation callback.
+let navigateHandler = null;
+export function installHistoryListener(navigate) {
+  navigateHandler = navigate;
+  window.addEventListener("popstate", (event) => {
+    if (navigateHandler) {
+      navigateHandler(readUrlState());
+    }
+  });
 }

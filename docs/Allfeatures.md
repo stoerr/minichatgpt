@@ -24,6 +24,7 @@ spaeter wiederfinden moechten.
 - Gesendet wird ueber den Send-Button oder per Umschalt+Enter; die Enter-Taste allein fuegt eine neue Zeile ein und sendet nicht.
 - Der Chat ist nicht horizontal verschiebbar: Die Nachrichten-Blöcke passen sich der Panel-Breite an; lange Code-Zeilen scrollen innerhalb des Blocks. Tabellen (auch in KI-Agenten-Popovers und der Suchagent-Antwort) werden auf die Seitenbreite begrenzt: Ihre Zellinhalte brechen um, sodass schmale Tabellen auf die verfuegbare Breite schrumpfen; nur falls der Inhalt nicht teilbar ist, scrollt die Tabelle horizontal innerhalb des Blocks.
 - Das aktive Projekt und die aktive Konversation werden im URL-Pfad kodiert (`/project/&lt;id&gt;` bzw. `/project/&lt;id&gt;/chat/&lt;id&gt;`). Beim Neuladen oder Teilen der Seite wird dieselbe Konversation wieder geoeffnet.
+- Beim Auswaehlen eines Chats oder Projekts (auch ueber die Suche oder "New Conversation") wird ein Eintrag in der Browser-Historie angelegt, sodass man mit den Zurueck-/Vorwaerts-Buttons zwischen den zuletzt besuchten Projekten und Konversationen umschalten kann. Interne Aktualisierungen (z. B. nach einer neuen Antwort) schreiben nur die URL um, ohne die Historie zu fuellen.
 
 ## KI-Agenten
 - Zusaetzliche KI-Agenten (Standard: Kritiker, Ideen-Streuer, Faktenpruefer) analysieren neue Nachrichten und zeigen ihre Hinweise als Hinweis-Icons an.

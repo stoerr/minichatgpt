@@ -6,6 +6,7 @@ import { escapeHtml, getLogSnippet } from "./utils.js";
 import {
   loadDocumentsForProject,
   renderProjectList,
+  selectProject,
   showConversationView,
   updateConversationProjectLabel,
   updateSelectedProjectLabel,
@@ -880,7 +881,7 @@ function renderConversationSection(title, conversations = []) {
         <small>${new Date(convo.updated_at).toLocaleString()}</small>
       </div>
     `;
-    item.addEventListener("click", () => selectConversation(convo.id));
+    item.addEventListener("click", () => selectConversation(convo.id, { push: true }));
     list.appendChild(item);
   });
   section.appendChild(list);
@@ -947,7 +948,7 @@ export async function loadConversations() {
   }
 }
 
-export async function selectConversation(conversationId) {
+export async function selectConversation(conversationId, { push = false } = {}) {
   try {
     const convo = await apiRequest(`/conversations/${conversationId}`);
     if (state.editingContext && state.editingContext.conversationId !== conversationId) {
@@ -975,7 +976,7 @@ export async function selectConversation(conversationId) {
     updateConversationProjectLabel();
     await loadConversations();
     revealActiveSidebarItem();
-    updateUrl({ project: state.conversationProjectId || state.selectedProjectId, chat: conversationId });
+    updateUrl({ project: state.conversationProjectId || state.selectedProjectId, chat: conversationId, push });
   } catch (error) {
     alertAndLogError(error, "Failed to load conversation");
   }
@@ -1040,7 +1041,7 @@ async function duplicateConversation() {
   }
 }
 
-export function prepareNewConversation() {
+export function prepareNewConversation({ push = false } = {}) {
   if (!state.selectedProjectId) {
     alert("Create or select a project first.");
     return;
@@ -1059,7 +1060,7 @@ export function prepareNewConversation() {
   renderMessages([]);
   resetCanvasForNewConversation();
   updateConversationProjectLabel();
-  updateUrl({ project: state.selectedProjectId, chat: null });
+  updateUrl({ project: state.selectedProjectId, chat: null, push });
   loadConversations();
 }
 
@@ -1067,6 +1068,12 @@ export function prepareNewConversation() {
 // loaded, so a page reload reopens the same chat.
 export async function restoreFromUrl() {
   const { project, chat } = readUrlState();
+  await navigateFromUrlState({ project, chat });
+}
+
+// Applies a project/chat state from the URL without adding a history entry.
+// Used by page restore and by browser back/forward (via popstate).
+export async function navigateFromUrlState({ project, chat }) {
   if (project && state.selectedProjectId !== project) {
     state.selectedProjectId = project;
     updateSelectedProjectLabel();
@@ -1075,9 +1082,11 @@ export async function restoreFromUrl() {
     await loadConversations();
   }
   if (chat) {
-    await selectConversation(chat);
-  } else if (project) {
-    updateUrl({ project, chat: null });
+    await selectConversation(chat, { push: false });
+  } else if (project && state.conversationId) {
+    // Back/forward from a conversation to a project: leave the conversation view
+    // and show the project without adding another history entry.
+    await selectProject(project, { push: false });
   }
 }
 
@@ -1284,7 +1293,7 @@ function simpleMarkdownToHtml(md) {
 }
 
 export function registerChatEvents() {
-  selectors.newConversationBtn.addEventListener("click", prepareNewConversation);
+  selectors.newConversationBtn.addEventListener("click", () => prepareNewConversation({ push: true }));
   selectors.jumpToTopBtn?.addEventListener("click", jumpToTop);
   selectors.jumpToBottomBtn?.addEventListener("click", jumpToBottom);
   selectors.jumpToPreviousMessageBtn?.addEventListener("click", jumpToPreviousMessage);
