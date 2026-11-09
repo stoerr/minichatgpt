@@ -22,7 +22,7 @@ spaeter wiederfinden moechten.
   Sein Ergebnis-Dialog rendert Frage und Antwort als Markdown (mit hervorgehobenen
   Code-Bloecken und Listen).
 - Gesendet wird ueber den Send-Button oder per Umschalt+Enter; die Enter-Taste allein fuegt eine neue Zeile ein und sendet nicht.
-- Der Chat ist nicht horizontal verschiebbar: Die Nachrichten-Blöcke passen sich der Panel-Breite an; lange Code-Zeilen oder Tabellen scrollen innerhalb des Blocks.
+- Der Chat ist nicht horizontal verschiebbar: Die Nachrichten-Blöcke passen sich der Panel-Breite an; lange Code-Zeilen scrollen innerhalb des Blocks. Tabellen (auch in KI-Agenten-Popovers und der Suchagent-Antwort) werden auf die Seitenbreite begrenzt: Ihre Zellinhalte brechen um, sodass schmale Tabellen auf die verfuegbare Breite schrumpfen; nur falls der Inhalt nicht teilbar ist, scrollt die Tabelle horizontal innerhalb des Blocks.
 - Das aktive Projekt und die aktive Konversation werden im URL-Pfad kodiert (`/project/&lt;id&gt;` bzw. `/project/&lt;id&gt;/chat/&lt;id&gt;`). Beim Neuladen oder Teilen der Seite wird dieselbe Konversation wieder geoeffnet.
 
 ## KI-Agenten

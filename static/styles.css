@@ -761,14 +761,52 @@ main.container-fluid {
 }
 
 .chat-message > .mt-1 pre,
-.chat-message > .mt-1 table {
+.chat-message > .mt-1 table,
+.search-agent-question table,
+.search-agent-answer table,
+.popover-body table {
   max-width: 100%;
   overflow-x: auto;
 }
 
-.chat-message > .mt-1 table {
-  display: block;
-  white-space: nowrap;
+/* Keep tables within the panel width: let cell content wrap instead of forcing
+   nowrap+scroll, so narrow tables shrink to the available width. Horizontal
+   scroll remains as a fallback (via the container below) for content that
+   cannot be split. */
+.chat-message > .mt-1,
+.search-agent-question,
+.search-agent-answer,
+.popover-body {
+  overflow-x: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.chat-message > .mt-1 table,
+.search-agent-question table,
+.search-agent-answer table,
+.popover-body table {
+  display: table;
+  max-width: 100%;
+  table-layout: auto;
+}
+.chat-message > .mt-1 table th,
+.chat-message > .mt-1 table td,
+.search-agent-question table th,
+.search-agent-question table td,
+.search-agent-answer table th,
+.search-agent-answer table td,
+.popover-body table th,
+.popover-body table td {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  border: 1px solid var(--border, rgba(60, 70, 85, 0.25));
+  padding: 0.25rem 0.5rem;
+}
+.chat-message > .mt-1 table,
+.search-agent-question table,
+.search-agent-answer table,
+.popover-body table {
+  border-collapse: collapse;
 }
 
 .chat-message > .mt-1 img,
