@@ -143,6 +143,9 @@ spaeter wiederfinden moechten.
   Beim Klick in die gerenderte Ansicht wird der Editor so gescrollt, dass der unter dem Klickpunkt
   liegende Teil des Markdowns (auf Blockebene) ungefaehr unter der Mausposition bleibt, sodass man
   direkt an der richtigen Stelle weiterarbeiten kann.
+  Beim Wechsel in die gerenderte Ansicht (Blur) wird umgekehrt die gerenderte Ansicht so gescrollt,
+  dass sie ungefaehr der Stelle entspricht, an der man zuvor im Editor gearbeitet hat (verankert am
+  Block, in dem der Cursor stand).
   Wird eine Konversation mit Canvas-Inhalt geoeffnet (auch beim Neu- bzw. Neuladen der Seite), wird der
   Canvas gleich in der gerenderten Markdown-Ansicht dargestellt; ein leeres Canvas bleibt als Textarea.
 - Die Hoehe des Canvas-Editors startet bei 75% der Bildschirmhoehe und laesst sich ueber einen
