@@ -378,10 +378,17 @@ function renderCanvasView() {
 function showCanvasViewMode() {
   if (!selectors.canvasMarkdownView || !selectors.canvasEditor) return;
   canvasEditMode = false;
+  // Capture where the caret/scroll was so the rendered view can restore to the same place.
+  const editor = selectors.canvasEditor;
+  const source = editor.value || "";
+  const caretOffset = Math.min(editor.selectionStart ?? source.length, source.length);
+  const editRect = editor.getBoundingClientRect();
+  const editScrollTop = editor.scrollTop;
   renderCanvasView();
   selectors.canvasEditor.hidden = true;
   selectors.canvasMarkdownView.hidden = false;
   autosizeCanvasToContent();
+  restoreCanvasViewScroll(source, caretOffset, editRect, editScrollTop);
 }
 
 function showCanvasEditMode() {
@@ -413,6 +420,46 @@ function scrollCanvasToSourceLine(line, endLine, clickY, block) {
   }
   const scrollTop = editRect.top + targetLine * lineHeight - clickY;
   editor.scrollTop = Math.max(0, scrollTop);
+}
+
+// Source line (0-based) of the given char offset in the markdown source.
+function sourceLineAtOffset(source, offset) {
+  let line = 0;
+  for (let i = 0; i < offset && i < source.length; i++) {
+    if (source.charCodeAt(i) === 10) line++;
+  }
+  return line;
+}
+
+// After switching back to the rendered markdown view, scroll it so the source content
+// under the caret stays roughly at the same screen position (mirror of scrollCanvasToSourceLine):
+// the caret's line is mapped to the block containing it and the block's fractional position
+// is aligned at the caret's former screen Y. Falls back to leaving the view at its default scroll.
+function restoreCanvasViewScroll(source, caretOffset, editRect, editScrollTop) {
+  const view = selectors.canvasMarkdownView;
+  const editor = selectors.canvasEditor;
+  if (!view || !editor || view.hidden || !source) return;
+  const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || 20;
+  const caretLine = sourceLineAtOffset(source, caretOffset);
+  const blocks = view.children;
+  let target = null;
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const start = Number(blocks[i].getAttribute("data-srcline"));
+    if (Number.isFinite(start) && start <= caretLine) {
+      const end = Number(blocks[i].getAttribute("data-srcline-end"));
+      target = { el: blocks[i], start, end: Number.isFinite(end) ? end : start + 1 };
+      break;
+    }
+  }
+  if (!target) return;
+  const span = Math.max(1, target.end - target.start);
+  const frac = Math.min(1, Math.max(0, (caretLine - target.start) / span));
+  const caretScreenY = editRect.top + caretLine * lineHeight - editScrollTop;
+  const viewRect = view.getBoundingClientRect();
+  const rect = target.el.getBoundingClientRect();
+  const blockYInContent = rect.top - viewRect.top + view.scrollTop;
+  const contentPoint = blockYInContent + frac * rect.height;
+  view.scrollTop = Math.max(0, viewRect.top + contentPoint - caretScreenY);
 }
 
 function setCanvasValue(markdown) {
