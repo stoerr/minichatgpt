@@ -47,11 +47,28 @@ class ApiExceptionHandlerIntegrationTest {
         }
     }
 
+    @Controller
+    static class CssController {
+        // Produces a media type (text/css) for which no HttpMessageConverter exists. The
+        // exception resolver must still serialize the error body as JSON instead of failing
+        // with "No converter for [class ...Map1] with preset Content-Type 'text/css'".
+        @PostMapping("/css/boom")
+        @ResponseBody
+        String boom() {
+            throw new IllegalStateException("style exploded");
+        }
+    }
+
     @TestConfiguration
     static class HtmlControllerConfig {
         @Bean
         HtmlController htmlController() {
             return new HtmlController();
+        }
+
+        @Bean
+        CssController cssController() {
+            return new CssController();
         }
     }
 
@@ -71,5 +88,18 @@ class ApiExceptionHandlerIntegrationTest {
                 .isEqualTo(MediaType.APPLICATION_JSON_VALUE);
         assertThat(result.getResponse().getContentAsString())
                 .contains("java.lang.IllegalStateException: page exploded");
+    }
+
+    @Test
+    void unexpectedExceptionFromCssControllerIsSerializedAsJson() throws Exception {
+        MvcResult result = mockMvc
+                .perform(post("/css/boom").accept(MediaType.TEXT_HTML))
+                .andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(500);
+        assertThat(result.getResponse().getContentType())
+                .isEqualTo(MediaType.APPLICATION_JSON_VALUE);
+        assertThat(result.getResponse().getContentAsString())
+                .contains("java.lang.IllegalStateException: style exploded");
     }
 }
