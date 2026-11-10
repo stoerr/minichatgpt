@@ -320,10 +320,58 @@ function autosizeCanvasToContent() {
   applyCanvasSize();
 }
 
+// Maps each top-level Markdown block to the 0-based source line where it starts.
+// Uses marked's lexer (token.raw carries exact source spans) when available; else
+// falls back to one boundary per non-blank line. Returns an array of line numbers
+// aligned with the top-level blocks of the rendered output.
+function canvasBlockLineNumbers(markdown) {
+  const src = markdown || "";
+  const lines = [];
+  if (window.marked && typeof window.marked.lexer === "function") {
+    try {
+      const tokens = window.marked.lexer(src);
+      let line = 0;
+      for (const t of tokens) {
+        // Skip pure-whitespace separators so blocks align 1:1 with rendered top-level elements.
+        if (t.type !== "space") {
+          lines.push(line);
+        }
+        const raw = t.raw || "";
+        for (let i = 0; i < raw.length; i++) {
+          if (raw.charCodeAt(i) === 10) line++;
+        }
+      }
+      if (lines.length > 0 || !src.trim()) {
+        return lines;
+      }
+    } catch (e) {
+      /* fall through to line-based estimate */
+    }
+  }
+  if (lines.length === 0) {
+    const rawLines = src.split("\n");
+    for (let i = 0; i < rawLines.length; i++) {
+      if (rawLines[i].trim()) lines.push(i);
+    }
+  }
+  return lines;
+}
+
 function renderCanvasView() {
   const view = selectors.canvasMarkdownView;
   if (view) {
     view.innerHTML = state.canvasMarkdown ? markdownToSafeHtml(state.canvasMarkdown) : "";
+    // Annotate top-level blocks with their source line range so a click can scroll
+    // the textarea to the block under the cursor (block-level granularity).
+    const lineNums = canvasBlockLineNumbers(state.canvasMarkdown);
+    const blocks = view.children;
+    const srcLineCount = (state.canvasMarkdown.match(/\n/g) || []).length + 1;
+    for (let i = 0; i < blocks.length && i < lineNums.length; i++) {
+      const start = lineNums[i];
+      const end = i + 1 < lineNums.length ? lineNums[i + 1] : srcLineCount;
+      blocks[i].setAttribute("data-srcline", String(start));
+      blocks[i].setAttribute("data-srcline-end", String(Math.max(end, start + 1)));
+    }
   }
 }
 
@@ -342,6 +390,29 @@ function showCanvasEditMode() {
   selectors.canvasMarkdownView.hidden = true;
   selectors.canvasEditor.hidden = false;
   selectors.canvasEditor.focus();
+}
+
+// Scroll the canvas textarea so the source content under the clicked point stays
+// roughly under the mouse: the cursor's fraction within the rendered block maps to the
+// same fraction of the block's source line span, then that source line is aligned at the
+// click's screen Y. Falls back to the block start on degenerate (empty) blocks.
+function scrollCanvasToSourceLine(line, endLine, clickY, block) {
+  const editor = selectors.canvasEditor;
+  if (!editor || !Number.isFinite(line)) return;
+  const editRect = editor.getBoundingClientRect();
+  const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || 20;
+  let targetLine = line;
+  if (block) {
+    const blockRect = block.getBoundingClientRect();
+    const blockH = blockRect.height;
+    if (blockH > 0) {
+      const span = Number.isFinite(endLine) ? Math.max(1, endLine - line + 1) : 1;
+      const rel = Math.min(blockH, Math.max(0, clickY - blockRect.top));
+      targetLine = line + Math.round((rel / blockH) * span);
+    }
+  }
+  const scrollTop = editRect.top + targetLine * lineHeight - clickY;
+  editor.scrollTop = Math.max(0, scrollTop);
 }
 
 function setCanvasValue(markdown) {
@@ -803,7 +874,13 @@ export function initializeCanvasUi() {
 
   selectors.canvasEditor?.addEventListener("focus", showCanvasEditMode);
   selectors.canvasEditor?.addEventListener("blur", showCanvasViewMode);
-  selectors.canvasMarkdownView?.addEventListener("click", showCanvasEditMode);
+  selectors.canvasMarkdownView?.addEventListener("click", (event) => {
+    const block = event.target?.closest?.("[data-srcline]");
+    const line = block ? Number(block.getAttribute("data-srcline")) : NaN;
+    const endLine = block ? Number(block.getAttribute("data-srcline-end")) : NaN;
+    showCanvasEditMode();
+    if (Number.isFinite(line)) scrollCanvasToSourceLine(line, endLine, event.clientY, block);
+  });
   selectors.canvasMarkdownView?.addEventListener("keydown", (event) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();

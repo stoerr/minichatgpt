@@ -140,6 +140,9 @@ spaeter wiederfinden moechten.
 - Der Canvas-Editor hat zwei Darstellungen: Waehrend der Eingabe ist er eine Textarea; sobald er den
   Fokus verliert (z. B. beim Klick in den Chat), wird der Inhalt als gerendertes Markdown angezeigt.
   Ein Klick auf die gerenderte Ansicht (oder die Enter-Leertaste) wechselt zurueck in den Editor.
+  Beim Klick in die gerenderte Ansicht wird der Editor so gescrollt, dass der unter dem Klickpunkt
+  liegende Teil des Markdowns (auf Blockebene) ungefaehr unter der Mausposition bleibt, sodass man
+  direkt an der richtigen Stelle weiterarbeiten kann.
   Wird eine Konversation mit Canvas-Inhalt geoeffnet (auch beim Neu- bzw. Neuladen der Seite), wird der
   Canvas gleich in der gerenderten Markdown-Ansicht dargestellt; ein leeres Canvas bleibt als Textarea.
 - Die Hoehe des Canvas-Editors startet bei 75% der Bildschirmhoehe und laesst sich ueber einen
