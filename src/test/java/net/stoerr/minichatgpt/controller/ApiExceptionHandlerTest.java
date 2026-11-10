@@ -25,7 +25,7 @@ class ApiExceptionHandlerTest {
         ResponseEntity<Map<String, String>> response = handler.handleUnexpected(new IllegalStateException("boom"), request);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
-        assertThat(response.getBody()).containsEntry("detail", "Internal Server Error");
+        assertThat(response.getBody()).containsEntry("detail", "java.lang.IllegalStateException: boom");
         assertThat(output.getOut())
                 .contains("Unhandled exception for GET /api/conversations/test/memory-settings")
                 .contains("java.lang.IllegalStateException: boom");

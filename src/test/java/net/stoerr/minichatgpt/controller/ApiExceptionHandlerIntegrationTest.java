@@ -36,7 +36,11 @@ class ApiExceptionHandlerIntegrationTest {
      */
     @Controller
     static class HtmlController {
-        @PostMapping(value = "/html/boom", produces = MediaType.TEXT_HTML_VALUE)
+        // A plain String-response controller whose exceptions would otherwise be treated
+        // as an HTML-rendering failure. No `produces` constraint is set: the request is matched
+        // purely by path so the method body actually runs (a `produces=text/html` restriction
+        // makes Spring reject the request at handler lookup before the body is reached).
+        @PostMapping("/html/boom")
         @ResponseBody
         String boom() {
             throw new IllegalStateException("page exploded");
@@ -65,6 +69,7 @@ class ApiExceptionHandlerIntegrationTest {
         assertThat(result.getResponse().getStatus()).isEqualTo(500);
         assertThat(result.getResponse().getContentType())
                 .isEqualTo(MediaType.APPLICATION_JSON_VALUE);
-        assertThat(result.getResponse().getContentAsString()).contains("\"Internal Server Error\"");
+        assertThat(result.getResponse().getContentAsString())
+                .contains("java.lang.IllegalStateException: page exploded");
     }
 }

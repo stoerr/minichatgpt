@@ -64,3 +64,8 @@ All require `X-Sync-Token`.
 ## Auth Headers
 - UI/API access: `X-APP-TOKEN: <password>` (must match server config).
 - Sync client: `X-Sync-Token: <sync_token>` (see `minichatgpt.conf` or environment for value).
+
+## Error Responses
+- Non-success responses use a JSON envelope `{ "detail": "<message>" }` with an appropriate HTTP status.
+- Validation failures (400) and handled status errors (404, 409, ...) return a user-friendly `detail` string.
+- Unexpected internal errors (500) return the thrown exception's `toString()` (class name + message) as `detail`, so the calling model can see the actual error instead of a generic message. The full stack trace is only written to the server log, never exposed.
