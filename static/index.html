@@ -352,7 +352,25 @@
                       id="canvasEditor"
                       rows="18"
                       placeholder="Start your canvas here..."
+                      aria-label="Edit canvas as Markdown"
                     ></textarea>
+                    <div
+                      class="canvas-markdown-view"
+                      id="canvasMarkdownView"
+                      hidden
+                      tabindex="0"
+                      role="button"
+                      aria-label="Rendered canvas. Click to edit."
+                      title="Click to edit canvas"
+                    ></div>
+                    <div
+                      class="canvas-height-splitter"
+                      id="canvasHeightSplitter"
+                      role="separator"
+                      aria-orientation="horizontal"
+                      aria-label="Resize canvas height"
+                      title="Drag to resize canvas height"
+                    ></div>
                   </div>
                   <div
                     class="canvas-splitter"

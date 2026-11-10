@@ -18,6 +18,12 @@ spaeter wiederfinden moechten.
 ## Chatten und Verlauf
 - Im Chatfenster siehst du Nachrichten in chronologischer Reihenfolge.
 - Du kannst neue Nachrichten senden und bestehende Verlaeufe weiterfuehren.
+- Eine fruehere Nutzernachricht kann per Bleistift-Icon (✎) bearbeitet und mit "Send" erneut
+  eingereicht werden; das erzeugt einen neuen Zweig (Branch) in der Konversation.
+- Das Chat-Eingabefeld passt sich automatisch seinem Inhalt an: Es waechst mit dem getippten Text mit
+  (Inhalt plus zwei zusaetzliche Zeilen), ist aber begrenzt auf 75% der Bildschirmhoehe; darueber
+  hinaus scrollt der Text innerhalb des Felds. Nach dem Senden oder Abbrechen kehrt es zur
+  Standardgroesse zurueck.
 - Ein Such-Agent kann optional zugeschaltet werden (Schalter im Eingabebereich).
   Sein Ergebnis-Dialog rendert Frage und Antwort als Markdown (mit hervorgehobenen
   Code-Bloecken und Listen).
@@ -131,6 +137,15 @@ spaeter wiederfinden moechten.
 - Nach einer KI-Aenderung am Canvas laesst sich diese mit "Undo AI" zuruecksetzen; der Button
   wechselt dann kurzzeitig zu "Redo AI", um die KI-Version wiederherzustellen und zu vergleichen.
   Sobald man danach selbst im Canvas etwas aendert, wird "Redo AI" wieder zum bekannten "Undo AI".
+- Der Canvas-Editor hat zwei Darstellungen: Waehrend der Eingabe ist er eine Textarea; sobald er den
+  Fokus verliert (z. B. beim Klick in den Chat), wird der Inhalt als gerendertes Markdown angezeigt.
+  Ein Klick auf die gerenderte Ansicht (oder die Enter-Leertaste) wechselt zurueck in den Editor.
+  Wird eine Konversation mit Canvas-Inhalt geoeffnet (auch beim Neu- bzw. Neuladen der Seite), wird der
+  Canvas gleich in der gerenderten Markdown-Ansicht dargestellt; ein leeres Canvas bleibt als Textarea.
+- Die Hoehe des Canvas-Editors startet bei 75% der Bildschirmhoehe und laesst sich ueber einen
+  Trennpunkt darunter mit der Maus/am Touchgeraet frei in der Hoehe verstellen (mind. 120 px).
+  Bei einer Neuzeichnung (z. B. nach einer KI-Aenderung) waechst er automatisch mit, damit der
+  Inhalt passt — begrenzt auf 75% der Bildschirmhoehe.
 
 ## Einstellungen
 - Ein Settings-Dialog erlaubt die Anpassung von Optionen wie dem Speech-System-Prompt.
