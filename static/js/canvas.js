@@ -399,26 +399,98 @@ function showCanvasEditMode() {
   selectors.canvasEditor.focus();
 }
 
+// Cached monospace char width for the canvas editor (invalidated by height/style changes).
+let canvasCharWidthCache = 0;
+let canvasCharWidthCacheEl = null;
+let canvasMeasureCtx = null;
+
+// Approximate width (px) of one monospace character in the canvas editor.
+function canvasEditorCharWidth(el) {
+  if (canvasCharWidthCacheEl === el && canvasCharWidthCache > 0) return canvasCharWidthCache;
+  const style = getComputedStyle(el);
+  if (!canvasMeasureCtx) {
+    canvasMeasureCtx = document.createElement("canvas").getContext("2d");
+  }
+  canvasMeasureCtx.font = `${style.fontSize} ${style.fontFamily}`;
+  canvasCharWidthCache = canvasMeasureCtx.measureText("0").width || 8;
+  canvasCharWidthCacheEl = el;
+  return canvasCharWidthCache;
+}
+
+// 0-based index in `source` of the first character of the given (0-based) source line.
+// Returns source.length if the line is past the end.
+function sourceOffsetAtLine(source, line) {
+  let cur = 0;
+  for (let i = 0; i < line; i++) {
+    const nl = source.indexOf("\n", cur);
+    if (nl < 0) return source.length;
+    cur = nl + 1;
+  }
+  return cur;
+}
+
+// Number of source lines (0-based count, i.e. last valid line index + 1).
+function sourceLineCount(source) {
+  return (source.match(/\n/g) || []).length + 1;
+}
+
+// Visual row (0-based) in the soft-wrapped textarea where the start of the given
+// source line sits. The textarea wraps long monospace lines, so visual rows can
+// outnumber source lines; this account for the extra wrapped rows above the target.
+function canvasEditorVisualRowUpTo(source, targetLine) {
+  const editor = selectors.canvasEditor;
+  if (!editor) return targetLine;
+  const cw = canvasEditorCharWidth(editor);
+  const style = getComputedStyle(editor);
+  const padL = parseFloat(style.paddingLeft) || 0;
+  const padR = parseFloat(style.paddingRight) || 0;
+  const contentWidth = Math.max(1, editor.clientWidth - padL - padR);
+  const charsPerLine = Math.max(1, Math.floor(contentWidth / cw));
+  const lines = source.split("\n");
+  let vis = 0;
+  const n = Math.min(lines.length, Math.max(0, targetLine));
+  for (let i = 0; i < n; i++) {
+    vis += Math.max(1, Math.ceil((lines[i] || "").length / charsPerLine));
+  }
+  return vis;
+}
+
 // Scroll the canvas textarea so the source content under the clicked point stays
-// roughly under the mouse: the cursor's fraction within the rendered block maps to the
-// same fraction of the block's source line span, then that source line is aligned at the
-// click's screen Y. Falls back to the block start on degenerate (empty) blocks.
+// roughly under the mouse: the click's fraction within the rendered block maps to the
+// same fraction of the block's source line span, that line's wrap-aware visual row is
+// aligned at the click's screen Y, and the caret is placed inside the clicked block at
+// the proportional character offset. Falls back to the block start on empty blocks.
 function scrollCanvasToSourceLine(line, endLine, clickY, block) {
   const editor = selectors.canvasEditor;
   if (!editor || !Number.isFinite(line)) return;
+  const source = editor.value || "";
   const editRect = editor.getBoundingClientRect();
   const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || 20;
-  let targetLine = line;
+
+  const blockStart = line;
+  const blockEnd = Number.isFinite(endLine) && endLine > line ? endLine : line + 1;
+  let targetLine = blockStart;
+  let frac = 0;
   if (block) {
     const blockRect = block.getBoundingClientRect();
     const blockH = blockRect.height;
     if (blockH > 0) {
-      const span = Number.isFinite(endLine) ? Math.max(1, endLine - line + 1) : 1;
-      const rel = Math.min(blockH, Math.max(0, clickY - blockRect.top));
-      targetLine = line + Math.round((rel / blockH) * span);
+      frac = Math.min(1, Math.max(0, (clickY - blockRect.top) / blockH));
+      targetLine = blockStart + Math.round(frac * Math.max(1, blockEnd - blockStart));
     }
   }
-  const scrollTop = editRect.top + targetLine * lineHeight - clickY;
+
+  // Place the caret into the clicked block at the proportional character offset.
+  const absStart = sourceOffsetAtLine(source, blockStart);
+  const absEnd = blockEnd < sourceLineCount(source)
+    ? sourceOffsetAtLine(source, blockEnd)
+    : source.length;
+  const caret = absStart + Math.round(frac * Math.max(0, absEnd - absStart));
+  try { editor.setSelectionRange(caret, caret); } catch (e) { /* ignore */ }
+
+  // Align the wrap-aware visual row of the target line at the mouse's screen Y.
+  const visualRow = canvasEditorVisualRowUpTo(source, targetLine);
+  const scrollTop = editRect.top + visualRow * lineHeight - clickY;
   editor.scrollTop = Math.max(0, scrollTop);
 }
 

@@ -142,7 +142,9 @@ spaeter wiederfinden moechten.
   Ein Klick auf die gerenderte Ansicht (oder die Enter-Leertaste) wechselt zurueck in den Editor.
   Beim Klick in die gerenderte Ansicht wird der Editor so gescrollt, dass der unter dem Klickpunkt
   liegende Teil des Markdowns (auf Blockebene) ungefaehr unter der Mausposition bleibt, sodass man
-  direkt an der richtigen Stelle weiterarbeiten kann.
+  direkt an der richtigen Stelle weiterarbeiten kann. Dabei wird der Cursor in den angeklickten Block
+  gesetzt (an die zum Klickpunkt passende Stelle im Quelltext). Da die Textarea lange Zeilen umbricht,
+  wird die Scroll-Position umbrichtbewusst (zeilenorientiert) berechnet, damit nicht zu tief gescrollt wird.
   Beim Wechsel in die gerenderte Ansicht (Blur) wird umgekehrt die gerenderte Ansicht so gescrollt,
   dass sie ungefaehr der Stelle entspricht, an der man zuvor im Editor gearbeitet hat (verankert am
   Block, in dem der Cursor stand).
