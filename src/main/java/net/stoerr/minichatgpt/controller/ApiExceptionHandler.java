@@ -55,7 +55,10 @@ public class ApiExceptionHandler {
             return handleResponseStatus(rse, request);
         }
         log.error("Unhandled exception for {}", requestDescription(request), exception);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("detail", "Internal Server Error"));
+        // Surface the exception's toString() to the caller (model) so it can see
+        // the actual error instead of a generic message. The full stack trace stays
+        // in the server log above.
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("detail", exception.toString()));
     }
 
     private void logException(HttpStatus status, HttpServletRequest request, Exception exception, String detail) {
