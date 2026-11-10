@@ -66,7 +66,7 @@ function setChatThinking(isThinking) {
 
 // Render Markdown to sanitized HTML. Uses `marked` + DOMPurify when available,
 // otherwise a small fallback renderer; always falls back to escaped text.
-function markdownToSafeHtml(content) {
+export function markdownToSafeHtml(content) {
   const hasMarked =
     typeof window.marked === "function" ||
     (window.marked && typeof window.marked.parse === "function");
@@ -365,6 +365,20 @@ export function clearEditingContext() {
   if (selectors.editNotice) {
     selectors.editNotice.classList.add("d-none");
   }
+  autoResizeMessageInput();
+}
+
+// Grows the chat textarea to fit its content plus ~2 lines, capped at 75% of the
+// viewport height. Runs on input and after loading content into the field (editing).
+function autoResizeMessageInput() {
+  const el = selectors.messageInput;
+  if (!el) return;
+  el.style.height = "auto";
+  const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 24;
+  const target = el.scrollHeight + 2 * lineHeight;
+  const max = Math.floor(window.innerHeight * 0.75);
+  el.style.height = `${Math.min(target, max)}px`;
+  el.style.overflowY = target > max ? "auto" : "hidden";
 }
 
 function updateEditNotice() {
@@ -400,6 +414,7 @@ function beginEditingMessage(messageIndex) {
   };
   selectors.messageInput.value = target.content;
   selectors.messageInput.focus();
+  autoResizeMessageInput();
   try {
     const end = target.content.length;
     selectors.messageInput.setSelectionRange(end, end);
@@ -988,6 +1003,7 @@ async function submitMessage() {
   const success = await sendChatMessage(message);
   if (success) {
     selectors.messageInput.value = "";
+    autoResizeMessageInput();
   }
 }
 
@@ -1325,9 +1341,13 @@ export function registerChatEvents() {
       submitMessage();
     });
   }
+  selectors.messageInput.addEventListener("input", autoResizeMessageInput);
+  window.addEventListener("resize", autoResizeMessageInput);
+  autoResizeMessageInput();
   selectors.cancelEditBtn?.addEventListener("click", () => {
     clearEditingContext();
     selectors.messageInput.value = "";
+    autoResizeMessageInput();
   });
   selectors.renameBtn.addEventListener("click", renameConversation);
   selectors.favoriteConversationBtn?.addEventListener("click", () => {

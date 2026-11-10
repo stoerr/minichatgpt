@@ -4,6 +4,7 @@ import { modalRefs, selectors } from "./selectors.js";
 import { getProjectById, loadDocumentsForProject } from "./projects.js";
 import { state } from "./state.js";
 import { startDictationForTarget } from "./voice-controls.js";
+import { markdownToSafeHtml } from "./chat.js";
 
 const CANVAS_ENABLED_KEY = "minichatgpt_canvas_enabled";
 const CANVAS_AI_EDIT_KEY = "minichatgpt_canvas_ai_edit";
@@ -11,6 +12,12 @@ const CANVAS_WIDTH_KEY = "minichatgpt_canvas_width";
 const CANVAS_SAVE_DELAY_MS = 600;
 
 let canvasDirty = false;
+// Height model: the canvas editing area starts at 75% of the viewport height and
+// the user can drag it. On redraw it grows to fit the content, capped at 75%.
+const CANVAS_INITIAL_HEIGHT_RATIO = 0.75;
+const CANVAS_MIN_HEIGHT_PX = 120;
+let canvasHeightPx = null;
+let canvasEditMode = false;
 const CANVAS_MIN_WIDTH = 280;
 const CANVAS_MAX_WIDTH = 900;
 const CANVAS_KEYBOARD_STEP = 24;
@@ -268,11 +275,91 @@ function updateUndoButton() {
   selectors.canvasUndoBtn.disabled = redo ? !state.canvasRedoMarkdown : !state.canvasUndoMarkdown;
 }
 
+function canvasMaxHeightPx() {
+  return Math.floor(window.innerHeight * CANVAS_INITIAL_HEIGHT_RATIO);
+}
+
+function applyCanvasSize() {
+  if (canvasHeightPx == null) return;
+  const px = `${canvasHeightPx}px`;
+  if (selectors.canvasEditor) {
+    selectors.canvasEditor.style.height = px;
+  }
+  if (selectors.canvasMarkdownView) {
+    selectors.canvasMarkdownView.style.height = px;
+  }
+}
+
+function ensureCanvasInitialHeight() {
+  if (canvasHeightPx == null) {
+    canvasHeightPx = canvasMaxHeightPx();
+    applyCanvasSize();
+  }
+}
+
+function canvasViewRef() {
+  if (selectors.canvasMarkdownView && !selectors.canvasMarkdownView.hidden) {
+    return selectors.canvasMarkdownView;
+  }
+  return selectors.canvasEditor;
+}
+
+// After the canvas is redrawn, grow the editing area to fit the content if it is
+// taller than the current height, capped at 75% of the viewport ("analog zur
+// Chat-Textarea"). Never shrinks below the user's chosen height.
+function autosizeCanvasToContent() {
+  const ref = canvasViewRef();
+  if (!ref) return;
+  ensureCanvasInitialHeight();
+  const max = canvasMaxHeightPx();
+  ref.style.height = "auto";
+  const content = ref.scrollHeight;
+  if (content > canvasHeightPx && content <= max) {
+    canvasHeightPx = content;
+  }
+  applyCanvasSize();
+}
+
+function renderCanvasView() {
+  const view = selectors.canvasMarkdownView;
+  if (view) {
+    view.innerHTML = state.canvasMarkdown ? markdownToSafeHtml(state.canvasMarkdown) : "";
+  }
+}
+
+function showCanvasViewMode() {
+  if (!selectors.canvasMarkdownView || !selectors.canvasEditor) return;
+  canvasEditMode = false;
+  renderCanvasView();
+  selectors.canvasEditor.hidden = true;
+  selectors.canvasMarkdownView.hidden = false;
+  autosizeCanvasToContent();
+}
+
+function showCanvasEditMode() {
+  if (!selectors.canvasMarkdownView || !selectors.canvasEditor) return;
+  canvasEditMode = true;
+  selectors.canvasMarkdownView.hidden = true;
+  selectors.canvasEditor.hidden = false;
+  selectors.canvasEditor.focus();
+}
+
 function setCanvasValue(markdown) {
   state.canvasMarkdown = markdown || "";
   if (selectors.canvasEditor && selectors.canvasEditor.value !== state.canvasMarkdown) {
     selectors.canvasEditor.value = state.canvasMarkdown;
   }
+  if (!canvasEditMode) {
+    renderCanvasView();
+    // On a fresh render (e.g. after page reload or an AI redraw) show the rendered
+    // markdown when there is content; an empty canvas stays as the editable textarea.
+    const hasContent = state.canvasMarkdown.trim();
+    if (selectors.canvasEditor && selectors.canvasMarkdownView) {
+      selectors.canvasEditor.hidden = hasContent;
+      selectors.canvasMarkdownView.hidden = !hasContent;
+    }
+  }
+  autosizeCanvasToContent();
 }
 
 function applyCanvasState(payload) {
@@ -663,6 +750,44 @@ async function submitCanvasDownload(event) {
   }
 }
 
+function initializeCanvasHeightControl() {
+  const splitter = selectors.canvasHeightSplitter;
+  if (!splitter || !selectors.canvasEditor) return;
+  let dragging = false;
+  let pointerId = null;
+  let startY = 0;
+  let startHeight = 0;
+  const stopDragging = () => {
+    if (!dragging) return;
+    dragging = false;
+    pointerId = null;
+    document.body.classList.remove("resizing-canvas-height");
+  };
+  splitter.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 && event.pointerType !== "touch") return;
+    if (!state.canvasEnabled) return;
+    dragging = true;
+    pointerId = event.pointerId;
+    startY = event.clientY;
+    startHeight = canvasHeightPx ?? canvasMaxHeightPx();
+    splitter.setPointerCapture(pointerId);
+    document.body.classList.add("resizing-canvas-height");
+    event.preventDefault();
+  });
+  splitter.addEventListener("pointermove", (event) => {
+    if (!dragging || event.pointerId !== pointerId) return;
+    const max = canvasMaxHeightPx();
+    const next = Math.max(CANVAS_MIN_HEIGHT_PX, Math.min(startHeight + (event.clientY - startY), max));
+    canvasHeightPx = next;
+    applyCanvasSize();
+  });
+  splitter.addEventListener("pointerup", (event) => {
+    if (event.pointerId !== pointerId) return;
+    stopDragging();
+  });
+  splitter.addEventListener("pointercancel", stopDragging);
+}
+
 export function initializeCanvasUi() {
   if (!state.conversationId && !state.canvasMarkdown) {
     setCanvasEnabled(false, { persist: false });
@@ -673,6 +798,18 @@ export function initializeCanvasUi() {
   updateCanvasStickyState();
   updateCanvasLinkedDocumentLabel();
   initializeCanvasSplitter();
+  initializeCanvasHeightControl();
+  ensureCanvasInitialHeight();
+
+  selectors.canvasEditor?.addEventListener("focus", showCanvasEditMode);
+  selectors.canvasEditor?.addEventListener("blur", showCanvasViewMode);
+  selectors.canvasMarkdownView?.addEventListener("click", showCanvasEditMode);
+  selectors.canvasMarkdownView?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      showCanvasEditMode();
+    }
+  });
 
   if (canvasVisibilityObserver) {
     canvasVisibilityObserver.disconnect();

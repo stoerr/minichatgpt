@@ -25,6 +25,8 @@ export const selectors = {
   canvasSplitter: document.getElementById("canvasSplitter"),
   canvasHeader: document.getElementById("canvasHeader"),
   canvasEditor: document.getElementById("canvasEditor"),
+  canvasMarkdownView: document.getElementById("canvasMarkdownView"),
+  canvasHeightSplitter: document.getElementById("canvasHeightSplitter"),
   canvasLinkedDocumentLabel: document.getElementById("canvasLinkedDocumentLabel"),
   canvasUploadModal: document.getElementById("canvasUploadModal"),
   canvasUploadForm: document.getElementById("canvasUploadForm"),

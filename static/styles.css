@@ -414,11 +414,70 @@ main.container-fluid {
   transform: scaleX(1.2);
 }
 
+.canvas-editor,
+.canvas-markdown-view {
+  flex: none;
+  min-height: 0;
+  height: 60vh; /* fallback; JS sets the exact px height on first render */
+  overflow: auto;
+}
+
+/* The editor also carries Bootstrap's .form-control (display:block), which would
+   otherwise defeat the HTML `hidden` attribute. Force-hide toggled-off panes. */
+.canvas-editor[hidden],
+.canvas-markdown-view[hidden] {
+  display: none !important;
+}
+
 .canvas-editor {
-  flex: 1 1 auto;
-  min-height: 60vh;
   font-family: "Menlo", "Monaco", "Courier New", monospace;
   font-size: 0.9rem;
+}
+
+.canvas-markdown-view {
+  border: 1px solid var(--border, #dee2e6);
+  border-radius: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  cursor: text;
+}
+
+.canvas-markdown-view:focus {
+  outline: none;
+  box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+  border-color: #86b7fe;
+}
+
+.night-mode .canvas-markdown-view {
+  background-color: #071018;
+  border-color: var(--border);
+}
+
+.canvas-height-splitter {
+  flex: 0 0 6px;
+  margin-top: 0.5rem;
+  border-radius: 999px;
+  background: #e9ecef;
+  cursor: row-resize;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.canvas-height-splitter:hover,
+.canvas-height-splitter:focus {
+  background: #ced4da;
+}
+
+.resizing-canvas-height .canvas-height-splitter {
+  background: #ced4da;
+  transform: scaleY(1.4);
+}
+
+.night-mode .canvas-height-splitter {
+  background: #2b3946;
+}
+
+.night-mode .canvas-height-splitter:hover,
+.night-mode .canvas-height-splitter:focus {
+  background: #3a4956;
 }
 
 .canvas-disabled .canvas-panel {
