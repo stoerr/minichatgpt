@@ -884,8 +884,8 @@ function renderConversationSection(title, conversations = []) {
   const list = document.createElement("div");
   list.className = "list-group";
   conversations.forEach((convo) => {
-    const item = document.createElement("button");
-    item.type = "button";
+    const item = document.createElement("a");
+    item.href = `/project/${encodeURIComponent(state.selectedProjectId || "")}/chat/${encodeURIComponent(convo.id)}`;
     item.className = "list-group-item list-group-item-action";
     if (convo.id === state.conversationId) {
       item.classList.add("active");
@@ -896,7 +896,15 @@ function renderConversationSection(title, conversations = []) {
         <small>${new Date(convo.updated_at).toLocaleString()}</small>
       </div>
     `;
-    item.addEventListener("click", () => selectConversation(convo.id, { push: true }));
+    // A plain left-click navigates in place; modifier or middle clicks fall through to the
+    // browser so the chat can be opened in a new window/tab (it is a real link now).
+    item.addEventListener("click", (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      event.preventDefault();
+      selectConversation(convo.id, { push: true });
+    });
     list.appendChild(item);
   });
   section.appendChild(list);
