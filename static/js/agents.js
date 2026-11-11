@@ -379,9 +379,9 @@ function createEditorModal() {
                   title="Toggle all agents on/off" aria-label="Toggle all agents">
               </th>
               <th>Icon</th>
-              <th>Name</th>
-              <th>System Prompt</th>
-              <th></th>
+              <th style="width: 13%">Name</th>
+              <th style="width: 52%">System Prompt</th>
+              <th style="width: 2%"></th>
             </tr>
           </thead>
           <tbody id="agentTableBody">
@@ -481,19 +481,19 @@ function appendAgentRow(dialog, tbody, def, isNew) {
       <input type="checkbox" class="form-check-input agent-enabled" ${def.enabled ? "checked" : ""} title="Enable agent">
     </td>
     <td>
-      <div class="d-flex align-items-center gap-1">
-        <input type="text" class="form-control form-control-sm agent-icon" value="${escapeHtml(def.icon)}" style="width: 60px;" maxlength="2">
+      <div class="d-flex align-items-center" style="gap: 1px;">
+        <input type="text" class="form-control form-control-sm agent-icon" value="${escapeHtml(def.icon)}" style="width: 30px; padding: 0.15rem 0.25rem;" maxlength="2" title="Icon character">
         <button type="button" class="btn btn-sm btn-outline-secondary generate-icon-btn" title="Generate icon with AI">✨</button>
       </div>
     </td>
-    <td>
+    <td class="agent-name-cell">
       <input type="text" class="form-control form-control-sm agent-name" value="${escapeHtml(def.name)}" ${isNew ? 'placeholder="Agent name"' : ""}>
     </td>
-    <td>
+    <td class="agent-prompt-cell">
       <textarea class="form-control form-control-sm agent-prompt" rows="2" ${isNew ? 'placeholder="System prompt..."' : ""}>${escapeHtml(def.system_prompt)}</textarea>
     </td>
     <td>
-      <button type="button" class="btn btn-sm btn-danger delete-btn">Delete</button>
+      <button type="button" class="btn btn-sm btn-danger delete-btn">✕</button>
     </td>
   `;
 
@@ -509,7 +509,22 @@ function appendAgentRow(dialog, tbody, def, isNew) {
     updateMasterAgentEnabled(dialog);
   });
 
+  autosizeTextarea(row.querySelector(".agent-prompt"));
+
   tbody.appendChild(row);
+}
+
+// Grow a textarea to fit its content, up to `maxLines` lines (then scroll).
+function autosizeTextarea(ta, maxLines = 10) {
+  const apply = () => {
+    ta.style.height = "auto";
+    const lineHeight = parseFloat(getComputedStyle(ta).lineHeight) || 18;
+    const cap = maxLines * lineHeight;
+    ta.style.height = Math.min(ta.scrollHeight, cap) + "px";
+    ta.style.overflowY = ta.scrollHeight > cap ? "auto" : "hidden";
+  };
+  ta.addEventListener("input", apply);
+  apply();
 }
 
 // Ask the default LLM (via the agent endpoint) for a single emoji character
