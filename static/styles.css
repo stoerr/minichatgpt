@@ -1285,6 +1285,18 @@ main.container-fluid {
 
 .agent-editor-modal table {
   margin-bottom: 1rem;
+  table-layout: fixed;
+}
+
+/* Fixed column widths so extra space flows to the System Prompt column.
+   Icon and delete are kept as narrow as their content. */
+.agent-editor-modal thead th:nth-child(2),
+.agent-editor-modal tbody td:nth-child(2) {
+  width: 52px;
+}
+.agent-editor-modal thead th:nth-child(5),
+.agent-editor-modal tbody td:nth-child(5) {
+  width: 32px;
 }
 
 .agent-editor-modal .agent-icon {
