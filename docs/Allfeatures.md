@@ -150,10 +150,12 @@ spaeter wiederfinden moechten.
   Block, in dem der Cursor stand).
   Wird eine Konversation mit Canvas-Inhalt geoeffnet (auch beim Neu- bzw. Neuladen der Seite), wird der
   Canvas gleich in der gerenderten Markdown-Ansicht dargestellt; ein leeres Canvas bleibt als Textarea.
-- Die Hoehe des Canvas-Editors startet bei 75% der Bildschirmhoehe und laesst sich ueber einen
-  Trennpunkt darunter mit der Maus/am Touchgeraet frei in der Hoehe verstellen (mind. 120 px).
+- Die Hoehe des Canvas-Editors startet bei 75% der Bildschirmhoehe (bzw. dem tatsaechlich
+  verfuegbaren Platz, wenn weniger sichtbar ist) und laesst sich ueber einen Trennpunkt darunter
+  mit der Maus/am Touchgeraet frei in der Hoehe verstellen (mind. 120 px).
   Bei einer Neuzeichnung (z. B. nach einer KI-Aenderung) waechst er automatisch mit, damit der
-  Inhalt passt — begrenzt auf 75% der Bildschirmhoehe.
+  Inhalt passt — begrenzt auf den sichtbaren Platz (Canvas plus Kopfleiste ragen nie aus dem
+  Fenster heraus; bei kleineren Fenstern wird er entsprechend kleiner).
 
 ## Einstellungen
 - Ein Settings-Dialog erlaubt die Anpassung von Optionen wie dem Speech-System-Prompt.
