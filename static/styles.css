@@ -901,6 +901,20 @@ main.container-fluid {
   width: min(1104px, calc(100vw - 1rem));
 }
 
+/* Theme the agent-result popover (and any other popover) for night mode:
+   Bootstrap's default is white bg with black text. */
+.night-mode .popover {
+  --bs-popover-bg: var(--panel-bg);
+  --bs-popover-header-bg: var(--panel-bg);
+  --bs-popover-header-color: var(--text);
+  --bs-popover-body-color: var(--text);
+  --bs-popover-border-color: var(--border);
+  --bs-popover-arrow-border: var(--panel-bg);
+  --bs-popover-arrow-outer-color: var(--border);
+  color: var(--text);
+  border-color: var(--border);
+}
+
 .chat-message.user {
   background-color: #e7f1ff;
   border: 1px solid #d0e3ff;
