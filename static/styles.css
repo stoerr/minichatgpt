@@ -367,11 +367,11 @@ main.container-fluid {
   align-items: stretch;
   flex: 1 1 auto;
   min-height: 0;
+  --canvas-width: 500px; /* fallback; JS sets the exact px width on first render */
 }
 
 .canvas-panel,
 .chat-panel {
-  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -379,7 +379,7 @@ main.container-fluid {
 }
 
 .canvas-panel {
-  flex: 1 1 0;
+  flex: 0 0 var(--canvas-width);
 }
 
 .chat-panel {
@@ -445,6 +445,26 @@ main.container-fluid {
   outline: none;
   box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
   border-color: #86b7fe;
+}
+
+/* Keep the rendered canvas from scrolling horizontally when not needed:
+   wrap overflowing words and constrain wide code blocks / tables to the
+   panel width (mirrors the chat-message pattern). */
+.canvas-markdown-view {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.canvas-markdown-view pre,
+.canvas-markdown-view table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.canvas-markdown-view table {
+  display: table;
+  table-layout: auto;
 }
 
 .night-mode .canvas-markdown-view {
