@@ -481,7 +481,10 @@ function appendAgentRow(dialog, tbody, def, isNew) {
       <input type="checkbox" class="form-check-input agent-enabled" ${def.enabled ? "checked" : ""} title="Enable agent">
     </td>
     <td>
-      <input type="text" class="form-control form-control-sm agent-icon" value="${escapeHtml(def.icon)}" style="width: 60px;" maxlength="2">
+      <div class="d-flex align-items-center gap-1">
+        <input type="text" class="form-control form-control-sm agent-icon" value="${escapeHtml(def.icon)}" style="width: 60px;" maxlength="2">
+        <button type="button" class="btn btn-sm btn-outline-secondary generate-icon-btn" title="Generate icon with AI">✨</button>
+      </div>
     </td>
     <td>
       <input type="text" class="form-control form-control-sm agent-name" value="${escapeHtml(def.name)}" ${isNew ? 'placeholder="Agent name"' : ""}>
@@ -499,11 +502,61 @@ function appendAgentRow(dialog, tbody, def, isNew) {
     updateMasterAgentEnabled(dialog);
   });
 
+  row.querySelector(".generate-icon-btn").addEventListener("click", (e) =>
+    generateAgentIcon(e.currentTarget, row));
+
   row.querySelector(".agent-enabled").addEventListener("change", () => {
     updateMasterAgentEnabled(dialog);
   });
 
   tbody.appendChild(row);
+}
+
+// Ask the default LLM (via the agent endpoint) for a single emoji character
+// that fits the agent, and put it into the row's icon input.
+async function generateAgentIcon(btn, row) {
+  const iconInput = row.querySelector(".agent-icon");
+  const nameInput = row.querySelector(".agent-name");
+  const oldLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "…";
+  try {
+    const response = await apiRequest("/agent", {
+      method: "POST",
+      body: JSON.stringify({
+        messages: [{ role: "user", content: nameInput.value.trim() || "Agent" }],
+        system_prompt:
+          "Pick a single emoji or symbol character (for example 🧐, 💡, ⚠️, 🔧, 🗣️, ⁉️) " +
+          "that best represents the given agent's purpose. Reply with exactly that one " +
+          "character and nothing else.",
+        project_system_prompt: "",
+        canvas_markdown: "",
+      }),
+    });
+    const reply = (response.reply || "").trim();
+    if (reply) {
+      iconInput.value = firstGrapheme(reply);
+    }
+  } catch (error) {
+    logError("Failed to generate icon", error);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+  }
+}
+
+// Return the first grapheme (character cluster) of a string, so multi-part
+// emoji aren't split into broken code points.
+function firstGrapheme(str) {
+  if (typeof Intl !== "undefined" && Intl.Segmenter) {
+    try {
+      const seg = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+      return Array.from(seg.segment(str))[0]?.segment || str.slice(0, 1);
+    } catch (e) {
+      /* fall through to simple slicing */
+    }
+  }
+  return str.slice(0, 1);
 }
 
 // Populate the table from an optional agent list. Defaults to the current
