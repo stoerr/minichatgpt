@@ -12,10 +12,12 @@ const CANVAS_WIDTH_KEY = "minichatgpt_canvas_width";
 const CANVAS_SAVE_DELAY_MS = 600;
 
 let canvasDirty = false;
-// Height model: the canvas editing area starts at 75% of the viewport height and
-// the user can drag it. On redraw it grows to fit the content, capped at 75%.
+// Height model: the canvas editing area starts at 75% of the viewport height (or
+// less if the layout leaves less visible room) and the user can drag it. On redraw
+// it grows to fit the content, capped at the visible layout space.
 const CANVAS_INITIAL_HEIGHT_RATIO = 0.75;
 const CANVAS_MIN_HEIGHT_PX = 120;
+const CANVAS_BOTTOM_MARGIN_PX = 4;
 let canvasHeightPx = null;
 let canvasEditMode = false;
 const CANVAS_MIN_WIDTH = 280;
@@ -137,6 +139,11 @@ function initializeCanvasSplitter() {
 
   window.addEventListener("resize", () => {
     applyCanvasWidth(selectors.canvasPanel?.getBoundingClientRect().width || storedWidth || 420, { persist: false });
+    // Shrink the canvas to fit when the window gets smaller, so it never overflows.
+    if (canvasHeightPx != null) {
+      canvasHeightPx = Math.max(CANVAS_MIN_HEIGHT_PX, Math.min(canvasHeightPx, canvasMaxHeightPx()));
+      applyCanvasSize();
+    }
   });
 }
 
@@ -275,8 +282,27 @@ function updateUndoButton() {
   selectors.canvasUndoBtn.disabled = redo ? !state.canvasRedoMarkdown : !state.canvasUndoMarkdown;
 }
 
+// The canvas editing area sits inside .canvas-chat-layout below the panel header
+// and above the height splitter. Its maximum height is bounded by the space that
+// is actually visible in the layout (so the canvas plus header never exceed the
+// layout's height), never merely 75% of the whole window, so the page is not
+// pushed off-screen on shorter windows.
 function canvasMaxHeightPx() {
-  return Math.floor(window.innerHeight * CANVAS_INITIAL_HEIGHT_RATIO);
+  const windowMax = Math.floor(window.innerHeight * CANVAS_INITIAL_HEIGHT_RATIO);
+  const layout = selectors.canvasChatLayout;
+  if (!layout) {
+    return windowMax;
+  }
+  const header = selectors.canvasHeader?.offsetHeight || 0;
+  const splitter = selectors.canvasHeightSplitter;
+  const splitterHeight = splitter
+      ? splitter.offsetHeight + (parseFloat(getComputedStyle(splitter).marginTop) || 0)
+      : 0;
+  // Space visible for the canvas: the layout height minus the header above it and
+  // the splitter below it, minus a little breathing room so the last line stays
+  // on-screen.
+  const available = Math.floor(layout.clientHeight - header - splitterHeight - CANVAS_BOTTOM_MARGIN_PX);
+  return Math.max(CANVAS_MIN_HEIGHT_PX, Math.min(available, windowMax));
 }
 
 function applyCanvasSize() {
@@ -305,8 +331,8 @@ function canvasViewRef() {
 }
 
 // After the canvas is redrawn, grow the editing area to fit the content if it is
-// taller than the current height, capped at 75% of the viewport ("analog zur
-// Chat-Textarea"). Never shrinks below the user's chosen height.
+// taller than the current height, capped at the visible layout space (never
+// pushing the page off-screen). Never shrinks below the user's chosen height.
 function autosizeCanvasToContent() {
   const ref = canvasViewRef();
   if (!ref) return;
