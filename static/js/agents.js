@@ -384,9 +384,9 @@ function createEditorModal() {
                   title="Toggle all agents on/off" aria-label="Toggle all agents">
               </th>
               <th>Icon</th>
-              <th style="width: 13%">Name</th>
-              <th style="width: 52%">System Prompt</th>
-              <th style="width: 2%"></th>
+              <th>Name</th>
+              <th>System Prompt</th>
+              <th class="agent-delete-cell"></th>
             </tr>
           </thead>
           <tbody id="agentTableBody">
@@ -487,7 +487,7 @@ function appendAgentRow(dialog, tbody, def, isNew) {
     </td>
     <td>
       <div class="d-flex align-items-center" style="gap: 1px;">
-        <input type="text" class="form-control form-control-sm agent-icon" value="${escapeHtml(def.icon)}" style="width: 30px; padding: 0.15rem 0.25rem;" maxlength="2" title="Icon character">
+        <input type="text" class="form-control form-control-sm agent-icon" value="${escapeHtml(def.icon)}" style="padding: 0.15rem 0.25rem;" maxlength="2" title="Icon character">
         <button type="button" class="btn btn-sm btn-outline-secondary generate-icon-btn" title="Generate icon with AI">✨</button>
       </div>
     </td>
