@@ -166,9 +166,27 @@ class ConversationServiceTest {
             {"My Chat (Copy) 3", "My Chat (Copy) 3 (Copy)"},
         };
         for (String[] testCase : cases) {
-            assertThat(ConversationService.nextCopyTitle(testCase[0])).isEqualTo(testCase[1]);
+            assertThat(ConversationService.nextCopyTitle(testCase[0], List.of(testCase[0]))).isEqualTo(testCase[1]);
         }
-        assertThat(ConversationService.nextCopyTitle(null)).isNull();
+        assertThat(ConversationService.nextCopyTitle(null, List.of())).isNull();
+    }
+
+    @Test
+    void nextCopyTitleSkipsTitlesAlreadyTakenInProject() {
+        // Original still present plus a " (Copy)" already from a previous copy -> pick " (Copy 2)".
+        assertThat(ConversationService.nextCopyTitle(
+                "My Chat", List.of("My Chat", "My Chat (Copy)"))).isEqualTo("My Chat (Copy 2)");
+        // Fills the first free slot.
+        assertThat(ConversationService.nextCopyTitle(
+                "My Chat", List.of("My Chat", "My Chat (Copy)", "My Chat (Copy 3)")))
+                .isEqualTo("My Chat (Copy 2)");
+        // Re-copying the " (Copy 2)" copy skips gaps: 2 and 4 exist, so 3 is the next free slot.
+        assertThat(ConversationService.nextCopyTitle(
+                "My Chat (Copy 2)", List.of("My Chat", "My Chat (Copy 2)", "My Chat (Copy 4)")))
+                .isEqualTo("My Chat (Copy 3)");
+        // Distinct bases never interfere.
+        assertThat(ConversationService.nextCopyTitle(
+                "My Chat", List.of("My Chat", "Other Chat (Copy)"))).isEqualTo("My Chat (Copy)");
     }
 
     private ConversationEntity conversation(String id, Long rootMessageId) {
