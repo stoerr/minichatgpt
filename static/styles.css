@@ -1292,16 +1292,20 @@ main.container-fluid {
    Icon and delete are kept as narrow as their content. */
 .agent-editor-modal thead th:nth-child(2),
 .agent-editor-modal tbody td:nth-child(2) {
-  width: 52px;
+  width: 56px;
 }
 .agent-editor-modal thead th:nth-child(5),
 .agent-editor-modal tbody td:nth-child(5) {
   width: 32px;
 }
+.agent-editor-modal .generate-icon-btn {
+  flex: 0 0 auto;
+}
 
 .agent-editor-modal .agent-icon {
   font-size: 1.2rem;
   text-align: center;
+  min-width: 0; /* let the flex item shrink below the input's intrinsic width */
 }
 
 /* Keep the tri-state "toggle all" checkbox column narrow. */
@@ -1311,8 +1315,8 @@ main.container-fluid {
 }
 
 .agent-editor-modal .agent-prompt {
-  resize: vertical;
-  min-height: 60px;
+  resize: none;
+  min-height: 0;
 }
 
 .night-mode .agent-editor-modal {
@@ -1334,16 +1338,10 @@ main.container-fluid {
   border-color: var(--border);
 }
 
-.night-mode .agent-editor-modal .form-control {
-  background-color: #1a2332;
-  color: var(--text);
-  border-color: var(--border);
-}
-
-.night-mode .agent-editor-modal .form-control:focus {
-  background-color: #1a2332;
-  color: var(--text);
-  border-color: var(--accent);
+/* Make the modal's close button visible on the dark header: Bootstrap's
+   default .btn-close is a dark ✕ that vanishes on the night-mode header. */
+.night-mode .agent-editor-modal .btn-close {
+  filter: invert(1) grayscale(1) brightness(1.6);
 }
 
 /* A switched-off agent in the agent bar: dim the coloured emoji icon to grey
