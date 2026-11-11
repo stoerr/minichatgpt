@@ -350,6 +350,11 @@ async function openAgentEditor() {
   document.body.appendChild(modal);
   modal.addEventListener("close", () => modal.remove(), { once: true });
   modal.showModal();
+  // Recompute textarea heights now that the dialog is laid out (autosize ran
+  // while it was still hidden, where scrollHeight is 0).
+  requestAnimationFrame(() => {
+    modal.querySelectorAll(".agent-prompt").forEach((ta) => reapplyAutosize(ta));
+  });
   // Open the dialog at its top: reset the scrollable body and make sure the
   // header is visible (an unanchored native <dialog> keeps the previous
   // browser scroll, which can leave the top cut off on short viewports).
@@ -516,15 +521,19 @@ function appendAgentRow(dialog, tbody, def, isNew) {
 
 // Grow a textarea to fit its content, up to `maxLines` lines (then scroll).
 function autosizeTextarea(ta, maxLines = 10) {
-  const apply = () => {
-    ta.style.height = "auto";
-    const lineHeight = parseFloat(getComputedStyle(ta).lineHeight) || 18;
-    const cap = maxLines * lineHeight;
-    ta.style.height = Math.min(ta.scrollHeight, cap) + "px";
-    ta.style.overflowY = ta.scrollHeight > cap ? "auto" : "hidden";
-  };
+  ta.dataset.maxLines = String(maxLines);
+  const apply = () => reapplyAutosize(ta);
   ta.addEventListener("input", apply);
   apply();
+}
+
+// Single autosize pass, reusable for re-running once the element is visible.
+function reapplyAutosize(ta, maxLines = Number(ta.dataset.maxLines) || 10) {
+  ta.style.height = "auto";
+  const lineHeight = parseFloat(getComputedStyle(ta).lineHeight) || 18;
+  const cap = maxLines * lineHeight;
+  ta.style.height = Math.min(ta.scrollHeight, cap) + "px";
+  ta.style.overflowY = ta.scrollHeight > cap ? "auto" : "hidden";
 }
 
 // Ask the default LLM (via the agent endpoint) for a single emoji character
