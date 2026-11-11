@@ -113,7 +113,13 @@ function renderAgentsBar() {
         btn.title = `${def.name}: analyzing…`;
         btn.textContent = def.icon;
       } else if (s.message) {
-        btn.className = "btn btn-sm btn-warning fw-bold";
+        // A message exists. Only a substantial tip (>5 chars) is highlighted as
+        // "active"; shorter replies keep a neutral look but still open the
+        // result window on click.
+        const hasTip = s.message.trim().length > 5;
+        btn.className = hasTip
+          ? "btn btn-sm btn-warning fw-bold"
+          : "btn btn-sm btn-outline-secondary";
         btn.title = `${def.name}: click to read`;
         btn.textContent = def.icon;
         btn.addEventListener("click", () => showAgentMessage(def, btn));
@@ -227,6 +233,18 @@ function showAgentMessage(def, btn) {
     html: true,
   });
   activePopover.show();
+
+  // The result window is much wider than Bootstrap's default popover (4x,
+  // clamped to the viewport by CSS). For leftmost agent buttons that can push
+  // it past the right edge of the screen, so shift it left to keep it visible.
+  if (typeof activePopover._getTipElement === "function") {
+    const tipEl = activePopover._getTipElement();
+    const rect = tipEl.getBoundingClientRect();
+    const overflow = rect.right - (window.innerWidth - 8);
+    if (overflow > 0) {
+      tipEl.style.left = `${Math.max(8, rect.left - overflow)}px`;
+    }
+  }
 
   // Close on click outside; keep the message so it can be viewed again
   popoverClickHandler = (e) => {
