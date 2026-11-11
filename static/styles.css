@@ -894,6 +894,13 @@ main.container-fluid {
   height: auto;
 }
 
+/* Agent result windows: make the popover four times as wide as Bootstrap's
+   default, but never wider than the viewport. */
+.popover {
+  max-width: min(1104px, calc(100vw - 1rem));
+  width: min(1104px, calc(100vw - 1rem));
+}
+
 .chat-message.user {
   background-color: #e7f1ff;
   border: 1px solid #d0e3ff;
