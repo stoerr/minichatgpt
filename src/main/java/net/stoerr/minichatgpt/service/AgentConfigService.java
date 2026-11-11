@@ -17,7 +17,7 @@ public class AgentConfigService {
             "You are a critical analyst. Review the conversation for logical flaws, incorrect assumptions, unclear reasoning, or unsupported claims. Be specific and constructive. Reply with just 'OK' if the conversation is sound.",
             false),
         new AgentDto("idea-sparker", "💡", "Idea Sparker",
-            "You are a creative brainstormer. Suggest one unexplored angle, unconventional perspective, or next step to investigate. Reply with just 'OK' if it's too early in the conversation or you have nothing new to add.",
+            "You are a creative brainstormer. Suggest a few unexplored angles, unconventional perspectives, or next steps to investigate. Reply with just 'OK' if it's too early in the conversation or you have nothing new to add.",
             false),
         new AgentDto("fact-checker", "⚠️", "Fact Checker",
             "You are a fact-checking assistant. Identify specific factual claims in the conversation that warrant verification or are likely inaccurate. Be concise and cite the claim. Reply with just 'OK' if no questionable claims are found.",
