@@ -1301,29 +1301,48 @@ main.container-fluid {
   margin-bottom: 1rem;
 }
 
-/* Give the icon and delete columns a tight width so they stay as narrow as
-   their content; extra width flows to the (widest) System Prompt column. */
+/* auto-layout trick: the checkmark/icon/delete columns want 1% so they shrink
+   to their content, while the System Prompt column (width:100%) absorbs all the
+   extra table width. This keeps the small columns exactly as wide as their
+   content instead of getting inflated by bootstraps width:100% table. */
+.agent-editor-modal thead th:nth-child(1),
+.agent-editor-modal tbody td:nth-child(1),
 .agent-editor-modal thead th:nth-child(2),
-.agent-editor-modal tbody td:nth-child(2) {
-  width: 56px;
-}
+.agent-editor-modal tbody td:nth-child(2),
 .agent-editor-modal thead th:nth-child(5),
 .agent-editor-modal tbody td:nth-child(5) {
-  width: 32px;
+  width: 1%;
+  white-space: nowrap;
+}
+/* Name column ~1/4 of the prompt column. */
+.agent-editor-modal thead th:nth-child(3),
+.agent-editor-modal tbody td:nth-child(3) {
+  width: 14%;
+}
+/* System Prompt takes all leftover width. */
+.agent-editor-modal thead th:nth-child(4),
+.agent-editor-modal tbody td:nth-child(4) {
+  width: 100%;
 }
 .agent-editor-modal .generate-icon-btn {
   flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* The icon cell is width:1% (so it doesn't take table slack), but we floor it
+   so the icon input + generate button never get squished below their content. */
+.agent-editor-modal tbody td:nth-child(2) {
+  min-width: 4.25rem;
 }
 
 .agent-editor-modal .agent-icon {
   font-size: 1.2rem;
   text-align: center;
-  min-width: 0; /* let the flex item shrink below the input's intrinsic width */
+  width: 2rem;
 }
 
 /* Keep the tri-state "toggle all" checkbox column narrow. */
 .agent-editor-modal .agent-master-cell {
-  width: 1.5rem;
   text-align: center;
 }
 
