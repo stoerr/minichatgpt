@@ -140,11 +140,17 @@ function initializeCanvasSplitter() {
   window.addEventListener("resize", () => {
     applyCanvasWidth(selectors.canvasPanel?.getBoundingClientRect().width || storedWidth || 420, { persist: false });
     // Shrink the canvas to fit when the window gets smaller, so it never overflows.
-    if (canvasHeightPx != null) {
-      canvasHeightPx = Math.max(CANVAS_MIN_HEIGHT_PX, Math.min(canvasHeightPx, canvasMaxHeightPx()));
-      applyCanvasSize();
-    }
+    reclampCanvasHeight();
   });
+}
+
+// Clamps the canvas to the currently visible layout space (and never grows it
+// beyond what the user picked / the content autosize chose). Safe to call
+// repeatedly once the layout has settled.
+function reclampCanvasHeight() {
+  if (canvasHeightPx == null) return;
+  canvasHeightPx = Math.max(CANVAS_MIN_HEIGHT_PX, Math.min(canvasHeightPx, canvasMaxHeightPx()));
+  applyCanvasSize();
 }
 
 function defaultCanvasDocumentName() {
@@ -320,6 +326,14 @@ function ensureCanvasInitialHeight() {
   if (canvasHeightPx == null) {
     canvasHeightPx = canvasMaxHeightPx();
     applyCanvasSize();
+  }
+  // At init the layout (fonts, header wrap, canvas visibility) may not be settled
+  // yet, so the measured max can be slightly too large. Re-clamp once things have
+  // laid out; this is the same correction that makes a window resize "fix" it.
+  requestAnimationFrame(reclampCanvasHeight);
+  requestAnimationFrame(() => requestAnimationFrame(reclampCanvasHeight));
+  if (document.readyState !== "complete") {
+    window.addEventListener("load", reclampCanvasHeight, { once: true });
   }
 }
 
