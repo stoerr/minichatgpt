@@ -13,6 +13,9 @@ spaeter wiederfinden moechten.
 - Du legst Projekte an, um Themenbereiche zu trennen.
 - In jedem Projekt kannst du mehrere Konversationen starten, um einzelne Chat-Verlaeufe zu verwalten.
 - Du kannst Konversationen umbenennen, loeschen, verschieben oder verdichten (Compact).
+- Die Konversationen in der Seitenleiste sind echte Links (`/project/&lt;id&gt;/chat/&lt;id&gt;`): Ein normaler
+  Klick navigiert wie bisher in der Seite, waehrend ein Klick mit Modifikator (Cmd/Ctrl/Shift) oder die
+  mittlere Maustaste die Konversation in einem neuen Fenster bzw. Tab oeffnet.
 - Das Projekt, das zu einer Konversation gehoert, wird im Chatkopf angezeigt.
 
 ## Chatten und Verlauf
@@ -156,6 +159,9 @@ spaeter wiederfinden moechten.
   Bei einer Neuzeichnung (z. B. nach einer KI-Aenderung) waechst er automatisch mit, damit der
   Inhalt passt — begrenzt auf den sichtbaren Platz (Canvas plus Kopfleiste ragen nie aus dem
   Fenster heraus; bei kleineren Fenstern wird er entsprechend kleiner).
+- Die gerenderte Canvas-Ansicht scrollt nicht unnötig horizontal: Lange Code-Zeilen oder Tabellen
+  werden auf die Panel-Breite begrenzt (Zellinhalte brechen um), statt die Ansicht seitlich zu
+  verschieben; nur falls ein Inhalt nicht teilbar ist, scrollt er innerhalb des Blocks.
 
 ## Einstellungen
 - Ein Settings-Dialog erlaubt die Anpassung von Optionen wie dem Speech-System-Prompt.
