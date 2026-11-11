@@ -2,15 +2,18 @@ package net.stoerr.minichatgpt.service;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MemoryScope;
 import net.stoerr.minichatgpt.model.MessageEntity;
@@ -106,9 +109,12 @@ public class ConversationService {
     public ConversationEntity duplicateConversation(String conversationId) {
         ConversationEntity source = getConversationOrThrow(conversationId);
         Instant now = Support.now();
+        List<String> existingTitles = conversationRepository
+                .findByProject_IdOrderByFavoriteDescUpdatedAtDesc(source.getProject().getId())
+                .stream().map(ConversationEntity::getTitle).toList();
         ConversationEntity duplicate = new ConversationEntity();
         duplicate.setId(Support.uuid());
-        duplicate.setTitle(nextCopyTitle(source.getTitle()));
+        duplicate.setTitle(nextCopyTitle(source.getTitle(), existingTitles));
         duplicate.setProject(source.getProject());
         duplicate.setSearchAgentEnabled(source.isSearchAgentEnabled());
         duplicate.setFavorite(false);
@@ -162,21 +168,44 @@ public class ConversationService {
 
     /**
      * Computes the title for a duplicated conversation: a plain title gets a " (Copy)" suffix,
-     * an existing " (Copy)" or " (Copy N)" suffix is incremented instead, e.g.
-     * "My Chat" -> "My Chat (Copy)" -> "My Chat (Copy 2)" -> "My Chat (Copy 3)".
+     * then the next free " (Copy N)" is chosen among the existing titles in the same project so
+     * that copies never collide, e.g. "My Chat" -> "My Chat (Copy)", and a repeated copy of the
+     * same original picks "My Chat (Copy 2)" even if " (Copy)" already exists.
      */
-    static String nextCopyTitle(String title) {
+    static String nextCopyTitle(String title, Collection<String> existingTitles) {
         if (title == null) {
             return null;
         }
+        String base = stripCopySuffix(title);
+        Set<String> existing = existingTitles == null ? Set.of()
+                : existingTitles.stream().map(String::strip).collect(Collectors.toSet());
+        int copyNumber = copyNumber(title);
+        while (existing.contains(candidateTitle(base, copyNumber))) {
+            copyNumber += 1;
+        }
+        return candidateTitle(base, copyNumber);
+    }
+
+    /** Strips a trailing " (Copy)" or " (Copy N)" suffix, leaving the base title. */
+    private static String stripCopySuffix(String title) {
+        Matcher matcher = COPY_TITLE_SUFFIX.matcher(title);
+        return matcher.matches() ? matcher.group(1).strip() : title;
+    }
+
+    /** The copy number of an already-suffixed title (1 for " (Copy)"), 1 for a plain title. */
+    private static int copyNumber(String title) {
         Matcher matcher = COPY_TITLE_SUFFIX.matcher(title);
         if (!matcher.matches()) {
-            return title + " (Copy)";
+            return 1;
         }
-        String base = matcher.group(1);
         String number = matcher.group(2);
-        int next = number == null ? 2 : Integer.parseInt(number) + 1;
-        return (base.stripTrailing() + " (Copy " + next + ")").stripLeading();
+        return number == null ? 1 : Integer.parseInt(number);
+    }
+
+    /** Builds the " (Copy)" / " (Copy N)" title for the given base and number. */
+    private static String candidateTitle(String base, int copyNumber) {
+        String suffix = copyNumber == 1 ? " (Copy)" : " (Copy " + copyNumber + ")";
+        return (base + suffix).stripLeading();
     }
 
     /**
