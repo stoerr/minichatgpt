@@ -1325,6 +1325,12 @@ main.container-fluid {
   border-color: var(--border);
 }
 
+/* The inner wrapper fills the whole dialog and otherwise defaults to white. */
+.night-mode .agent-editor-modal .modal-content {
+  background-color: var(--panel-bg);
+  color: var(--text);
+}
+
 .night-mode .agent-editor-modal .modal-header {
   border-bottom-color: var(--border);
 }
