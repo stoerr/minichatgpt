@@ -1299,11 +1299,10 @@ main.container-fluid {
 
 .agent-editor-modal table {
   margin-bottom: 1rem;
-  table-layout: fixed;
 }
 
-/* Fixed column widths so extra space flows to the System Prompt column.
-   Icon and delete are kept as narrow as their content. */
+/* Give the icon and delete columns a tight width so they stay as narrow as
+   their content; extra width flows to the (widest) System Prompt column. */
 .agent-editor-modal thead th:nth-child(2),
 .agent-editor-modal tbody td:nth-child(2) {
   width: 56px;
@@ -1354,6 +1353,9 @@ main.container-fluid {
 }
 
 .night-mode .agent-editor-modal .table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--text);
+  --bs-table-border-color: var(--border);
   color: var(--text);
   border-color: var(--border);
 }
