@@ -163,6 +163,9 @@ spaeter wiederfinden moechten.
   Block, in dem der Cursor stand).
   Wird eine Konversation mit Canvas-Inhalt geoeffnet (auch beim Neu- bzw. Neuladen der Seite), wird der
   Canvas gleich in der gerenderten Markdown-Ansicht dargestellt; ein leeres Canvas bleibt als Textarea.
+- Der "Print"-Button druckt ausschliesslich den Canvas-Inhalt: Es oeffnet sich ein eigenes Fenster mit
+  dem gerenderten Markdown (mit sauberer Drucktypografie für Ueberschriften, Code, Blockzitate und
+  Tabellen) und der Druckdialog des Browsers; nur der Canvas wird gedruckt, nicht die restliche Seite.
 - Die Hoehe des Canvas-Editors startet bei 75% der Bildschirmhoehe (bzw. dem tatsaechlich
   verfuegbaren Platz, wenn weniger sichtbar ist) und laesst sich ueber einen Trennpunkt darunter
   mit der Maus/am Touchgeraet frei in der Hoehe verstellen (mind. 120 px).

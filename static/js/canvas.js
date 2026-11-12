@@ -235,6 +235,9 @@ function updateCanvasLayout() {
   if (selectors.canvasDownloadBtn) {
     selectors.canvasDownloadBtn.disabled = !state.conversationId;
   }
+  if (selectors.canvasPrintBtn) {
+    selectors.canvasPrintBtn.disabled = !state.canvasEnabled;
+  }
   if (selectors.canvasDictateBtn) {
     selectors.canvasDictateBtn.disabled = !state.canvasEnabled;
   }
@@ -256,6 +259,7 @@ function updateCanvasToggles() {
     selectors.canvasSaveBtn,
     selectors.canvasUploadBtn,
     selectors.canvasDownloadBtn,
+    selectors.canvasPrintBtn,
     selectors.canvasDictateBtn,
   ].filter(Boolean);
   dependentButtons.forEach((button) => {
@@ -947,6 +951,47 @@ async function handleCanvasDownloadOpen() {
   }
 }
 
+function handleCanvasPrint() {
+  const markdown = state.canvasMarkdown || "";
+  const bodyHtml = markdownToSafeHtml(markdown);
+
+  const printWindow = window.open("", "_blank", "width=800,height=1000");
+  if (!printWindow) {
+    alert("Popup blocked. Please allow popups for the canvas print feature.");
+    return;
+  }
+  printWindow.document.open();
+  printWindow.document.write(
+    "<!doctype html><html lang='en'><head><meta charset='utf-8'>" +
+      "<title>Canvas</title>" +
+      "<style>" +
+      "body{font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;" +
+      "color:#1a202c;line-height:1.6;margin:2cm;max-width:960px;}" +
+      "h1,h2,h3,h4,h5,h6{line-height:1.25;margin:1.2em 0 0.5em;}" +
+      "h1{font-size:1.8em;border-bottom:1px solid #e2e8f0;padding-bottom:0.3em;}" +
+      "p{margin:0.6em 0;}a{color:#2563eb;}" +
+      "pre{background:#f7fafc;border:1px solid #e2e8f0;border-radius:6px;" +
+      "padding:0.75rem;overflow-x:auto;white-space:pre-wrap;word-break:break-word;}" +
+      "code{background:#f7fafc;border-radius:4px;padding:0.1em 0.3em;}" +
+      "pre code{padding:0;background:transparent;}" +
+      "blockquote{border-left:4px solid #cbd5e1;margin:0.8em 0;padding-left:1em;color:#475569;}" +
+      "table{border-collapse:collapse;width:100%;margin:0.8em 0;}" +
+      "th,td{border:1px solid #cbd5e1;padding:6px 10px;text-align:left;}" +
+      "th{background:#f1f5f9;}ul,ol{margin:0.6em 0;padding-left:1.6em;}" +
+      "hr{border:none;border-top:1px solid #e2e8f0;margin:1.2em 0;}" +
+      "a,button,input,textarea{-webkit-print-color-adjust:exact;}" +
+      "@media print{body{margin:1.5cm;}}" +
+      "</style></head><body>" +
+      bodyHtml +
+      "</body></html>"
+  );
+  printWindow.document.close();
+  printWindow.focus();
+  // Trigger the browser print dialog; close the temporary window afterwards.
+  printWindow.onafterprint = () => printWindow.close();
+  printWindow.print();
+}
+
 async function submitCanvasDownload(event) {
   event.preventDefault();
   if (!state.conversationId) {
@@ -1071,6 +1116,7 @@ export function initializeCanvasUi() {
   selectors.canvasSaveBtn?.addEventListener("click", handleCanvasSave);
   selectors.canvasUploadBtn?.addEventListener("click", handleCanvasUploadOpen);
   selectors.canvasDownloadBtn?.addEventListener("click", handleCanvasDownloadOpen);
+  selectors.canvasPrintBtn?.addEventListener("click", handleCanvasPrint);
   selectors.canvasEditor?.addEventListener("input", handleCanvasInput);
   selectors.canvasDictateBtn?.addEventListener("click", handleCanvasDictation);
   selectors.canvasUploadForm?.addEventListener("submit", submitCanvasUpload);
