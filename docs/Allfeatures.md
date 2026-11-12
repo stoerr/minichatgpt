@@ -141,7 +141,9 @@ spaeter wiederfinden moechten.
   des Nutzers, statt von Tastatur/Adressleiste verschoben zu werden, und bewegt sich nur durch Ziehen von Hand.
 - Im gestapelten (Mobil-)Layout springt "Zum Anfang" stufenweise nach oben: erst zur aktuellen
   (obersten sichtbaren) Chat-Nachricht, dann zur ersten Nutzernachricht, dann zum Canvas (falls aktiviert)
-  und schliesslich ganz nach oben. Im Desktop-Layout springt es direkt zum Anfang des Verlaufs.
+  und schliesslich ganz nach oben. "Nach unten" spiegelt das: vom oberen Rand erst zum Canvas
+  (falls aktiviert), dann zur ersten Nutzernachricht, danach zur jeweils naechsten Chat-Nachricht.
+  Im Desktop-Layout springt "Zum Anfang" direkt zum Anfang des Verlaufs.
 - Ein Aktivitaets-Log zeigt Ereignisse und kann kopiert oder geloescht werden.
 - Das Aktivitaets-Log protokolliert nach jeder Chat-Antwort die von der OpenAI-API
   gemeldeten Token-Zahlen (Prompt-/Completion-/Total-Tokens), sofern sie geliefert werden.
