@@ -1003,6 +1003,17 @@ main.container-fluid {
   text-decoration: none;
 }
 
+/* Visible feedback after copying a message to clipboard */
+.copy-message-btn.copied {
+  color: #198754;
+  font-weight: 700;
+}
+
+.copy-message-btn.copy-failed {
+  color: #dc3545;
+  font-weight: 700;
+}
+
 .chat-message h1,
 .chat-message h2,
 .chat-message h3,
@@ -1036,6 +1047,52 @@ main.container-fluid {
 
 .chat-message h6 {
   font-size: 1rem;
+}
+
+/* Markdown blockquotes (lines starting with "> ") — clearly indented on both
+   sides with a tinted background and a thick colored left border, so quotes
+   stand out unmistakably from body text. */
+.chat-message blockquote,
+.canvas-markdown-view blockquote,
+.search-agent-question blockquote,
+.search-agent-answer blockquote,
+.popover-body blockquote {
+  margin: 0.5rem 0.75rem;
+  padding: 0.4rem 0.9rem;
+  border-left: 4px solid #4a7ba8;
+  background: rgba(74, 123, 168, 0.12);
+  border-radius: 0 4px 4px 0;
+  color: inherit;
+}
+.chat-message blockquote > :first-child,
+.canvas-markdown-view blockquote > :first-child,
+.search-agent-question blockquote > :first-child,
+.search-agent-answer blockquote > :first-child,
+.popover-body blockquote > :first-child {
+  margin-top: 0;
+}
+.chat-message blockquote > :last-child,
+.canvas-markdown-view blockquote > :last-child,
+.search-agent-question blockquote > :last-child,
+.search-agent-answer blockquote > :last-child,
+.popover-body blockquote > :last-child {
+  margin-bottom: 0;
+}
+.chat-message blockquote blockquote,
+.canvas-markdown-view blockquote blockquote,
+.search-agent-question blockquote blockquote,
+.search-agent-answer blockquote blockquote,
+.popover-body blockquote blockquote {
+  margin-left: 0;
+  margin-right: 0;
+}
+.night-mode .chat-message blockquote,
+.night-mode .canvas-markdown-view blockquote,
+.night-mode .search-agent-question blockquote,
+.night-mode .search-agent-answer blockquote,
+.night-mode .popover-body blockquote {
+  border-left-color: #6ea6df;
+  background: rgba(110, 166, 223, 0.14);
 }
 
 .search-tool-actions.inline-actions {

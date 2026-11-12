@@ -454,7 +454,12 @@ async function copyMessageToClipboard(text, button) {
   if (button) {
     const originalTitle = button.title || "Copy to clipboard";
     button.title = copied ? "Copied!" : "Copy failed";
+    const originalHTML = button.innerHTML;
+    button.classList.add(copied ? "copied" : "copy-failed");
+    button.innerHTML = copied ? "&#10003;" : "&#10007;"; // ✓ / ✗
     window.setTimeout(() => {
+      button.classList.remove("copied", "copy-failed");
+      button.innerHTML = originalHTML;
       button.title = originalTitle;
     }, 1200);
   }

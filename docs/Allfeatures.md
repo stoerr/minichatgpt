@@ -23,6 +23,10 @@ spaeter wiederfinden moechten.
 - Du kannst neue Nachrichten senden und bestehende Verlaeufe weiterfuehren.
 - Eine fruehere Nutzernachricht kann per Bleistift-Icon (✎) bearbeitet und mit "Send" erneut
   eingereicht werden; das erzeugt einen neuen Zweig (Branch) in der Konversation.
+- Bei jedem Assistenten-Beitrag gibt es ein Kopieren-Icon (📋); nach dem Kopieren in die Zwischenablage
+  zeigt der Button kurzzeitig ein gruenes Haekchen (✓) als Rueckmeldung (bei Fehler ein rotes Kreuz ✗).
+- Assistenten-Beitraege werden als Markdown gerendert; Zitate (Zeilen, die mit "> " beginnen) werden
+  als Blockzitat dargestellt: mit Einrueckung, getoentem Hintergrund und farbigem linken Rand.
 - Das Chat-Eingabefeld passt sich automatisch seinem Inhalt an: Es waechst mit dem getippten Text mit
   (Inhalt plus zwei zusaetzliche Zeilen), ist aber begrenzt auf 75% der Bildschirmhoehe; darueber
   hinaus scrollt der Text innerhalb des Felds. Nach dem Senden oder Abbrechen kehrt es zur
