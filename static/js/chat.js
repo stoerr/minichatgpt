@@ -704,6 +704,9 @@ export function jumpToPreviousMessage() {
 }
 
 export function jumpToNextMessage() {
+  if (isStackedLayout() && stepDownStacked()) {
+    return;
+  }
   const messages = getMessageElements();
   if (!messages.length) {
     return;
@@ -713,6 +716,35 @@ export function jumpToNextMessage() {
     return;
   }
   scrollToMessage(messages[Math.min(messages.length - 1, activeIndex + 1)]);
+}
+
+// In the stacked layout the regions are laid out top-to-bottom as canvas (if
+// shown), then first user message, then the message list. This mirrors the
+// up-button: starting at the top each press lands on the next region down —
+// canvas first, then first user message — returning true once a region anchor
+// was hit, and false once the view is inside the message list so the caller
+// falls back to message-by-message navigation.
+function stepDownStacked() {
+  const current = getScrollTop();
+  const anchors = [];
+  if (state.canvasEnabled) {
+    const canvas = stackedElementTop(selectors.canvasEditor);
+    if (canvas != null) {
+      anchors.push(canvas);
+    }
+  }
+  const firstUser = firstUserMessageTop();
+  if (firstUser != null) {
+    anchors.push(firstUser);
+  }
+  // Step down: pick the shallowest anchor that is below the current position.
+  for (const anchor of anchors) {
+    if (anchor > current + 1) {
+      scrollTo(anchor);
+      return true;
+    }
+  }
+  return false;
 }
 
 export function renderMessages(messages = [], options = {}) {
