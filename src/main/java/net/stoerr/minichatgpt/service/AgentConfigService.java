@@ -1,9 +1,9 @@
 package net.stoerr.minichatgpt.service;
 
-import jakarta.annotation.PostConstruct;
 import java.util.List;
 import net.stoerr.minichatgpt.dto.AgentDto;
 import net.stoerr.minichatgpt.model.AgentEntity;
+import net.stoerr.minichatgpt.model.AgentEntityId;
 import net.stoerr.minichatgpt.repository.AgentRepository;
 import org.springframework.stereotype.Service;
 
@@ -28,15 +28,9 @@ public class AgentConfigService {
         this.agentRepository = agentRepository;
     }
 
-    @PostConstruct
-    public void initializeIfEmpty() {
-        if (agentRepository.count() == 0) {
-            resetToDefaults();
-        }
-    }
-
-    public List<AgentDto> getAllAgents() {
-        return agentRepository.findAll()
+    public List<AgentDto> getAllAgents(String projectId) {
+        ensureDefaults(projectId);
+        return agentRepository.findByProjectId(projectId)
             .stream()
             .map(this::entityToDto)
             .toList();
@@ -46,21 +40,21 @@ public class AgentConfigService {
         return DEFAULT_AGENTS;
     }
 
-    public AgentDto getAgent(String id) {
-        return agentRepository.findById(id)
+    public AgentDto getAgent(String projectId, String id) {
+        return agentRepository.findById(new AgentEntityId(projectId, id))
             .map(this::entityToDto)
             .orElseThrow(() -> new IllegalArgumentException("Agent not found: " + id));
     }
 
-    public AgentDto createAgent(AgentDto dto) {
-        AgentEntity entity = new AgentEntity(dto.id(), dto.icon(), dto.name(), dto.systemPrompt());
+    public AgentDto createAgent(String projectId, AgentDto dto) {
+        AgentEntity entity = new AgentEntity(projectId, dto.id(), dto.icon(), dto.name(), dto.systemPrompt());
         entity.setEnabled(dto.enabled());
         agentRepository.save(entity);
         return entityToDto(entity);
     }
 
-    public AgentDto updateAgent(String id, AgentDto dto) {
-        AgentEntity entity = agentRepository.findById(id)
+    public AgentDto updateAgent(String projectId, String id, AgentDto dto) {
+        AgentEntity entity = agentRepository.findById(new AgentEntityId(projectId, id))
             .orElseThrow(() -> new IllegalArgumentException("Agent not found: " + id));
         entity.setIcon(dto.icon());
         entity.setName(dto.name());
@@ -70,14 +64,24 @@ public class AgentConfigService {
         return entityToDto(entity);
     }
 
-    public void deleteAgent(String id) {
-        agentRepository.deleteById(id);
+    public void deleteAgent(String projectId, String id) {
+        agentRepository.deleteById(new AgentEntityId(projectId, id));
     }
 
-    public void resetToDefaults() {
-        agentRepository.deleteAll();
+    public void resetToDefaults(String projectId) {
+        agentRepository.deleteByProjectId(projectId);
         for (AgentDto dto : DEFAULT_AGENTS) {
-            createAgent(dto);
+            createAgent(projectId, dto);
+        }
+    }
+
+    /**
+     * Seed the default agents for a project the first time its agents are accessed,
+     * so a newly created project starts with the (disabled-by-default) defaults.
+     */
+    private void ensureDefaults(String projectId) {
+        if (agentRepository.countByProjectId(projectId) == 0) {
+            resetToDefaults(projectId);
         }
     }
 

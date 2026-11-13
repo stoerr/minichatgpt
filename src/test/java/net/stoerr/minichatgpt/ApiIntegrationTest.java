@@ -76,8 +76,8 @@ class ApiIntegrationTest {
 
     @Test
     void agentsDefaultToDisabledAndPersistEnabledFlag() throws Exception {
-        // Defaults are seeded on startup and are all disabled.
-        MvcResult initial = mockMvc.perform(get("/api/agents")
+        // Defaults are seeded per project on first access and are all disabled.
+        MvcResult initial = mockMvc.perform(get("/api/projects/default/agents")
                         .header("X-APP-TOKEN", "test-token"))
                 .andReturn();
         assertThat(initial.getResponse().getStatus()).isEqualTo(200);
@@ -96,7 +96,7 @@ class ApiIntegrationTest {
                 .put("system_prompt", critic.path("system_prompt").asText())
                 .put("enabled", true));
 
-        MvcResult updated = mockMvc.perform(put("/api/agents/" + critic.path("id").asText())
+        MvcResult updated = mockMvc.perform(put("/api/projects/default/agents/" + critic.path("id").asText())
                         .header("X-APP-TOKEN", "test-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
@@ -105,7 +105,7 @@ class ApiIntegrationTest {
         assertThat(objectMapper.readTree(updated.getResponse().getContentAsByteArray()).path("enabled").asBoolean()).isTrue();
 
         // Reading back reflects the persisted flag.
-        MvcResult reloaded = mockMvc.perform(get("/api/agents")
+        MvcResult reloaded = mockMvc.perform(get("/api/projects/default/agents")
                         .header("X-APP-TOKEN", "test-token"))
                 .andReturn();
         JsonNode reloadedAgents = objectMapper.readTree(reloaded.getResponse().getContentAsByteArray());

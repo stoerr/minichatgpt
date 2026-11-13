@@ -33,40 +33,40 @@ public class AgentController {
         return new AgentAnalyzeResponseDto(reply);
     }
 
-    @GetMapping("/api/agents")
-    public List<AgentDto> getAllAgents() {
-        return agentConfigService.getAllAgents();
+    @GetMapping("/api/projects/{projectId}/agents")
+    public List<AgentDto> getAllAgents(@PathVariable String projectId) {
+        return agentConfigService.getAllAgents(projectId);
     }
 
-    @GetMapping("/api/agents/defaults")
-    public List<AgentDto> getDefaultAgents() {
+    @GetMapping("/api/projects/{projectId}/agents/defaults")
+    public List<AgentDto> getDefaultAgents(@PathVariable String projectId) {
         return agentConfigService.getDefaultAgents();
     }
 
-    @GetMapping("/api/agents/{id}")
-    public AgentDto getAgent(@PathVariable String id) {
-        return agentConfigService.getAgent(id);
+    @GetMapping("/api/projects/{projectId}/agents/{id}")
+    public AgentDto getAgent(@PathVariable String projectId, @PathVariable String id) {
+        return agentConfigService.getAgent(projectId, id);
     }
 
-    @PostMapping("/api/agents")
-    public AgentDto createAgent(@RequestBody AgentDto dto) {
-        return agentConfigService.createAgent(dto);
+    @PostMapping("/api/projects/{projectId}/agents")
+    public AgentDto createAgent(@PathVariable String projectId, @RequestBody AgentDto dto) {
+        return agentConfigService.createAgent(projectId, dto);
     }
 
-    @PutMapping("/api/agents/{id}")
-    public AgentDto updateAgent(@PathVariable String id, @RequestBody AgentDto dto) {
-        return agentConfigService.updateAgent(id, dto);
+    @PutMapping("/api/projects/{projectId}/agents/{id}")
+    public AgentDto updateAgent(@PathVariable String projectId, @PathVariable String id, @RequestBody AgentDto dto) {
+        return agentConfigService.updateAgent(projectId, id, dto);
     }
 
-    @DeleteMapping("/api/agents/{id}")
-    public ResponseEntity<Void> deleteAgent(@PathVariable String id) {
-        agentConfigService.deleteAgent(id);
+    @DeleteMapping("/api/projects/{projectId}/agents/{id}")
+    public ResponseEntity<Void> deleteAgent(@PathVariable String projectId, @PathVariable String id) {
+        agentConfigService.deleteAgent(projectId, id);
         return ResponseEntity.noContent().build();
     }
 
-    @PostMapping("/api/agents/reset-to-defaults")
-    public List<AgentDto> resetAgents() {
-        agentConfigService.resetToDefaults();
-        return agentConfigService.getAllAgents();
+    @PostMapping("/api/projects/{projectId}/agents/reset-to-defaults")
+    public List<AgentDto> resetAgents(@PathVariable String projectId) {
+        agentConfigService.resetToDefaults(projectId);
+        return agentConfigService.getAllAgents(projectId);
     }
 }

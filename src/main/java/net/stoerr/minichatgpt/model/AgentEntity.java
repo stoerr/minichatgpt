@@ -3,11 +3,17 @@ package net.stoerr.minichatgpt.model;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "agents")
+@IdClass(AgentEntityId.class)
 public class AgentEntity {
+
+    @Id
+    @Column(name = "project_id", nullable = false)
+    private String projectId;
 
     @Id
     private String id;
@@ -27,12 +33,21 @@ public class AgentEntity {
     public AgentEntity() {
     }
 
-    public AgentEntity(String id, String icon, String name, String systemPrompt) {
+    public AgentEntity(String projectId, String id, String icon, String name, String systemPrompt) {
+        this.projectId = projectId;
         this.id = id;
         this.icon = icon;
         this.name = name;
         this.systemPrompt = systemPrompt;
         this.enabled = false;
+    }
+
+    public String getProjectId() {
+        return projectId;
+    }
+
+    public void setProjectId(String projectId) {
+        this.projectId = projectId;
     }
 
     public String getId() {
