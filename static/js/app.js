@@ -28,7 +28,7 @@ import { initializeMemoriesUi, registerMemoriesEvents } from "./memories.js";
 import { registerSearchEvents } from "./search.js";
 import { initializeSidebarLayout } from "./layout.js";
 import { initializeCanvasUi, resetCanvasForNewConversation } from "./canvas.js";
-import { initializeAgentsUi, resetAgents } from "./agents.js";
+import { initializeAgentsUi, reloadAgentsForActiveProject, resetAgents } from "./agents.js";
 
 async function refreshWorkspace() {
   state.documentsByProject.clear();
@@ -77,6 +77,7 @@ function bootstrap() {
   setProjectSelectionHandler(() => {
     updateSearchAgentToggleUi();
     loadConversations();
+    reloadAgentsForActiveProject();
   });
   setVoiceChatHandlers({
     onSendMessage: async (transcript) => {

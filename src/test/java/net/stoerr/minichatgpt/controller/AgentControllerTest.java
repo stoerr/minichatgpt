@@ -22,13 +22,15 @@ class AgentControllerTest {
     private final AgentConfigService agentConfigService = mock(AgentConfigService.class);
     private final AgentController controller = new AgentController(agentService, agentConfigService);
 
+    private static final String PROJECT = "project-1";
+
     @Test
     void deleteAgentReturnsNoContentAndDelegatesToService() {
-        ResponseEntity<Void> response = controller.deleteAgent("critic");
+        ResponseEntity<Void> response = controller.deleteAgent(PROJECT, "critic");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         assertThat(response.getBody()).isNull();
-        verify(agentConfigService).deleteAgent("critic");
+        verify(agentConfigService).deleteAgent(PROJECT, "critic");
     }
 
     @Test
@@ -57,7 +59,7 @@ class AgentControllerTest {
         );
         when(agentConfigService.getDefaultAgents()).thenReturn(defaults);
 
-        List<AgentDto> result = controller.getDefaultAgents();
+        List<AgentDto> result = controller.getDefaultAgents(PROJECT);
 
         assertThat(result).isEqualTo(defaults);
         verify(agentConfigService).getDefaultAgents();

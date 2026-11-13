@@ -26,13 +26,14 @@ Unless noted, all endpoints require the `X-APP-TOKEN` header set to the configur
 - `GET /api/search?q={query}&project_id={optional}` — full-text search across all projects and conversations by message content. Matching is case-insensitive. Whitespace (spaces, tabs, newlines) is normalized to a single space in both the query and the message before matching. `project_id` (optional) restricts results to a single project; when omitted, all projects are searched. Returns a list of result objects with `message_id`, `role`, `content`, `created_at`, `conversation_id`, `conversation_title`, `conversation_updated_at`, `project_id`, `project_name`.
 
 ## Agents
-- `GET /api/agents` — list agents (id, icon, name, system_prompt, enabled).
-- `GET /api/agents/defaults` — read-only list of the default agents (id, icon, name, system_prompt, enabled); never writes to the database.
+Agents are scoped per project: every endpoint is under `/api/projects/{projectId}/agents`.
+- `GET /api/projects/{projectId}/agents` — list the project's agents (id, icon, name, system_prompt, enabled). Seeds the default agents for that project on first access.
+- `GET /api/projects/{projectId}/agents/defaults` — read-only list of the default agents (id, icon, name, system_prompt, enabled); never writes to the database.
 - `POST /api/agent` — body: `{ messages: [{ role, content }], system_prompt, project_system_prompt?, canvas_markdown? }`; runs a configurable analysis agent over the given messages. `system_prompt` is the agent's own role prompt; `project_system_prompt` (optional) is prepended as the project system message so agents share the main chat's context; `canvas_markdown` (optional) is included as a system message so agents can reference the conversation canvas, mirroring the main chat. Returns `{ reply }`.
-- `POST /api/agents` — body: `{ id, icon, name, system_prompt, enabled }`; creates an agent.
-- `PUT /api/agents/{id}` — body: `{ id, icon, name, system_prompt, enabled }`; updates an agent (including its `enabled` flag).
-- `DELETE /api/agents/{id}` — removes an agent.
-- `POST /api/agents/reset-to-defaults` — resets agents to defaults (disabled by default).
+- `POST /api/projects/{projectId}/agents` — body: `{ id, icon, name, system_prompt, enabled }`; creates an agent for the project.
+- `PUT /api/projects/{projectId}/agents/{id}` — body: `{ id, icon, name, system_prompt, enabled }`; updates an agent (including its `enabled` flag).
+- `DELETE /api/projects/{projectId}/agents/{id}` — removes an agent.
+- `POST /api/projects/{projectId}/agents/reset-to-defaults` — resets the project's agents to defaults (disabled by default).
 
 ## Projects
 - `GET /api/projects` — list projects.

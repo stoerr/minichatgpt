@@ -6,6 +6,7 @@ import { getProjectById } from "./projects.js";
 
 let agentDefinitions = [];
 const agentState = {};
+let loadedProjectId = null;
 
 // Keep only one agent message popover open at a time.
 let activePopover = null;
@@ -13,17 +14,49 @@ let activeBtn = null;
 let popoverClickHandler = null;
 let popoverListenerTimer = null;
 
+// The project whose agents should be shown/edited: the active conversation's
+// project, falling back to the selected project. Agents are per-project, so
+// without an active project there is nothing to configure.
+function activeProjectId() {
+  return state.conversationProjectId || state.selectedProjectId || null;
+}
+
 export async function initializeAgentsUi() {
-  await loadAgents();
+  await loadAgents(activeProjectId());
   renderAgentsBar();
 }
 
-async function loadAgents() {
+/**
+ * (Re)load the agents for the currently active project. Returns the loaded
+ * project id, or null when no project is active (agents cleared).
+ */
+export async function reloadAgentsForActiveProject() {
+  const projectId = activeProjectId();
+  if (projectId !== loadedProjectId) {
+    await loadAgents(projectId);
+  }
+  renderAgentsBar();
+  return projectId;
+}
+
+async function loadAgents(projectId) {
+  agentDefinitions = [];
+  // Agent state (pending/message) is per-project; discard it when the project
+  // changes so no stale results leak from the previous project's agents.
+  if (loadedProjectId !== projectId) {
+    for (const key of Object.keys(agentState)) {
+      delete agentState[key];
+    }
+  }
+  loadedProjectId = projectId;
+  if (!projectId) {
+    return;
+  }
   try {
     // Append a timestamp so the browser never serves a stale GET that
     // predates the V9 enabled column (H2 with ddl-auto:none means there's
     // no fallback if the column truly doesn't exist yet).
-    agentDefinitions = await apiRequest("/agents?t=" + Date.now());
+    agentDefinitions = await apiRequest(`/projects/${encodeURIComponent(projectId)}/agents?t=${Date.now()}`);
     for (const def of agentDefinitions) {
       // Preserve any in-progress pending/message state for agents we already
       // know about; only init state for newly added agents.
@@ -69,11 +102,19 @@ function renderAgentsBar() {
   if (!bar) return;
 
   const hasConversation = !!state.conversationId;
+  const projectId = activeProjectId();
 
   disposeActivePopover();
 
   bar.innerHTML = "";
   bar.classList.remove("d-none");
+
+  // Agents are per-project: without an active project there is nothing to
+  // configure, so the whole bar (including the settings button) is hidden.
+  if (!projectId) {
+    bar.classList.add("d-none");
+    return;
+  }
 
   // The configure button must always be reachable, even without an active
   // conversation or any agents, so users can add agents back. It sits on the
@@ -337,16 +378,20 @@ export function resetAgents() {
 }
 
 async function openAgentEditor() {
+  const projectId = activeProjectId();
+  if (!projectId) {
+    return;
+  }
   // Load the latest agent state from the server before showing the editor, so
   // the checkboxes always reflect what is actually persisted (not a stale
   // in-memory copy). The settings button is disabled while this is in flight.
   try {
-    await loadAgents();
+    await loadAgents(projectId);
     renderAgentsBar();
   } catch (error) {
     logError("Failed to load agents", error);
   }
-  const modal = createEditorModal();
+  const modal = createEditorModal(projectId);
   document.body.appendChild(modal);
   modal.addEventListener("close", () => modal.remove(), { once: true });
   modal.showModal();
@@ -364,7 +409,7 @@ async function openAgentEditor() {
   modal.scrollIntoView({ block: "start" });
 }
 
-function createEditorModal() {
+function createEditorModal(projectId) {
   const dialog = document.createElement("dialog");
   dialog.id = "agentEditorModal";
   dialog.className = "agent-editor-modal";
@@ -412,7 +457,7 @@ function createEditorModal() {
   saveBtn.addEventListener("click", async () => {
     saveBtn.disabled = true;
     try {
-      if (await saveAgents(dialog)) {
+      if (await saveAgents(dialog, projectId)) {
         dialog.close();
       }
     } finally {
@@ -426,7 +471,7 @@ function createEditorModal() {
       try {
         // Read-only: repopulate the window from the server defaults. Nothing is
         // written to the database — persistence only happens on "Save & Close".
-        const defaults = await apiRequest("/agents/defaults");
+        const defaults = await apiRequest(`/projects/${encodeURIComponent(projectId)}/agents/defaults`);
         populateAgentTable(dialog, defaults);
       } catch (error) {
         logError("Failed to load default agents", error);
@@ -603,7 +648,7 @@ function addAgentRow(dialog) {
   updateMasterAgentEnabled(dialog);
 }
 
-async function saveAgents(dialog) {
+async function saveAgents(dialog, projectId) {
   const rows = dialog.querySelectorAll("#agentTableBody tr");
   const agents = [];
 
@@ -622,6 +667,8 @@ async function saveAgents(dialog) {
     agents.push({ id, icon, name, system_prompt: systemPrompt, enabled });
   }
 
+  const base = `/projects/${encodeURIComponent(projectId)}/agents`;
+
   try {
     // Delete agents not in the new list
     const currentIds = new Set(agentDefinitions.map((a) => a.id));
@@ -629,26 +676,26 @@ async function saveAgents(dialog) {
 
     for (const id of currentIds) {
       if (!newIds.has(id)) {
-        await apiRequest(`/agents/${id}`, { method: "DELETE" });
+        await apiRequest(`${base}/${encodeURIComponent(id)}`, { method: "DELETE" });
       }
     }
 
     // Save/update agents
     for (const agent of agents) {
       if (currentIds.has(agent.id)) {
-        await apiRequest(`/agents/${agent.id}`, {
+        await apiRequest(`${base}/${encodeURIComponent(agent.id)}`, {
           method: "PUT",
           body: JSON.stringify(agent),
         });
       } else {
-        await apiRequest("/agents", {
+        await apiRequest(base, {
           method: "POST",
           body: JSON.stringify(agent),
         });
       }
     }
 
-    await loadAgents();
+    await loadAgents(projectId);
     renderAgentsBar();
     return true;
   } catch (error) {

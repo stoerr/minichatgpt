@@ -94,6 +94,7 @@ erDiagram
     }
 
     agents {
+        string project_id PK FK -> projects(id)
         string id PK
         string icon
         string name
