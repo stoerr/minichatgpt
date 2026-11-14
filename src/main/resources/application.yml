@@ -35,6 +35,11 @@ minichatgpt:
     static-dir: ${APP_STATIC_DIR:./static}
     request-log-dir:
     model-log-dir:
+  logging:
+    chat: ${LOG_JSON_CHAT:false}
+    agent: ${LOG_JSON_AGENT:false}
+    search: ${LOG_JSON_SEARCH:false}
+    embedding: ${LOG_JSON_EMBEDDING:false}
   auth:
     token: ${APP_TOKEN:}
   sync:

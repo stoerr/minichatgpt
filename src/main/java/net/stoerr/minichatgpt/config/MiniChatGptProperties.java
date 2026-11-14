@@ -29,10 +29,15 @@ public class MiniChatGptProperties {
     private final Sync sync = new Sync();
     private final OpenAi openai = new OpenAi();
     private final Anthropic anthropic = new Anthropic();
+    private final Logging logging = new Logging();
     private String provider = "openai";
 
     public Server getServer() {
         return server;
+    }
+
+    public Logging getLogging() {
+        return logging;
     }
 
     public Auth getAuth() {
@@ -138,6 +143,20 @@ public class MiniChatGptProperties {
         applyIfBlankOrDefault(config, "anthropic", "model", anthropic.getChatModel(), anthropic::setChatModel, DEFAULT_ANTHROPIC_CHAT_MODEL);
         applyIfBlankOrDefault(config, "anthropic", "chat_model", anthropic.getChatModel(), anthropic::setChatModel, DEFAULT_ANTHROPIC_CHAT_MODEL);
         applyIfBlankOrDefault(config, "anthropic", "reasoning_effort", anthropic.getReasoningEffort(), anthropic::setReasoningEffort, "");
+
+        Logging logging = getLogging();
+        applyBool(config, "logging", "chat", logging::setChat);
+        applyBool(config, "logging", "agent", logging::setAgent);
+        applyBool(config, "logging", "search", logging::setSearch);
+        applyBool(config, "logging", "embedding", logging::setEmbedding);
+    }
+
+    /** Applies a boolean {@code [section] key = true/false} from the legacy config file. */
+    private void applyBool(LegacyIniConfig config, String section, String key, java.util.function.Consumer<Boolean> setter) {
+        if (!config.has(section, key)) {
+            return;
+        }
+        setter.accept(Boolean.parseBoolean(config.get(section, key)));
     }
 
     private void applyIfBlankOrDefault(
@@ -191,6 +210,49 @@ public class MiniChatGptProperties {
 
         public void setModelLogDir(Path modelLogDir) {
             this.modelLogDir = modelLogDir;
+        }
+    }
+
+    /**
+     * Per-request-type booleans that, when {@code true}, write the request and response
+     * payloads of that model call as a single JSON line to the application log.
+     */
+    public static class Logging {
+        private boolean chat;
+        private boolean agent;
+        private boolean search;
+        private boolean embedding;
+
+        public boolean isChat() {
+            return chat;
+        }
+
+        public void setChat(boolean chat) {
+            this.chat = chat;
+        }
+
+        public boolean isAgent() {
+            return agent;
+        }
+
+        public void setAgent(boolean agent) {
+            this.agent = agent;
+        }
+
+        public boolean isSearch() {
+            return search;
+        }
+
+        public void setSearch(boolean search) {
+            this.search = search;
+        }
+
+        public boolean isEmbedding() {
+            return embedding;
+        }
+
+        public void setEmbedding(boolean embedding) {
+            this.embedding = embedding;
         }
     }
 
