@@ -28,6 +28,16 @@ tts_format = wav
 summarizer_model = gpt-4o-mini
 summarizer_tier = flex
 
+# ---- Optional: JSON logging of model interactions (default: off) ----
+# Writes one JSON line per model interaction to the application log,
+# for the given type. Chat, agent, search and embedding.
+#
+# [logging]
+# chat = false
+# agent = false
+# search = false
+# embedding = false
+
 # ---- Optional: use Anthropic as the chat provider ----
 # Main chat, document summarization and agent analysis use the selected provider.
 # Embeddings, speech (STT/TTS) and web search always stay on OpenAI.

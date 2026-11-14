@@ -23,13 +23,16 @@ public class AgentService {
     private final OpenAiApi openAiApi;
     private final String model;
     private final ObservationRegistry observationRegistry;
+    private final ModelLoggingService modelLoggingService;
 
     public AgentService(OpenAiChatModel chatModel,
             @org.springframework.beans.factory.annotation.Qualifier("openAiChatApi") OpenAiApi openAiApi,
-            ObservationRegistry observationRegistry) {
+            ObservationRegistry observationRegistry,
+            ModelLoggingService modelLoggingService) {
         this.openAiApi = openAiApi;
         this.model = chatModel.getDefaultOptions().getModel();
         this.observationRegistry = observationRegistry;
+        this.modelLoggingService = modelLoggingService;
     }
 
     /**
@@ -49,8 +52,33 @@ public class AgentService {
             org.springframework.ai.retry.RetryUtils.DEFAULT_RETRY_TEMPLATE, observationRegistry);
 
         Prompt prompt = new Prompt(springMessages);
-        String reply = agentModel.call(prompt).getResult().getOutput().getText();
-        return reply == null ? "" : reply.trim();
+        modelLoggingService.logJson(ModelLoggingService.Type.AGENT, JsonSupport.write(java.util.Map.of(
+                "type", "agent",
+                "direction", "request",
+                "model", model,
+                "system_prompt", String.valueOf(systemPrompt),
+                "messages", messages
+        )));
+        try {
+            String reply = agentModel.call(prompt).getResult().getOutput().getText();
+            String trimmed = reply == null ? "" : reply.trim();
+            modelLoggingService.logJson(ModelLoggingService.Type.AGENT, JsonSupport.write(java.util.Map.of(
+                    "type", "agent",
+                    "direction", "response",
+                    "model", model,
+                    "reply", trimmed
+            )));
+            return trimmed;
+        } catch (RuntimeException exception) {
+            modelLoggingService.logJson(ModelLoggingService.Type.AGENT, JsonSupport.write(java.util.Map.of(
+                    "type", "agent",
+                    "direction", "error",
+                    "model", model,
+                    "error", exception.getClass().getName(),
+                    "message", String.valueOf(exception.getMessage())
+            )));
+            throw exception;
+        }
     }
 
     /**

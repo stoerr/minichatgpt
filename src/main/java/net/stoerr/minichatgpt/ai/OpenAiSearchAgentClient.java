@@ -52,24 +52,50 @@ public class OpenAiSearchAgentClient implements SearchAgentClient {
                 null
         );
         String logKey = "search-agent-" + LOG_SEQUENCE.incrementAndGet();
-        modelLoggingService.write(logKey + "-request.json", JsonSupport.write(Map.of(
+        String requestJson = JsonSupport.write(Map.of(
                 "model", model,
                 "task", normalized,
                 "request", request
+        ));
+        modelLoggingService.write(logKey + "-request.json", requestJson);
+        modelLoggingService.logJson(ModelLoggingService.Type.SEARCH, JsonSupport.write(Map.of(
+                "type", "search",
+                "direction", "request",
+                "model", model,
+                "task", normalized
         )));
         try {
-            OpenAiApi.ChatCompletion response = openAiApi.chatCompletionEntity(request).getBody();
-            modelLoggingService.write(logKey + "-response.json", JsonSupport.write(response));
+            org.springframework.http.ResponseEntity<OpenAiApi.ChatCompletion> responseEntity =
+                    openAiApi.chatCompletionEntity(request);
+            int status = responseEntity == null ? 0 : responseEntity.getStatusCodeValue();
+            modelLoggingService.write(logKey + "-response.json", JsonSupport.write(responseEntity == null ? null : responseEntity.getBody()));
+            modelLoggingService.logJson(ModelLoggingService.Type.SEARCH, JsonSupport.write(Map.of(
+                    "type", "search",
+                    "direction", "response",
+                    "model", model,
+                    "task", normalized,
+                    "status", status
+            )));
+            OpenAiApi.ChatCompletion response = responseEntity == null ? null : responseEntity.getBody();
             if (response == null || response.choices() == null || response.choices().isEmpty()) {
                 return "";
             }
             OpenAiApi.ChatCompletionMessage message = response.choices().get(0).message();
             return message == null || message.content() == null ? "" : message.content().trim();
         } catch (RuntimeException exception) {
-            modelLoggingService.write(logKey + "-error.json", JsonSupport.write(Map.of(
+            String errorJson = JsonSupport.write(Map.of(
                     "model", model,
                     "task", normalized,
                     "errorType", exception.getClass().getName(),
+                    "message", String.valueOf(exception.getMessage())
+            ));
+            modelLoggingService.write(logKey + "-error.json", errorJson);
+            modelLoggingService.logJson(ModelLoggingService.Type.SEARCH, JsonSupport.write(Map.of(
+                    "type", "search",
+                    "direction", "error",
+                    "model", model,
+                    "task", normalized,
+                    "error", exception.getClass().getName(),
                     "message", String.valueOf(exception.getMessage())
             )));
             throw exception;

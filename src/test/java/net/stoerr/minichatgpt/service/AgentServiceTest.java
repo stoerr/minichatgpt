@@ -22,7 +22,7 @@ class AgentServiceTest {
     void setUp() {
         OpenAiChatModel chatModel = mock(OpenAiChatModel.class);
         when(chatModel.getDefaultOptions()).thenReturn(OpenAiChatOptions.builder().build());
-        service = new AgentService(chatModel, null, null);
+        service = new AgentService(chatModel, null, null, mock(ModelLoggingService.class));
     }
 
     private String canvasText(Message message) {

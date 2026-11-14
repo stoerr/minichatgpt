@@ -107,7 +107,8 @@ public class AiConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(EmbeddingService.class)
-    EmbeddingService embeddingService(OpenAiApi openAiApi, MiniChatGptProperties properties, ObservationRegistry observationRegistry) {
+    EmbeddingService embeddingService(OpenAiApi openAiApi, MiniChatGptProperties properties, ObservationRegistry observationRegistry,
+            ModelLoggingService modelLoggingService) {
         OpenAiEmbeddingModel model = new OpenAiEmbeddingModel(
                 openAiApi,
                 org.springframework.ai.document.MetadataMode.EMBED,
@@ -115,7 +116,7 @@ public class AiConfiguration {
                 org.springframework.ai.retry.RetryUtils.DEFAULT_RETRY_TEMPLATE,
                 observationRegistry
         );
-        return new SpringAiEmbeddingService(model);
+        return new SpringAiEmbeddingService(model, modelLoggingService);
     }
 
     @Bean
