@@ -8,6 +8,10 @@ let agentDefinitions = [];
 const agentState = {};
 let loadedProjectId = null;
 
+// Map of agent id -> its button element in the agents bar, used to open the
+// agent chat popover after a one-shot/manual run for that agent.
+const agentButtons = {};
+
 // Keep only one agent message popover open at a time.
 let activePopover = null;
 let activeBtn = null;
@@ -58,10 +62,10 @@ async function loadAgents(projectId) {
     // no fallback if the column truly doesn't exist yet).
     agentDefinitions = await apiRequest(`/projects/${encodeURIComponent(projectId)}/agents?t=${Date.now()}`);
     for (const def of agentDefinitions) {
-      // Preserve any in-progress pending/message state for agents we already
+      // Preserve any in-progress pending/chat state for agents we already
       // know about; only init state for newly added agents.
       if (!agentState[def.id]) {
-        agentState[def.id] = { message: null, pending: false };
+        agentState[def.id] = { chat: [], pending: false };
       }
     }
   } catch (error) {
@@ -127,51 +131,54 @@ function renderAgentsBar() {
   settingsBtn.addEventListener("click", openAgentEditor);
   bar.appendChild(settingsBtn);
 
-  // Per-agent buttons are only meaningful within a conversation.
-  if (hasConversation) {
-    for (const def of agentDefinitions) {
-      const s = agentState[def.id];
-      const btn = document.createElement("button");
-      btn.type = "button";
+  // Per-agent buttons open that agent's chat. They show whenever a project is
+  // active — in a conversation the agent analyses the conversation, and in the
+  // project view the icons stay visible so the agent chat remains reachable
+  // (the analysis/context then has no conversation history to draw on).
+  for (const def of agentDefinitions) {
+    const s = agentState[def.id];
+    const btn = document.createElement("button");
+    btn.type = "button";
+    agentButtons[def.id] = btn;
 
-      if (!def.enabled) {
-        // Switched-off agents stay visible but are clearly greyed out (no
-        // colour, dimmed) and do not run automatically. The heavy greying
-        // makes them read as "off", in contrast to an enabled agent that is
-        // merely idle. Clicking still triggers a one-shot run.
-        btn.className = "btn btn-sm btn-outline-secondary agent-off";
-        btn.title = `${def.name}: switched off — click to run`;
-        btn.textContent = def.icon;
-        const offMark = document.createElement("span");
-        offMark.className = "agent-off-mark";
-        offMark.textContent = "✕";
-        offMark.setAttribute("aria-hidden", "true");
-        btn.appendChild(offMark);
-        btn.addEventListener("click", () => runAgentManual(def));
-      } else if (s.pending) {
-        btn.className = "btn btn-sm btn-outline-secondary";
-        btn.disabled = true;
-        btn.title = `${def.name}: analyzing…`;
-        btn.textContent = def.icon;
-      } else if (s.message) {
-        // A message exists. Only a substantial tip (>5 chars) is highlighted as
-        // "active"; shorter replies keep a neutral look but still open the
-        // result window on click.
-        const hasTip = s.message.trim().length > 5;
-        btn.className = hasTip
-          ? "btn btn-sm btn-warning fw-bold"
-          : "btn btn-sm btn-outline-secondary";
-        btn.title = `${def.name}: click to read`;
-        btn.textContent = def.icon;
-        btn.addEventListener("click", () => showAgentMessage(def, btn));
-      } else {
-        btn.className = "btn btn-sm btn-outline-secondary";
-        btn.title = def.name;
-        btn.textContent = def.icon;
-      }
-
-      bar.appendChild(btn);
+    if (!def.enabled) {
+      // Switched-off agents stay visible but are clearly greyed out (no
+      // colour, dimmed) and do not run automatically. The heavy greying
+      // makes them read as "off", in contrast to an enabled agent that is
+      // merely idle. Clicking still triggers a one-shot run.
+      btn.className = "btn btn-sm btn-outline-secondary agent-off";
+      btn.title = `${def.name}: switched off — click to run`;
+      btn.textContent = def.icon;
+      const offMark = document.createElement("span");
+      offMark.className = "agent-off-mark";
+      offMark.textContent = "✕";
+      offMark.setAttribute("aria-hidden", "true");
+      btn.appendChild(offMark);
+      btn.addEventListener("click", () => runAgentManual(def));
+    } else if (s.pending) {
+      btn.className = "btn btn-sm btn-outline-secondary";
+      btn.disabled = true;
+      btn.title = `${def.name}: analyzing…`;
+      btn.textContent = def.icon;
+    } else if (agentHasChat(def)) {
+      // A chat exists. Only a substantial tip (>5 chars) is highlighted as
+      // "active"; shorter replies keep a neutral look but still open the
+      // agent chat on click.
+      const hasTip = agentHasTip(def);
+      btn.className = hasTip
+        ? "btn btn-sm btn-warning fw-bold"
+        : "btn btn-sm btn-outline-secondary";
+      btn.title = `${def.name}: click to chat`;
+      btn.textContent = def.icon;
+      btn.addEventListener("click", () => showAgentChat(def, btn));
+    } else {
+      btn.className = "btn btn-sm btn-outline-secondary";
+      btn.title = `${def.name}: click to chat`;
+      btn.textContent = def.icon;
+      btn.addEventListener("click", () => showAgentChat(def, btn));
     }
+
+    bar.appendChild(btn);
   }
 
   // Per-conversation chat provider override (default = use the global setting).
@@ -247,9 +254,10 @@ function disposeActivePopover() {
   }
 }
 
-function showAgentMessage(def, btn) {
-  const s = agentState[def.id];
-  if (!s.message || !btn) return;
+// Open (or toggle) the agent-chat popover for the given agent. The popover is
+// enlarged and shows the agent's ephemeral chat thread with an editable input.
+function showAgentChat(def, btn) {
+  if (!btn) return;
 
   // If this popover is already open for this button, just close it.
   if (activePopover && activeBtn === btn) {
@@ -260,14 +268,11 @@ function showAgentMessage(def, btn) {
   // Replace the previous popover and its outside-click listener.
   disposeActivePopover();
   activeBtn = btn;
-  const contentEl = renderMarkdownToElement(s.message);
-  contentEl.style.maxHeight = "60vh";
-  contentEl.style.overflowY = "auto";
-  contentEl.style.whiteSpace = "pre-wrap";
-  contentEl.style.wordBreak = "break-word";
+
+  const chatEl = buildAgentChatContent(def);
   activePopover = new window.bootstrap.Popover(btn, {
     title: `${def.icon} ${def.name}`,
-    content: contentEl,
+    content: chatEl,
     trigger: "manual",
     animation: false,
     placement: "top",
@@ -287,7 +292,7 @@ function showAgentMessage(def, btn) {
     }
   }
 
-  // Close on click outside; keep the message so it can be viewed again
+  // Close on click outside; keep the chat so it can be viewed again.
   popoverClickHandler = (e) => {
     if (!btn.contains(e.target) && !e.target.closest(".popover")) {
       disposeActivePopover();
@@ -299,6 +304,198 @@ function showAgentMessage(def, btn) {
     popoverListenerTimer = null;
     document.addEventListener("click", popoverClickHandler);
   }, 0);
+}
+
+// True if the agent has a chat thread with at least one message.
+function agentHasChat(def) {
+  const chat = agentState[def.id]?.chat;
+  return !!(chat && chat.length);
+}
+
+// The agent's first (analysis) message content, used to decide the "active" tip.
+function agentTip(def) {
+  const s = agentState[def.id];
+  const m = s?.chat?.find((x) => x.role === "assistant");
+  return m ? m.content : "";
+}
+
+function agentHasTip(def) {
+  return agentTip(def).trim().length > 5;
+}
+
+// Build the whole content element of the agent-chat popover: the message
+// thread plus the composing input at the bottom.
+function buildAgentChatContent(def) {
+  const wrap = document.createElement("div");
+  wrap.className = "agent-chat";
+
+  const thread = document.createElement("div");
+  thread.className = "agent-chat-thread";
+  thread.dataset.role = "agent-chat-thread";
+  wrap.appendChild(thread);
+
+  const footer = document.createElement("div");
+  footer.className = "agent-chat-input";
+  const ta = document.createElement("textarea");
+  ta.className = "form-control agent-chat-textarea";
+  ta.rows = 2;
+  ta.placeholder = `Ask ${def.name}… (Enter to send, Shift+Enter for newline)`;
+  ta.dataset.role = "agent-chat-input";
+  autosizeTextarea(ta, 6);
+  ta.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey) return;
+    e.preventDefault();
+    submitAgentInput(def, ta);
+  });
+  const sendBtn = document.createElement("button");
+  sendBtn.type = "button";
+  sendBtn.className = "btn btn-sm btn-primary agent-chat-send";
+  sendBtn.textContent = "Send";
+  sendBtn.addEventListener("click", () => submitAgentInput(def, ta));
+  footer.appendChild(ta);
+  footer.appendChild(sendBtn);
+  wrap.appendChild(footer);
+
+  renderAgentChatInto(def, thread);
+  return wrap;
+}
+
+// Re-render the thread inside the currently open popover for agent `def`.
+function refreshAgentChat(def) {
+  if (!activePopover || !activeBtn || agentState[activeBtn.dataset.agentId]) {
+    // If the popover isn't open (or we can't identify its agent) there is
+    // nothing to refresh in place.
+  }
+  const thread = activePopover?._getTipElement()?.querySelector?.(".agent-chat-thread");
+  if (!thread) return;
+  renderAgentChatInto(def, thread);
+}
+
+// Render the agent's chat message list into the given thread element.
+function renderAgentChatInto(def, thread) {
+  const s = agentState[def.id];
+  const chat = (s && s.chat) || [];
+  thread.innerHTML = "";
+  if (!chat.length && !s.pending) {
+    const hint = document.createElement("div");
+    hint.className = "agent-chat-empty text-muted small";
+    hint.textContent = "No analysis yet. Ask a question below to talk to this agent.";
+    thread.appendChild(hint);
+    return;
+  }
+  let index = 0;
+  for (const m of chat) {
+    thread.appendChild(renderAgentChatMessage(def, m, index));
+    index += 1;
+  }
+  if (s.pending) {
+    const spinner = document.createElement("div");
+    spinner.className = "agent-chat-pending text-muted small";
+    spinner.textContent = `${def.icon} ${def.name} is analyzing…`;
+    thread.appendChild(spinner);
+  }
+  thread.scrollTop = thread.scrollHeight;
+}
+
+function renderAgentChatMessage(def, m, index) {
+  const s = agentState[def.id];
+  if (m.role === "user") {
+    // User messages stay editable so you can retrigger analysis: editing the
+    // textarea updates the stored content, and "run" regenerates the answer
+    // from this message, discarding everything after it.
+    const box = document.createElement("div");
+    box.className = "agent-chat-user";
+    const ta = document.createElement("textarea");
+    ta.className = "form-control form-control-sm agent-chat-user-ta";
+    ta.rows = 2;
+    ta.value = m.content || "";
+    ta.placeholder = "Question";
+    autosizeTextarea(ta, 6);
+    ta.addEventListener("input", () => {
+      if (s.chat[index]) s.chat[index].content = ta.value;
+    });
+    const runBtn = document.createElement("button");
+    runBtn.type = "button";
+    runBtn.className = "btn btn-sm btn-outline-secondary agent-chat-rerun";
+    runBtn.textContent = "↻ run";
+    runBtn.title = "Regenerate the answer from this question (discards later messages)";
+    runBtn.addEventListener("click", () => rerunAgentFrom(def, index));
+    box.appendChild(ta);
+    box.appendChild(runBtn);
+    return box;
+  }
+  const body = document.createElement("div");
+  body.className = "agent-chat-msg assistant";
+  const contentEl = renderMarkdownToElement(m.content || "");
+  contentEl.style.whiteSpace = "pre-wrap";
+  contentEl.style.wordBreak = "break-word";
+  body.appendChild(contentEl);
+  return body;
+}
+
+// Submit a new question typed in the composing input: append it as a user
+// message and run the agent.
+async function submitAgentInput(def, ta) {
+  const s = agentState[def.id];
+  if (s.pending) return;
+  const text = ta.value.trim();
+  if (!text) return;
+  if (!s.chat) s.chat = [];
+  s.chat.push({ role: "user", content: text });
+  ta.value = "";
+  reapplyAutosize(ta);
+  refreshAgentChat(def);
+  await runAgentChat(def);
+}
+
+// Re-run the agent from an edited user message, discarding its answer and all
+// later messages.
+async function rerunAgentFrom(def, userIndex) {
+  const s = agentState[def.id];
+  if (s.pending) return;
+  if (!s.chat || userIndex < 0 || userIndex >= s.chat.length || s.chat[userIndex].role !== "user") return;
+  // Keep the messages up to and including this user message; drop its answer
+  // and everything after it.
+  s.chat = s.chat.slice(0, userIndex + 1);
+  refreshAgentChat(def);
+  await runAgentChat(def);
+}
+
+// Run the agent using the current chat thread as context and append its reply
+// as the next assistant message.
+async function runAgentChat(def) {
+  const s = agentState[def.id];
+  if (s.pending) return;
+  s.pending = true;
+  renderAgentsBar();
+  refreshAgentChat(def);
+
+  const project =
+    getProjectById(state.conversationProjectId) ||
+    getProjectById(state.selectedProjectId);
+
+  try {
+    const response = await apiRequest("/agent", {
+      method: "POST",
+      body: JSON.stringify({
+        messages: (s.chat || []).map((m) => ({ role: m.role, content: m.content || "" })),
+        system_prompt: def.system_prompt,
+        project_system_prompt: project?.system_prompt || "",
+        canvas_markdown: state.canvasEnabled ? state.canvasMarkdown || "" : "",
+      }),
+    });
+    const reply = (response.reply || "").trim();
+    if (reply && reply !== "OK") {
+      if (!s.chat) s.chat = [];
+      s.chat.push({ role: "assistant", content: reply });
+    }
+  } catch (error) {
+    logError(`Agent ${def.name} failed`, error);
+  } finally {
+    s.pending = false;
+    renderAgentsBar();
+    refreshAgentChat(def);
+  }
 }
 
 export async function notifyAgentsOfNewMessages(messages) {
@@ -335,10 +532,10 @@ async function runAgentManual(def) {
 
   if (messageFilter.length === 0) return;
 
-  await runAgent(def, messageFilter);
+  await runAgent(def, messageFilter, { openAfter: true });
 }
 
-async function runAgent(def, messages) {
+async function runAgent(def, messages, opts = {}) {
   const s = agentState[def.id];
   s.pending = true;
   renderAgentsBar();
@@ -359,10 +556,14 @@ async function runAgent(def, messages) {
     });
 
     const reply = (response.reply || "").trim();
-    s.message = reply && reply !== "OK" ? reply : null;
+    s.chat = reply && reply !== "OK" ? [{ role: "assistant", content: reply }] : [];
+    if (opts.openAfter && agentButtons[def.id]) {
+      // Open the chat right away so the user can read the result and follow up.
+      showAgentChat(def, agentButtons[def.id]);
+    }
   } catch (error) {
     logError(`Agent ${def.name} failed`, error);
-    s.message = null;
+    s.chat = [];
   } finally {
     s.pending = false;
     renderAgentsBar();
@@ -372,7 +573,7 @@ async function runAgent(def, messages) {
 export function resetAgents() {
   disposeActivePopover();
   for (const def of agentDefinitions) {
-    agentState[def.id] = { message: null, pending: false };
+    agentState[def.id] = { chat: [], pending: false };
   }
   renderAgentsBar();
 }
