@@ -915,6 +915,75 @@ main.container-fluid {
   border-color: var(--border);
 }
 
+/* Agent chat popover: a scrollable message thread with an editable composing
+   input at the bottom. The Send / rerun buttons sit on the same line as their
+   textareas (flex row: textarea grows, button stays to its right). */
+.agent-chat-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.agent-chat-title-text {
+  font-weight: 600;
+}
+.agent-chat-close {
+  margin: 0;
+  text-align: right;
+}
+.agent-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.agent-chat-thread {
+  max-height: calc(100vh - 11rem);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding-right: 0.25rem;
+}
+.agent-chat-user {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+.agent-chat-user-ta {
+  flex: 1 1 auto;
+  resize: none;
+  overflow: hidden;
+}
+.agent-chat-rerun {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  white-space: nowrap;
+}
+.agent-chat-input {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.6rem;
+}
+.agent-chat-textarea {
+  flex: 1 1 auto;
+  resize: none;
+  overflow: hidden;
+}
+.agent-chat-send {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.agent-chat-msg.assistant {
+  background: rgba(0, 0, 0, 0.03);
+  border-radius: 0.4rem;
+  padding: 0.5rem 0.6rem;
+}
+.night-mode .agent-chat-msg.assistant {
+  background: rgba(255, 255, 255, 0.04);
+}
+
 .chat-message.user {
   background-color: #e7f1ff;
   border: 1px solid #d0e3ff;

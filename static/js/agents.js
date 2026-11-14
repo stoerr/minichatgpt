@@ -16,6 +16,7 @@ const agentButtons = {};
 let activePopover = null;
 let activeBtn = null;
 let popoverClickHandler = null;
+let popoverEscHandler = null;
 let popoverListenerTimer = null;
 
 // The project whose agents should be shown/edited: the active conversation's
@@ -247,6 +248,10 @@ function disposeActivePopover() {
     document.removeEventListener("click", popoverClickHandler);
     popoverClickHandler = null;
   }
+  if (popoverEscHandler) {
+    document.removeEventListener("keydown", popoverEscHandler);
+    popoverEscHandler = null;
+  }
   if (activePopover) {
     activePopover.dispose();
     activePopover = null;
@@ -279,25 +284,68 @@ function showAgentChat(def, btn) {
     html: true,
   });
   activePopover.show();
+  // Custom header: agent label on the left, a close ("×") button on the right.
+  // Built into the rendered header (not the title option) so the close button
+  // is the actual DOM node and its click handler stays wired.
+  const header = activePopover._getTipElement?.()?.querySelector?.(".popover-header");
+  if (header) {
+    header.classList.add("agent-chat-title");
+    header.replaceChildren();
+    const titleSpan = document.createElement("span");
+    titleSpan.className = "agent-chat-title-text";
+    titleSpan.textContent = `${def.icon} ${def.name}`;
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "btn-close agent-chat-close";
+    closeBtn.setAttribute("aria-label", "Close");
+    closeBtn.title = "Close (Esc)";
+    closeBtn.addEventListener("click", () => disposeActivePopover());
+    header.appendChild(titleSpan);
+    header.appendChild(closeBtn);
+  }
 
   // The result window is much wider than Bootstrap's default popover (4x,
   // clamped to the viewport by CSS). For leftmost agent buttons that can push
   // it past the right edge of the screen, so shift it left to keep it visible.
+  // A tall popover ("full screen height") can likewise overflow the top of the
+  // viewport, so shift it down to stay on screen.
   if (typeof activePopover._getTipElement === "function") {
     const tipEl = activePopover._getTipElement();
     const rect = tipEl.getBoundingClientRect();
-    const overflow = rect.right - (window.innerWidth - 8);
-    if (overflow > 0) {
-      tipEl.style.left = `${Math.max(8, rect.left - overflow)}px`;
+    const overflowRight = rect.right - (window.innerWidth - 8);
+    if (overflowRight > 0) {
+      tipEl.style.left = `${Math.max(8, rect.left - overflowRight)}px`;
+    }
+    const overflowTop = 8 - rect.top;
+    if (overflowTop > 0) {
+      tipEl.style.top = `${rect.top + overflowTop}px`;
     }
   }
 
   // Close on click outside; keep the chat so it can be viewed again.
   popoverClickHandler = (e) => {
-    if (!btn.contains(e.target) && !e.target.closest(".popover")) {
+    const insideElement = btn.contains(e.target) ||
+      (e.target && e.target.closest && e.target.closest(".popover"));
+    if (insideElement) return;
+    // A click that synchronously re-renders the thread (e.g. the "run" button)
+    // detaches the click target before the event bubbles here, so closest()
+    // above can no longer see the popover. Fall back to the click coordinates.
+    const tip = activePopover?._getTipElement?.();
+    if (tip) {
+      const r = tip.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right &&
+          e.clientY >= r.top && e.clientY <= r.bottom) return;
+    }
+    disposeActivePopover();
+  };
+
+  // Close on Escape.
+  popoverEscHandler = (e) => {
+    if (e.key === "Escape") {
       disposeActivePopover();
     }
   };
+  document.addEventListener("keydown", popoverEscHandler);
 
   // Let the opening click finish before listening for outside clicks.
   popoverListenerTimer = setTimeout(() => {
@@ -338,12 +386,11 @@ function buildAgentChatContent(def) {
   footer.className = "agent-chat-input";
   const ta = document.createElement("textarea");
   ta.className = "form-control agent-chat-textarea";
-  ta.rows = 2;
-  ta.placeholder = `Ask ${def.name}… (Enter to send, Shift+Enter for newline)`;
+  ta.rows = 1;
+  ta.placeholder = `Ask ${def.name}… (Enter to send)`;
   ta.dataset.role = "agent-chat-input";
-  autosizeTextarea(ta, 6);
   ta.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" || e.shiftKey) return;
+    if (e.key !== "Enter") return;
     e.preventDefault();
     submitAgentInput(def, ta);
   });
@@ -358,6 +405,39 @@ function buildAgentChatContent(def) {
 
   renderAgentChatInto(def, thread);
   return wrap;
+}
+
+// Update just one agent button in place to reflect its current state, without
+// rebuilding the whole bar. Used while an agent runs so the open chat popover
+// (anchored to the button) survives the re-render instead of being disposed.
+function updateAgentButton(def) {
+  const btn = agentButtons[def.id];
+  if (!btn) return;
+  const s = agentState[def.id];
+  btn.disabled = false;
+  btn.replaceChildren();
+  btn.textContent = def.icon;
+  if (!def.enabled) {
+    btn.className = "btn btn-sm btn-outline-secondary agent-off";
+    btn.title = `${def.name}: switched off — click to run`;
+    const offMark = document.createElement("span");
+    offMark.className = "agent-off-mark";
+    offMark.textContent = "✕";
+    offMark.setAttribute("aria-hidden", "true");
+    btn.appendChild(offMark);
+  } else if (s.pending) {
+    // Keep the agent's "active" highlight while it is running, so the state is
+    // visible even though the button is disabled.
+    btn.className = (agentHasTip(def) ? "btn btn-sm btn-warning fw-bold" : "btn btn-sm btn-outline-secondary");
+    btn.disabled = true;
+    btn.title = `${def.name}: analyzing…`;
+  } else if (agentHasChat(def)) {
+    btn.className = (agentHasTip(def) ? "btn btn-sm btn-warning fw-bold" : "btn btn-sm btn-outline-secondary");
+    btn.title = `${def.name}: click to chat`;
+  } else {
+    btn.className = "btn btn-sm btn-outline-secondary";
+    btn.title = `${def.name}: click to chat`;
+  }
 }
 
 // Re-render the thread inside the currently open popover for agent `def`.
@@ -407,10 +487,9 @@ function renderAgentChatMessage(def, m, index) {
     box.className = "agent-chat-user";
     const ta = document.createElement("textarea");
     ta.className = "form-control form-control-sm agent-chat-user-ta";
-    ta.rows = 2;
+    ta.rows = 1;
     ta.value = m.content || "";
     ta.placeholder = "Question";
-    autosizeTextarea(ta, 6);
     ta.addEventListener("input", () => {
       if (s.chat[index]) s.chat[index].content = ta.value;
     });
@@ -443,7 +522,6 @@ async function submitAgentInput(def, ta) {
   if (!s.chat) s.chat = [];
   s.chat.push({ role: "user", content: text });
   ta.value = "";
-  reapplyAutosize(ta);
   refreshAgentChat(def);
   await runAgentChat(def);
 }
@@ -467,7 +545,7 @@ async function runAgentChat(def) {
   const s = agentState[def.id];
   if (s.pending) return;
   s.pending = true;
-  renderAgentsBar();
+  updateAgentButton(def);
   refreshAgentChat(def);
 
   const project =
@@ -493,7 +571,7 @@ async function runAgentChat(def) {
     logError(`Agent ${def.name} failed`, error);
   } finally {
     s.pending = false;
-    renderAgentsBar();
+    updateAgentButton(def);
     refreshAgentChat(def);
   }
 }
