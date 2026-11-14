@@ -82,7 +82,7 @@ async function setConversationProvider(value) {
   const provider = (value || "").trim();
   const normalized = provider === "auto" ? "" : provider;
   state.conversationProvider = normalized;
-  if (!state.conversationId || !normalized) {
+  if (!state.conversationId) {
     renderAgentsBar();
     return;
   }
