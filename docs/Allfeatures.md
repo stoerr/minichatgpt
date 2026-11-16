@@ -152,9 +152,13 @@ spaeter wiederfinden moechten.
   wechselt dann kurzzeitig zu "Redo AI", um die KI-Version wiederherzustellen und zu vergleichen.
   Sobald man danach selbst im Canvas etwas aendert, wird "Redo AI" wieder zum bekannten "Undo AI".
 - Der Canvas-Editor hat zwei Darstellungen: Waehrend der Eingabe ist er eine Textarea; sobald er den
-  Fokus verliert (z. B. beim Klick in den Chat), wird der Inhalt als gerendertes Markdown angezeigt.
-  Ein Klick auf die gerenderte Ansicht (oder die Enter-Leertaste) wechselt zurueck in den Editor.
-  Beim Klick in die gerenderte Ansicht wird der Editor so gescrollt, dass der unter dem Klickpunkt
+  Fokus verliert (z. B. beim Klick in den Chat) und der Mauszeiger die Textarea fuer 3 Sekunden
+  verlassen hat, wird der Inhalt als gerendertes Markdown angezeigt. Solange der Zeiger noch ueber der
+  Textarea liegt (oder man wieder hineinklickt), bleibt der Editor aktiv, damit man seinen Text
+  ungestoert lesen kann.
+  Ein Doppelklick auf die gerenderte Ansicht wechselt zurueck in den Editor (ein einfacher Klick tut dies
+  nicht, damit man den Text einfach markieren und kopieren kann).
+  Beim Doppelklick in die gerenderte Ansicht wird der Editor so gescrollt, dass der unter dem Klickpunkt
   liegende Teil des Markdowns (auf Blockebene) ungefaehr unter der Mausposition bleibt, sodass man
   direkt an der richtigen Stelle weiterarbeiten kann. Dabei wird der Cursor in den angeklickten Block
   gesetzt (an die zum Klickpunkt passende Stelle im Quelltext). Da die Textarea lange Zeilen umbricht,
@@ -167,6 +171,12 @@ spaeter wiederfinden moechten.
 - Der "Print"-Button druckt ausschliesslich den Canvas-Inhalt: Es oeffnet sich ein eigenes Fenster mit
   dem gerenderten Markdown (mit sauberer Drucktypografie für Ueberschriften, Code, Blockzitate und
   Tabellen) und der Druckdialog des Browsers; nur der Canvas wird gedruckt, nicht die restliche Seite.
+- Der "History"-Button oeffnet eine Versionshistorie des Canvas: Je Version werden Versionsnummer, Autor
+  ("you" bei eigenen Bearbeitungen), Zeitpunkt sowie ein Vorschau-/Rohansicht-Umschalter und ein
+  "Restore"-Button angezeigt. "Restore" setzt den Canvas auf die gewaehlte Version zurueck (und speichert
+  sie direkt, ohne als ungespeichert zu markieren); ein "Clear history"-Button leert die Versionsliste.
+  Eine neue Version wird bei eigenen Bearbeitungen erzeugt, sobald die letzte Aenderung min. 20 s
+  zurueckliegt (KI-Aenderungen erzeugen immer eine neue Version).
 - Die Hoehe des Canvas-Editors startet bei 75% der Bildschirmhoehe (bzw. dem tatsaechlich
   verfuegbaren Platz, wenn weniger sichtbar ist) und laesst sich ueber einen Trennpunkt darunter
   mit der Maus/am Touchgeraet frei in der Hoehe verstellen (mind. 120 px).
