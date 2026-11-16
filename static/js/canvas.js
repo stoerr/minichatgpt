@@ -20,6 +20,10 @@ const CANVAS_MIN_HEIGHT_PX = 120;
 const CANVAS_BOTTOM_MARGIN_PX = 4;
 let canvasHeightPx = null;
 let canvasEditMode = false;
+// After blur the canvas returns to rendered markdown only once the pointer has
+// spent the last 3 seconds outside the textarea too. This timer fires that switch.
+let canvasViewCountdown = null;
+let canvasPointerInside = false;
 const CANVAS_MIN_WIDTH = 280;
 const CANVAS_MAX_WIDTH = 900;
 const CANVAS_KEYBOARD_STEP = 24;
@@ -184,6 +188,16 @@ function getCanvasDownloadModal() {
   return modalRefs.canvasDownload;
 }
 
+function getCanvasHistoryModal() {
+  if (!selectors.canvasHistoryModal || !window.bootstrap?.Modal) {
+    return null;
+  }
+  if (!modalRefs.canvasHistory) {
+    modalRefs.canvasHistory = new window.bootstrap.Modal(selectors.canvasHistoryModal);
+  }
+  return modalRefs.canvasHistory;
+}
+
 function getCanvasProjectId() {
   return state.conversationProjectId || state.selectedProjectId || null;
 }
@@ -260,6 +274,7 @@ function updateCanvasToggles() {
     selectors.canvasUploadBtn,
     selectors.canvasDownloadBtn,
     selectors.canvasPrintBtn,
+    selectors.canvasHistoryBtn,
     selectors.canvasDictateBtn,
   ].filter(Boolean);
   dependentButtons.forEach((button) => {
@@ -437,6 +452,11 @@ function showCanvasViewMode() {
 
 function showCanvasEditMode() {
   if (!selectors.canvasMarkdownView || !selectors.canvasEditor) return;
+  // Returning to edit cancels any pending "return to markdown" countdown.
+  if (canvasViewCountdown) {
+    clearTimeout(canvasViewCountdown);
+    canvasViewCountdown = null;
+  }
   canvasEditMode = true;
   selectors.canvasMarkdownView.hidden = true;
   selectors.canvasEditor.hidden = false;
@@ -897,6 +917,120 @@ async function submitCanvasUpload(event) {
   }
 }
 
+async function handleCanvasHistoryOpen() {
+  if (!state.conversationId) {
+    return;
+  }
+  try {
+    const versions = await apiRequest(`/conversations/${state.conversationId}/canvas/versions`);
+    renderCanvasHistory(versions || []);
+    getCanvasHistoryModal()?.show();
+  } catch (error) {
+    alertAndLogError(error, "Failed to load canvas history");
+  }
+}
+
+function renderCanvasHistory(versions) {
+  const list = selectors.canvasHistoryList;
+  const empty = selectors.canvasHistoryEmpty;
+  if (!list) {
+    return;
+  }
+  list.innerHTML = "";
+  if (empty) {
+    empty.hidden = versions.length > 0;
+  }
+  versions.forEach((version) => {
+    const card = document.createElement("div");
+    card.className = "border rounded p-2 canvas-history-item";
+    card.dataset.canvasVersion = String(version.version);
+
+    const header = document.createElement("div");
+    header.className = "d-flex justify-content-between align-items-center gap-2 flex-wrap mb-1";
+    const title = document.createElement("span");
+    title.className = "fw-semibold small";
+    title.textContent = `Version ${version.version}`;
+    const by = document.createElement("span");
+    by.className = "text-muted small";
+    by.textContent = version.updated_by === "user" ? "you" : version.updated_by;
+    const time = document.createElement("span");
+    time.className = "text-muted small";
+    time.textContent = version.updated_at ? ` · ${version.updated_at}` : "";
+    by.append(time);
+
+    const actions = document.createElement("div");
+    actions.className = "d-flex gap-1";
+    const previewBtn = document.createElement("button");
+    previewBtn.type = "button";
+    previewBtn.className = "btn btn-sm btn-outline-secondary";
+    previewBtn.textContent = "Preview";
+    const restoreBtn = document.createElement("button");
+    restoreBtn.type = "button";
+    restoreBtn.className = "btn btn-sm btn-outline-primary";
+    restoreBtn.textContent = "Restore";
+    restoreBtn.title = "Replace the current canvas with this version";
+    actions.append(previewBtn, restoreBtn);
+
+    header.append(title, by, actions);
+    card.appendChild(header);
+
+    const body = document.createElement("div");
+    body.className = "small text-body canvas-history-body";
+    body.dataset.markdown = version.canvas_markdown || "";
+    body.hidden = true;
+    body.textContent = version.canvas_markdown || "";
+    card.appendChild(body);
+
+    previewBtn.addEventListener("click", () => {
+      body.hidden = !body.hidden;
+      previewBtn.classList.toggle("active", !body.hidden);
+    });
+    restoreBtn.addEventListener("click", () => restoreCanvasVersion(version.version));
+
+    list.appendChild(card);
+  });
+}
+
+async function restoreCanvasVersion(version) {
+  if (!state.conversationId) {
+    return;
+  }
+  const modal = getCanvasHistoryModal();
+  if (!window.confirm(`Restore canvas to version ${version}? This replaces the current canvas content.`)) {
+    return;
+  }
+  try {
+    const payload = await apiRequest(
+      `/conversations/${state.conversationId}/canvas/versions/${version}/restore`,
+      { method: "POST" }
+    );
+    applyCanvasState(payload);
+    // The restore already saved this content server-side, so nothing is dirty.
+    lastSavedCanvasMarkdown = state.canvasMarkdown;
+    setCanvasDirty(false);
+    if (modal) {
+      modal.hide();
+    }
+  } catch (error) {
+    alertAndLogError(error, "Failed to restore canvas version");
+  }
+}
+
+async function clearCanvasHistory() {
+  if (!state.conversationId) {
+    return;
+  }
+  if (!window.confirm("Delete all recorded canvas versions? This cannot be undone.")) {
+    return;
+  }
+  try {
+    await apiRequest(`/conversations/${state.conversationId}/canvas/versions`, { method: "DELETE" });
+    renderCanvasHistory([]);
+  } catch (error) {
+    alertAndLogError(error, "Failed to clear canvas history");
+  }
+}
+
 async function updateCanvasDownloadPreview() {
   const projectId = getCanvasProjectId();
   const documentId = selectors.canvasDownloadSelect?.value || "";
@@ -1077,19 +1211,44 @@ export function initializeCanvasUi() {
   ensureCanvasInitialHeight();
 
   selectors.canvasEditor?.addEventListener("focus", showCanvasEditMode);
-  selectors.canvasEditor?.addEventListener("blur", showCanvasViewMode);
-  selectors.canvasMarkdownView?.addEventListener("click", (event) => {
+  // Switch back to rendered markdown only after the editor has blurred AND the
+  // pointer has stayed outside the textarea for 3 s (so a user reading their
+  // text with the mouse still over it isn't yanked to the rendered view).
+  const armCanvasViewCountdown = () => {
+    // Still focused -> don't arm (the user is actively editing).
+    if (document.activeElement === selectors.canvasEditor) return;
+    if (canvasViewCountdown) clearTimeout(canvasViewCountdown);
+    canvasViewCountdown = setTimeout(() => {
+      canvasViewCountdown = null;
+      showCanvasViewMode();
+    }, 3000);
+  };
+  selectors.canvasEditor?.addEventListener("blur", () => {
+    // Only start the clock once the pointer is outside the textarea too; if it is
+    // still over the textarea, pointerleave will arm it when it leaves.
+    if (!canvasPointerInside) armCanvasViewCountdown();
+  });
+  selectors.canvasEditor?.addEventListener("pointerleave", () => {
+    canvasPointerInside = false;
+    armCanvasViewCountdown();
+  });
+  // Pointer back over the textarea pauses the countdown until it leaves again.
+  selectors.canvasEditor?.addEventListener("pointerenter", () => {
+    canvasPointerInside = true;
+    if (canvasViewCountdown) {
+      clearTimeout(canvasViewCountdown);
+      canvasViewCountdown = null;
+    }
+  });
+  // The rendered markdown becomes an editable textarea only on double-click, so a
+  // single click can be used to select/copy text without yanking the view into the
+  // editor. (Single click or focusing the view does NOT enter edit mode.)
+  selectors.canvasMarkdownView?.addEventListener("dblclick", (event) => {
     const block = event.target?.closest?.("[data-srcline]");
     const line = block ? Number(block.getAttribute("data-srcline")) : NaN;
     const endLine = block ? Number(block.getAttribute("data-srcline-end")) : NaN;
     showCanvasEditMode();
     if (Number.isFinite(line)) scrollCanvasToSourceLine(line, endLine, event.clientY, block);
-  });
-  selectors.canvasMarkdownView?.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      showCanvasEditMode();
-    }
   });
 
   if (canvasVisibilityObserver) {
@@ -1117,6 +1276,8 @@ export function initializeCanvasUi() {
   selectors.canvasUploadBtn?.addEventListener("click", handleCanvasUploadOpen);
   selectors.canvasDownloadBtn?.addEventListener("click", handleCanvasDownloadOpen);
   selectors.canvasPrintBtn?.addEventListener("click", handleCanvasPrint);
+  selectors.canvasHistoryBtn?.addEventListener("click", handleCanvasHistoryOpen);
+  selectors.canvasHistoryClearBtn?.addEventListener("click", clearCanvasHistory);
   selectors.canvasEditor?.addEventListener("input", handleCanvasInput);
   selectors.canvasDictateBtn?.addEventListener("click", handleCanvasDictation);
   selectors.canvasUploadForm?.addEventListener("submit", submitCanvasUpload);

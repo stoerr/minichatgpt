@@ -1,5 +1,7 @@
 package net.stoerr.minichatgpt.service;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -14,10 +16,12 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import net.stoerr.minichatgpt.model.CanvasVersionEntity;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MemoryScope;
 import net.stoerr.minichatgpt.model.MessageEntity;
 import net.stoerr.minichatgpt.model.ProjectEntity;
+import net.stoerr.minichatgpt.repository.CanvasVersionRepository;
 import net.stoerr.minichatgpt.repository.ConversationRepository;
 import net.stoerr.minichatgpt.repository.MessageRepository;
 import org.springframework.http.HttpStatus;
@@ -34,15 +38,27 @@ public class ConversationService {
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
     private final ProjectService projectService;
+    private final CanvasVersionRepository canvasVersionRepository;
+    private final Clock clock;
+
+    /**
+     * A user (non-AI) canvas edit only becomes a version point once this much time has passed since
+     * the last recorded version, collapsing the 600&nbsp;ms autosave bursts into a single point.
+     */
+    private static final Duration CANVAS_VERSION_GAP = Duration.ofSeconds(20);
 
     public ConversationService(
             ConversationRepository conversationRepository,
             MessageRepository messageRepository,
-            ProjectService projectService
+            ProjectService projectService,
+            CanvasVersionRepository canvasVersionRepository,
+            Clock clock
     ) {
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.projectService = projectService;
+        this.canvasVersionRepository = canvasVersionRepository;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -222,12 +238,18 @@ public class ConversationService {
     @Transactional
     public ConversationEntity updateCanvas(String conversationId, String markdown, String updatedBy) {
         ConversationEntity conversation = getConversationOrThrow(conversationId);
-        Instant now = Support.now();
-        conversation.setCanvasMarkdown(markdown == null ? "" : markdown);
+        Instant now = clock.instant();
+        String newMarkdown = markdown == null ? "" : markdown;
+        boolean changed = !Objects.equals(conversation.getCanvasMarkdown(), newMarkdown);
+        conversation.setCanvasMarkdown(newMarkdown);
         conversation.setCanvasUpdatedAt(now);
         conversation.setCanvasUpdatedBy(updatedBy);
         conversation.setUpdatedAt(now);
-        return conversationRepository.save(conversation);
+        ConversationEntity saved = conversationRepository.save(conversation);
+        if (changed) {
+            recordCanvasVersionIfConscious(conversationId, newMarkdown, updatedBy, now);
+        }
+        return saved;
     }
 
     @Transactional
@@ -256,6 +278,61 @@ public class ConversationService {
             conversation.setUpdatedAt(now);
             conversationRepository.save(conversation);
         }
+    }
+
+    /**
+     * Records a canvas version ("conscious point") if the change warrants one. AI/assistant edits
+     * are always recorded; user edits only after a typed-gap since the last recorded version, so
+     * rapid autosave bursts collapse into a single point.
+     */
+    private void recordCanvasVersionIfConscious(String conversationId, String markdown, String updatedBy, Instant now) {
+        CanvasVersionEntity previous = canvasVersionRepository
+                .findTopByConversationIdOrderByVersionDesc(conversationId)
+                .orElse(null);
+        boolean conscious = previous == null
+                || !"user".equals(updatedBy)
+                || Duration.between(previous.getCreatedAt(), now).compareTo(CANVAS_VERSION_GAP) >= 0;
+        if (!conscious) {
+            return;
+        }
+        int nextVersion = previous == null ? 1 : previous.getVersion() + 1;
+        CanvasVersionEntity entity = new CanvasVersionEntity();
+        entity.setConversationId(conversationId);
+        entity.setVersion(nextVersion);
+        entity.setCanvasMarkdown(markdown);
+        entity.setUpdatedBy(updatedBy);
+        entity.setCreatedAt(now);
+        canvasVersionRepository.save(entity);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CanvasVersionEntity> listCanvasVersions(String conversationId) {
+        getConversationOrThrow(conversationId);
+        return canvasVersionRepository.findByConversationIdOrderByVersionDesc(conversationId);
+    }
+
+    @Transactional(readOnly = true)
+    public CanvasVersionEntity getCanvasVersionOrThrow(String conversationId, int version) {
+        getConversationOrThrow(conversationId);
+        return canvasVersionRepository.findByConversationIdAndVersion(conversationId, version)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Canvas version not found"));
+    }
+
+    /**
+     * Restores a recorded canvas version as the current working version. The restored content is
+     * written back and recorded as a new version point, so history itself is never rewritten.
+     */
+    @Transactional
+    public ConversationEntity restoreCanvasVersion(String conversationId, int version) {
+        CanvasVersionEntity versionEntity = getCanvasVersionOrThrow(conversationId, version);
+        String updatedBy = versionEntity.getUpdatedBy().startsWith("ai:") ? "ai:restore" : "user";
+        return updateCanvas(conversationId, versionEntity.getCanvasMarkdown(), updatedBy);
+    }
+
+    @Transactional
+    public void clearCanvasHistory(String conversationId) {
+        getConversationOrThrow(conversationId);
+        canvasVersionRepository.deleteByConversationId(conversationId);
     }
 
     @Transactional

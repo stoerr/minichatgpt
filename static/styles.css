@@ -1512,6 +1512,36 @@ main.container-fluid {
   filter: invert(1) grayscale(1) brightness(1.6);
 }
 
+/* Standard Bootstrap modals keep Bootstrap's white default in night mode,
+   which makes dialogs unreadable. Theme them for the dark palette. */
+.night-mode .modal-content {
+  background-color: var(--panel-bg);
+  color: var(--text);
+  border-color: var(--border);
+}
+.night-mode .modal-header {
+  border-bottom-color: var(--border);
+}
+.night-mode .modal-footer {
+  border-top-color: var(--border);
+}
+.night-mode .modal .btn-close {
+  filter: invert(1) grayscale(1) brightness(1.6);
+}
+
+/* Canvas version history cards + raw preview in the history dialog. */
+.night-mode .canvas-history-item {
+  background-color: #071018;
+  color: var(--text);
+  border-color: var(--border) !important;
+}
+.night-mode .canvas-history-body {
+  color: var(--text) !important;
+  background-color: #0b1420;
+  border-left: 3px solid var(--border);
+  white-space: pre-wrap;
+}
+
 /* A switched-off agent in the agent bar: dim the coloured emoji icon to grey
    and overlay a small ✕ mark, so "off" reads clearly against an enabled agent
    that is merely idle (full-colour outline button). */

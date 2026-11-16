@@ -3,6 +3,7 @@ package net.stoerr.minichatgpt.controller;
 import jakarta.validation.Valid;
 import java.util.List;
 import net.stoerr.minichatgpt.dto.CanvasStateDto;
+import net.stoerr.minichatgpt.dto.CanvasVersionDto;
 import net.stoerr.minichatgpt.dto.CanvasDocumentLoadRequestDto;
 import net.stoerr.minichatgpt.dto.CanvasDocumentUploadRequestDto;
 import net.stoerr.minichatgpt.dto.CanvasUpdateRequestDto;
@@ -21,6 +22,7 @@ import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import net.stoerr.minichatgpt.mapper.ApiTimeMapper;
 import net.stoerr.minichatgpt.mapper.ConversationMapper;
 import net.stoerr.minichatgpt.mapper.DocumentMapper;
+import net.stoerr.minichatgpt.model.CanvasVersionEntity;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.DocumentEntity;
 import net.stoerr.minichatgpt.service.ConversationService;
@@ -128,6 +130,35 @@ public class ConversationController {
         ));
     }
 
+    @GetMapping("/api/conversations/{conversationId}/canvas/versions")
+    public List<CanvasVersionDto> listCanvasVersions(@PathVariable String conversationId) {
+        return conversationService.listCanvasVersions(conversationId).stream()
+                .map(this::canvasVersion)
+                .toList();
+    }
+
+    @GetMapping("/api/conversations/{conversationId}/canvas/versions/{version}")
+    public CanvasVersionDto getCanvasVersion(
+            @PathVariable String conversationId,
+            @PathVariable int version
+    ) {
+        return canvasVersion(conversationService.getCanvasVersionOrThrow(conversationId, version));
+    }
+
+    @PostMapping("/api/conversations/{conversationId}/canvas/versions/{version}/restore")
+    public CanvasStateDto restoreCanvasVersion(
+            @PathVariable String conversationId,
+            @PathVariable int version
+    ) {
+        return canvasState(conversationService.restoreCanvasVersion(conversationId, version));
+    }
+
+    @DeleteMapping("/api/conversations/{conversationId}/canvas/versions")
+    public ResponseEntity<Void> clearCanvasHistory(@PathVariable String conversationId) {
+        conversationService.clearCanvasHistory(conversationId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/api/conversations/{conversationId}/rename")
     public ResponseEntity<Void> renameConversation(@PathVariable String conversationId, @Valid @RequestBody RenameConversationRequestDto payload) {
         conversationService.renameConversation(conversationId, payload.title());
@@ -224,6 +255,15 @@ public class ConversationController {
                 timeMapper.format(conversation.getCanvasUpdatedAt()),
                 conversation.getCanvasUpdatedBy(),
                 linkedDocument == null ? null : documentMapper.toLinked(linkedDocument)
+        );
+    }
+
+    private CanvasVersionDto canvasVersion(CanvasVersionEntity version) {
+        return new CanvasVersionDto(
+                version.getVersion(),
+                version.getUpdatedBy(),
+                timeMapper.format(version.getCreatedAt()),
+                version.getCanvasMarkdown()
         );
     }
 }

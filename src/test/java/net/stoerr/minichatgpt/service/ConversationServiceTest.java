@@ -6,19 +6,23 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import net.stoerr.minichatgpt.model.CanvasVersionEntity;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MemoryScope;
 import net.stoerr.minichatgpt.model.MessageEntity;
 import net.stoerr.minichatgpt.model.ProjectEntity;
+import net.stoerr.minichatgpt.repository.CanvasVersionRepository;
 import net.stoerr.minichatgpt.repository.ConversationRepository;
 import net.stoerr.minichatgpt.repository.MessageRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -36,11 +40,17 @@ class ConversationServiceTest {
     @Mock
     private ProjectService projectService;
 
+    @Mock
+    private CanvasVersionRepository canvasVersionRepository;
+
+    private Clock clock;
+
     private ConversationService conversationService;
 
     @BeforeEach
     void setUp() {
-        conversationService = new ConversationService(conversationRepository, messageRepository, projectService);
+        clock = Clock.systemUTC();
+        conversationService = new ConversationService(conversationRepository, messageRepository, projectService, canvasVersionRepository, clock);
     }
 
     @Test
@@ -226,5 +236,111 @@ class ConversationServiceTest {
         message.setToolCalls(List.of());
         message.setCreatedAt(Instant.parse("2026-01-01T00:00:00Z"));
         return message;
+    }
+
+    private ConversationService serviceWith(Clock testClock) {
+        return new ConversationService(conversationRepository, messageRepository, projectService, canvasVersionRepository, testClock);
+    }
+
+    private CanvasVersionEntity canvasVersion(int version, Instant createdAt) {
+        CanvasVersionEntity entity = new CanvasVersionEntity();
+        entity.setId((long) version);
+        entity.setVersion(version);
+        entity.setCanvasMarkdown("v" + version);
+        entity.setUpdatedBy("user");
+        entity.setCreatedAt(createdAt);
+        return entity;
+    }
+
+    @Test
+    void canvasVersionRecordedForFirstSave() {
+        Instant t = Instant.parse("2026-01-01T10:00:00Z");
+        ConversationEntity conversation = conversation("conversation-1", 1L);
+        when(conversationRepository.findWithProjectById("conversation-1")).thenReturn(Optional.of(conversation));
+        when(conversationRepository.save(any(ConversationEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(canvasVersionRepository.findTopByConversationIdOrderByVersionDesc("conversation-1")).thenReturn(Optional.empty());
+        when(canvasVersionRepository.save(any(CanvasVersionEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        conversationService = serviceWith(Clock.fixed(t, java.time.ZoneOffset.UTC));
+        conversationService.updateCanvas("conversation-1", "# draft", "user");
+
+        ArgumentCaptor<CanvasVersionEntity> captor = ArgumentCaptor.forClass(CanvasVersionEntity.class);
+        verify(canvasVersionRepository).save(captor.capture());
+        assertThat(captor.getValue().getVersion()).isEqualTo(1);
+        assertThat(captor.getValue().getCanvasMarkdown()).isEqualTo("# draft");
+        assertThat(captor.getValue().getCreatedAt()).isEqualTo(t);
+    }
+
+    @Test
+    void userEditsWithinGapCollapseIntoPreviousVersion() {
+        Instant t = Instant.parse("2026-01-01T10:00:00Z");
+        ConversationEntity conversation = conversation("conversation-1", 1L);
+        when(conversationRepository.findWithProjectById("conversation-1")).thenReturn(Optional.of(conversation));
+        when(conversationRepository.save(any(ConversationEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(canvasVersionRepository.findTopByConversationIdOrderByVersionDesc("conversation-1"))
+                .thenReturn(Optional.of(canvasVersion(1, t)));
+
+        conversationService = serviceWith(Clock.fixed(t, java.time.ZoneOffset.UTC));
+        conversation.setCanvasMarkdown("first draft");
+        conversation.setCanvasUpdatedAt(t);
+        // Same instant -> no 20 s gap, so this user edit must NOT create a new version.
+        conversationService.updateCanvas("conversation-1", "first draft, then more typing", "user");
+
+        verify(canvasVersionRepository, org.mockito.Mockito.never()).save(any(CanvasVersionEntity.class));
+    }
+
+    @Test
+    void userEditsAfterGapCreateNewVersion() {
+        Instant t = Instant.parse("2026-01-01T10:00:00Z");
+        ConversationEntity conversation = conversation("conversation-1", 1L);
+        when(conversationRepository.findWithProjectById("conversation-1")).thenReturn(Optional.of(conversation));
+        when(conversationRepository.save(any(ConversationEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(canvasVersionRepository.findTopByConversationIdOrderByVersionDesc("conversation-1"))
+                .thenReturn(Optional.of(canvasVersion(1, t)));
+        when(canvasVersionRepository.save(any(CanvasVersionEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        conversationService = serviceWith(Clock.fixed(t.plusSeconds(21), java.time.ZoneOffset.UTC));
+        conversation.setCanvasMarkdown("first draft");
+        conversationService.updateCanvas("conversation-1", "first draft, edited later", "user");
+
+        ArgumentCaptor<CanvasVersionEntity> captor = ArgumentCaptor.forClass(CanvasVersionEntity.class);
+        verify(canvasVersionRepository).save(captor.capture());
+        assertThat(captor.getValue().getVersion()).isEqualTo(2);
+        assertThat(captor.getValue().getUpdatedBy()).isEqualTo("user");
+    }
+
+    @Test
+    void aiEditAlwaysCreatesNewVersionEvenWithinGap() {
+        Instant t = Instant.parse("2026-01-01T10:00:00Z");
+        ConversationEntity conversation = conversation("conversation-1", 1L);
+        when(conversationRepository.findWithProjectById("conversation-1")).thenReturn(Optional.of(conversation));
+        when(conversationRepository.save(any(ConversationEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(canvasVersionRepository.findTopByConversationIdOrderByVersionDesc("conversation-1"))
+                .thenReturn(Optional.of(canvasVersion(1, t)));
+        when(canvasVersionRepository.save(any(CanvasVersionEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        conversationService = serviceWith(Clock.fixed(t, java.time.ZoneOffset.UTC));
+        conversation.setCanvasMarkdown("first draft");
+        conversationService.updateCanvas("conversation-1", "first draft rewritten by AI", "assistant");
+
+        ArgumentCaptor<CanvasVersionEntity> captor = ArgumentCaptor.forClass(CanvasVersionEntity.class);
+        verify(canvasVersionRepository).save(captor.capture());
+        assertThat(captor.getValue().getVersion()).isEqualTo(2);
+        assertThat(captor.getValue().getUpdatedBy()).isEqualTo("assistant");
+    }
+
+    @Test
+    void unchangedCanvasDoesNotRecordVersion() {
+        Instant t = Instant.parse("2026-01-01T10:00:00Z");
+        ConversationEntity conversation = conversation("conversation-1", 1L);
+        when(conversationRepository.findWithProjectById("conversation-1")).thenReturn(Optional.of(conversation));
+        when(conversationRepository.save(any(ConversationEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        conversationService = serviceWith(Clock.fixed(t, java.time.ZoneOffset.UTC));
+        conversation.setCanvasUpdatedAt(t.plusSeconds(21));
+        conversationService.updateCanvas("conversation-1", conversation.getCanvasMarkdown(), "user");
+
+        verify(canvasVersionRepository, org.mockito.Mockito.never()).findTopByConversationIdOrderByVersionDesc(any());
+        verify(canvasVersionRepository, org.mockito.Mockito.never()).save(any(CanvasVersionEntity.class));
     }
 }
