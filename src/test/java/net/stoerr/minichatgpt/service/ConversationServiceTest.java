@@ -343,4 +343,48 @@ class ConversationServiceTest {
         verify(canvasVersionRepository, org.mockito.Mockito.never()).findTopByConversationIdOrderByVersionDesc(any());
         verify(canvasVersionRepository, org.mockito.Mockito.never()).save(any(CanvasVersionEntity.class));
     }
+
+    @Test
+    void restoreCanvasVersionImplicitlySavesCurrentStateFirst() {
+        Instant t = Instant.parse("2026-01-01T10:00:00Z");
+        ConversationEntity conversation = conversation("conversation-1", 1L);
+        conversation.setCanvasMarkdown("unsaved work");
+        conversation.setCanvasUpdatedBy("user");
+        when(conversationRepository.findWithProjectById("conversation-1")).thenReturn(Optional.of(conversation));
+        when(conversationRepository.save(any(ConversationEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(canvasVersionRepository.findByConversationIdAndVersion("conversation-1", 2))
+                .thenReturn(Optional.of(canvasVersion(2, t)));
+        when(canvasVersionRepository.findTopByConversationIdOrderByVersionDesc("conversation-1"))
+                .thenReturn(Optional.of(canvasVersion(1, t)));
+
+        conversationService = serviceWith(Clock.fixed(t, java.time.ZoneOffset.UTC));
+        conversationService.restoreCanvasVersion("conversation-1", 2);
+
+        // The current working state is implicitly saved as a new version before the
+        // restore overwrites it.
+        ArgumentCaptor<CanvasVersionEntity> captor = ArgumentCaptor.forClass(CanvasVersionEntity.class);
+        verify(canvasVersionRepository).save(captor.capture());
+        assertThat(captor.getValue().getCanvasMarkdown()).isEqualTo("unsaved work");
+        assertThat(captor.getValue().getVersion()).isEqualTo(2);
+        // The restore target becomes the current canvas.
+        assertThat(conversation.getCanvasMarkdown()).isEqualTo("v2");
+    }
+
+    @Test
+    void restoreCanvasVersionSkipsImplicitSaveWhenCurrentStateMatchesTarget() {
+        Instant t = Instant.parse("2026-01-01T10:00:00Z");
+        ConversationEntity conversation = conversation("conversation-1", 1L);
+        conversation.setCanvasMarkdown("v2");
+        when(conversationRepository.findWithProjectById("conversation-1")).thenReturn(Optional.of(conversation));
+        when(conversationRepository.save(any(ConversationEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(canvasVersionRepository.findByConversationIdAndVersion("conversation-1", 2))
+                .thenReturn(Optional.of(canvasVersion(2, t)));
+
+        conversationService = serviceWith(Clock.fixed(t, java.time.ZoneOffset.UTC));
+        // Canvas already equals the restore target -> nothing to implicitly save.
+        conversationService.restoreCanvasVersion("conversation-1", 2);
+
+        verify(canvasVersionRepository, org.mockito.Mockito.never()).save(any(CanvasVersionEntity.class));
+        assertThat(conversation.getCanvasMarkdown()).isEqualTo("v2");
+    }
 }

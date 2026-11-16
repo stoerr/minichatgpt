@@ -173,7 +173,8 @@ spaeter wiederfinden moechten.
   Tabellen) und der Druckdialog des Browsers; nur der Canvas wird gedruckt, nicht die restliche Seite.
 - Der "History"-Button oeffnet eine Versionshistorie des Canvas: Je Version werden Versionsnummer, Autor
   ("you" bei eigenen Bearbeitungen), Zeitpunkt sowie ein Vorschau-/Rohansicht-Umschalter und ein
-  "Restore"-Button angezeigt. "Restore" setzt den Canvas auf die gewaehlte Version zurueck (und speichert
+  "Restore"-Button angezeigt. "Restore" speichert zunaechst den aktuellen Arbeitsstand implizit als neue
+  Version (so geht nichts verloren) und setzt den Canvas dann auf die gewaehlte Version zurueck (und speichert
   sie direkt, ohne als ungespeichert zu markieren); ein "Clear history"-Button leert die Versionsliste.
   Eine neue Version wird bei eigenen Bearbeitungen erzeugt, sobald die letzte Aenderung min. 20 s
   zurueckliegt (KI-Aenderungen erzeugen immer eine neue Version).
