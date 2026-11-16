@@ -295,6 +295,14 @@ public class ConversationService {
         if (!conscious) {
             return;
         }
+        recordCanvasVersion(conversationId, markdown, updatedBy, now);
+    }
+
+    /** Always records a canvas version as a fresh point, without a typed-gap check. */
+    private void recordCanvasVersion(String conversationId, String markdown, String updatedBy, Instant now) {
+        CanvasVersionEntity previous = canvasVersionRepository
+                .findTopByConversationIdOrderByVersionDesc(conversationId)
+                .orElse(null);
         int nextVersion = previous == null ? 1 : previous.getVersion() + 1;
         CanvasVersionEntity entity = new CanvasVersionEntity();
         entity.setConversationId(conversationId);
@@ -319,12 +327,22 @@ public class ConversationService {
     }
 
     /**
-     * Restores a recorded canvas version as the current working version. The restored content is
-     * written back and recorded as a new version point, so history itself is never rewritten.
+     * Restores a recorded canvas version as the current working version. The current working state
+     * is implicitly saved as a new version point first (so restoring never discards it), then the
+     * restored content is written back and recorded as a new version point — history is never
+     * rewritten.
      */
     @Transactional
     public ConversationEntity restoreCanvasVersion(String conversationId, int version) {
         CanvasVersionEntity versionEntity = getCanvasVersionOrThrow(conversationId, version);
+        ConversationEntity conversation = getConversationOrThrow(conversationId);
+        // Implicit save of the current working state before it is overwritten.
+        Instant now = clock.instant();
+        String currentMarkdown = conversation.getCanvasMarkdown();
+        if (currentMarkdown != null && !currentMarkdown.isBlank()
+                && !Objects.equals(currentMarkdown, versionEntity.getCanvasMarkdown())) {
+            recordCanvasVersion(conversationId, currentMarkdown, conversation.getCanvasUpdatedBy(), now);
+        }
         String updatedBy = versionEntity.getUpdatedBy().startsWith("ai:") ? "ai:restore" : "user";
         return updateCanvas(conversationId, versionEntity.getCanvasMarkdown(), updatedBy);
     }
