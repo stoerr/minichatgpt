@@ -396,6 +396,7 @@ let talkTtsResumeTimer = null;
 let talkVadAudioContext = null;
 let talkVadSource = null;
 let talkVadProcessor = null;
+let talkVadWorklet = null;
 let talkVadGain = null;
 let talkLastInterruptAt = 0;
 
@@ -490,6 +491,159 @@ function getTalkVadSilenceFramesToStop() {
   return Math.max(1, Math.round(pauseMs / TALK_VAD_FRAME_MS));
 }
 
+/**
+ * Spin up the AudioWorklet that does the anti-alias low-pass + decimation to 16 kHz +
+ * int16 conversion off the main thread, and route its PCM through processTalkVadPcm on
+ * the main thread. Returns false (and cleans up) when AudioWorklet is unavailable, in
+ * which case the caller may fall back to a main-thread ScriptProcessor.
+ */
+async function setupTalkVadWorklet(audioContext) {
+  try {
+    await audioContext.audioWorklet.addModule("/static/js/talk-vad-processor.js");
+    talkVadWorklet = new AudioWorkletNode(audioContext, "talk-vad", {
+      numberOfInputs: 1,
+      numberOfOutputs: 0,
+    });
+    talkVadWorklet.port.onmessage = (event) => {
+      processTalkVadPcm(event.data);
+    };
+    talkVadSource.connect(talkVadWorklet);
+    return true;
+  } catch (error) {
+    console.warn("AudioWorklet unavailable, falling back to ScriptProcessor", error);
+    if (talkVadWorklet) {
+      talkVadWorklet.disconnect();
+      talkVadWorklet = null;
+    }
+    return false;
+  }
+}
+
+/**
+ * Main-thread tail of the VAD capture pipeline. `pcm` is a 16 kHz int16 frame (both the
+ * AudioWorklet and the ScriptProcessor fallback hand it already downsampled + int16), which
+ * is fed frame-by-frame to the WebRTC GMM VAD. This body owns all the VAD decision logic
+ * that depends on main-thread state (state, the WASM module, timers, recorder).
+ */
+function processTalkVadPcm(pcm) {
+  if (!state.talkModeEnabled || state.talkPausedForTts) {
+    return;
+  }
+  if (state.ttsSpeaking || Date.now() < talkTtsCooldownUntil) {
+    if (state.talkRecorder) {
+      state.talkRecorderDiscard = true;
+      stopTalkRecorder(false);
+    }
+    state.talkVadSpeechActive = false;
+    state.talkUserSpeaking = false;
+    clearTalkSpeechTimers();
+    return;
+  }
+  if (!talkVadModule || !talkVadHandle || !talkVadFramePtr) {
+    return;
+  }
+  for (let i = 0; i < pcm.length; i += 1) {
+    talkVadSamples.push(pcm[i]);
+  }
+  while (talkVadSamples.length - talkVadSampleOffset >= TALK_VAD_FRAME_SIZE) {
+    const frame = talkVadSamples.slice(
+      talkVadSampleOffset,
+      talkVadSampleOffset + TALK_VAD_FRAME_SIZE
+    );
+    talkVadSampleOffset += TALK_VAD_FRAME_SIZE;
+    talkVadModule.HEAP16.set(frame, talkVadFramePtr / 2);
+    const result = talkVadModule.Process(
+      talkVadHandle,
+      TALK_VAD_SAMPLE_RATE,
+      talkVadFramePtr,
+      TALK_VAD_FRAME_SIZE
+    );
+    let isSpeech = result > 0;
+    // Energy gate: a near-silent frame (RMS below the noise floor) is never "speech"
+    // even if the GMM VAD tags it, so the assistant's echoed TTS cannot start a bogus
+    // utterance or trigger a barge-in. RMS computed on the int16 frame, threshold scaled
+    // from the float TALK_VAD_MIN_FRAME_RMS.
+    if (isSpeech) {
+      let frameSum = 0;
+      for (let s = 0; s < frame.length; s += 1) {
+        frameSum += frame[s] * frame[s];
+      }
+      const rms = Math.sqrt(frameSum / frame.length);
+      if (rms < TALK_VAD_MIN_FRAME_RMS * 0x7fff) {
+        isSpeech = false;
+      }
+    }
+    if (isSpeech) {
+      talkVadLastSpeechAt = Date.now();
+      talkVadSpeechFrames += 1;
+      talkVadSilenceFrames = 0;
+    } else {
+      talkVadSilenceFrames += 1;
+      talkVadSpeechFrames = Math.max(0, talkVadSpeechFrames - 1);
+    }
+    if (talkVadSpeechFrames >= TALK_VAD_SPEECH_FRAMES_TO_START) {
+      if (!state.talkVadSpeechActive) {
+        state.talkVadSpeechActive = true;
+        state.talkInterruptionSent = false;
+        state.talkSpeechStartAt = Date.now();
+        clearTalkSpeechTimers();
+        state.talkSpeechTimer = setTimeout(() => {
+          if (state.talkVadSpeechActive) {
+            handleTalkInterruptionThreshold();
+          }
+        }, TALK_VAD_SPEAKING_UI_DELAY_MS);
+        if (!talkVadSpeakingUiTimer) {
+          talkVadSpeakingUiTimer = setTimeout(() => {
+            if (state.talkVadSpeechActive) {
+              state.talkUserSpeaking = true;
+              updateTalkStatusUi();
+            }
+            talkVadSpeakingUiTimer = null;
+          }, TALK_VAD_SPEAKING_UI_DELAY_MS);
+        }
+      }
+      if (!state.talkRecorder) {
+        startTalkRecorder();
+      }
+    } else if (talkVadSilenceFrames >= getTalkVadSilenceFramesToStop()) {
+      if (state.talkRecorder) {
+        stopTalkRecorder(true);
+      }
+      if (state.talkVadSpeechActive || state.talkUserSpeaking) {
+        state.talkVadSpeechActive = false;
+        state.talkUserSpeaking = false;
+        clearTalkSpeechTimers();
+        if (talkVadSpeakingUiTimer) {
+          clearTimeout(talkVadSpeakingUiTimer);
+          talkVadSpeakingUiTimer = null;
+        }
+      }
+      talkVadSpeechFrames = 0;
+    }
+  }
+  if (
+    state.talkVadSpeechActive &&
+    talkVadLastSpeechAt &&
+    Date.now() - talkVadLastSpeechAt > TALK_VAD_SILENCE_TIMEOUT_MS
+  ) {
+    if (state.talkRecorder) {
+      stopTalkRecorder(true);
+    }
+    state.talkVadSpeechActive = false;
+    state.talkUserSpeaking = false;
+    clearTalkSpeechTimers();
+    if (talkVadSpeakingUiTimer) {
+      clearTimeout(talkVadSpeakingUiTimer);
+      talkVadSpeakingUiTimer = null;
+    }
+  }
+  if (talkVadSampleOffset > 4096) {
+    talkVadSamples = talkVadSamples.slice(talkVadSampleOffset);
+    talkVadSampleOffset = 0;
+  }
+  updateTalkStatusUi();
+}
+
 async function startTalkRecorder() {
   if (state.talkRecorder) return;
   if (typeof MediaRecorder === "undefined") {
@@ -564,139 +718,35 @@ async function startTalkVad() {
   const audioContext = new AudioContextCtor();
   talkVadAudioContext = audioContext;
   talkVadSource = audioContext.createMediaStreamSource(stream);
-  talkVadProcessor = audioContext.createScriptProcessor(4096, 1, 1);
-  talkVadGain = audioContext.createGain();
-  talkVadGain.gain.value = 0;
-  talkVadSource.connect(talkVadProcessor);
-  talkVadProcessor.connect(talkVadGain);
-  talkVadGain.connect(audioContext.destination);
   state.talkVadActive = true;
   talkVadStarting = false;
   state.talkPausedForTts = false;
   resetTalkVadState();
-  talkVadProcessor.onaudioprocess = (event) => {
-    if (!state.talkModeEnabled || state.talkPausedForTts) {
-      return;
-    }
-    if (state.ttsSpeaking || Date.now() < talkTtsCooldownUntil) {
-      if (state.talkRecorder) {
-        state.talkRecorderDiscard = true;
-        stopTalkRecorder(false);
-      }
-      state.talkVadSpeechActive = false;
-      state.talkUserSpeaking = false;
-      clearTalkSpeechTimers();
-      return;
-    }
-    if (!talkVadModule || !talkVadHandle || !talkVadFramePtr) {
-      return;
-    }
-    const input = event.inputBuffer.getChannelData(0);
-    const downsampled = downsampleToVadRate(input, event.inputBuffer.sampleRate);
-    const pcm = floatToInt16(downsampled);
-    for (let i = 0; i < pcm.length; i += 1) {
-      talkVadSamples.push(pcm[i]);
-    }
-    while (talkVadSamples.length - talkVadSampleOffset >= TALK_VAD_FRAME_SIZE) {
-      const frame = talkVadSamples.slice(
-        talkVadSampleOffset,
-        talkVadSampleOffset + TALK_VAD_FRAME_SIZE
-      );
-      talkVadSampleOffset += TALK_VAD_FRAME_SIZE;
-      talkVadModule.HEAP16.set(frame, talkVadFramePtr / 2);
-      const result = talkVadModule.Process(
-        talkVadHandle,
-        TALK_VAD_SAMPLE_RATE,
-        talkVadFramePtr,
-        TALK_VAD_FRAME_SIZE
-      );
-      let isSpeech = result > 0;
-      // Energy gate: a near-silent frame (RMS below the noise floor) is never "speech"
-      // even if the GMM VAD tags it, so the assistant's echoed TTS cannot start a bogus
-      // utterance or trigger a barge-in. RMS computed on the int16 frame, threshold scaled
-      // from the float TALK_VAD_MIN_FRAME_RMS.
-      if (isSpeech) {
-        let frameSum = 0;
-        for (let s = 0; s < frame.length; s += 1) {
-          frameSum += frame[s] * frame[s];
-        }
-        const rms = Math.sqrt(frameSum / frame.length);
-        if (rms < TALK_VAD_MIN_FRAME_RMS * 0x7fff) {
-          isSpeech = false;
-        }
-      }
-      if (isSpeech) {
-        talkVadLastSpeechAt = Date.now();
-        talkVadSpeechFrames += 1;
-        talkVadSilenceFrames = 0;
-      } else {
-        talkVadSilenceFrames += 1;
-        talkVadSpeechFrames = Math.max(0, talkVadSpeechFrames - 1);
-      }
-      if (talkVadSpeechFrames >= TALK_VAD_SPEECH_FRAMES_TO_START) {
-        if (!state.talkVadSpeechActive) {
-          state.talkVadSpeechActive = true;
-          state.talkInterruptionSent = false;
-          state.talkSpeechStartAt = Date.now();
-          clearTalkSpeechTimers();
-          state.talkSpeechTimer = setTimeout(() => {
-            if (state.talkVadSpeechActive) {
-              handleTalkInterruptionThreshold();
-            }
-          }, TALK_VAD_SPEAKING_UI_DELAY_MS);
-          if (!talkVadSpeakingUiTimer) {
-            talkVadSpeakingUiTimer = setTimeout(() => {
-              if (state.talkVadSpeechActive) {
-                state.talkUserSpeaking = true;
-                updateTalkStatusUi();
-              }
-              talkVadSpeakingUiTimer = null;
-            }, TALK_VAD_SPEAKING_UI_DELAY_MS);
-          }
-        }
-        if (!state.talkRecorder) {
-          startTalkRecorder();
-        }
-      } else if (talkVadSilenceFrames >= getTalkVadSilenceFramesToStop()) {
-        if (state.talkRecorder) {
-          stopTalkRecorder(true);
-        }
-        if (state.talkVadSpeechActive || state.talkUserSpeaking) {
-          state.talkVadSpeechActive = false;
-          state.talkUserSpeaking = false;
-          clearTalkSpeechTimers();
-          if (talkVadSpeakingUiTimer) {
-            clearTimeout(talkVadSpeakingUiTimer);
-            talkVadSpeakingUiTimer = null;
-          }
-        }
-        talkVadSpeechFrames = 0;
-      }
-    }
-    if (
-      state.talkVadSpeechActive &&
-      talkVadLastSpeechAt &&
-      Date.now() - talkVadLastSpeechAt > TALK_VAD_SILENCE_TIMEOUT_MS
-    ) {
-      if (state.talkRecorder) {
-        stopTalkRecorder(true);
-      }
-      state.talkVadSpeechActive = false;
-      state.talkUserSpeaking = false;
-      clearTalkSpeechTimers();
-      if (talkVadSpeakingUiTimer) {
-        clearTimeout(talkVadSpeakingUiTimer);
-        talkVadSpeakingUiTimer = null;
-      }
-    }
-    if (talkVadSampleOffset > 4096) {
-      talkVadSamples = talkVadSamples.slice(talkVadSampleOffset);
-      talkVadSampleOffset = 0;
-    }
-    updateTalkStatusUi();
-  };
+
+  // Capture front-end: an AudioWorklet performs the anti-alias low-pass + decimation to
+  // 16 kHz + int16 conversion off the main thread and posts PCM chunks to the main thread,
+  // which runs the VAD decision logic (needs `state`, the WASM module, timers, recorder).
+  const workletOk = await setupTalkVadWorklet(audioContext);
+  if (!workletOk) {
+    // Fallback for browsers without AudioWorklet: deprecated ScriptProcessor does the same
+    // DSP inline on the main thread via the shared processTalkVadPcm pipeline.
+    talkVadProcessor = audioContext.createScriptProcessor(4096, 1, 1);
+    talkVadGain = audioContext.createGain();
+    talkVadGain.gain.value = 0;
+    talkVadSource.connect(talkVadProcessor);
+    talkVadProcessor.connect(talkVadGain);
+    talkVadGain.connect(audioContext.destination);
+    talkVadProcessor.onaudioprocess = (event) => {
+      const input = event.inputBuffer.getChannelData(0);
+      processTalkVadPcm(floatToInt16(downsampleToVadRate(input, event.inputBuffer.sampleRate)));
+    };
+  }
   audioContext.resume().catch(() => {});
-  logEvent("Talk mode VAD started");
+  logEvent(
+    workletOk
+      ? "Talk mode VAD started (AudioWorklet)"
+      : "Talk mode VAD started (ScriptProcessor fallback)"
+  );
   updateTalkStatusUi();
 }
 
@@ -711,6 +761,10 @@ function stopTalkVad(pausedForTts = false) {
     talkVadProcessor.disconnect();
     talkVadProcessor.onaudioprocess = null;
   }
+  if (talkVadWorklet) {
+    talkVadWorklet.disconnect();
+    talkVadWorklet.port.onmessage = null;
+  }
   if (talkVadSource) {
     talkVadSource.disconnect();
   }
@@ -722,6 +776,7 @@ function stopTalkVad(pausedForTts = false) {
   }
   talkVadAudioContext = null;
   talkVadProcessor = null;
+  talkVadWorklet = null;
   talkVadSource = null;
   talkVadGain = null;
   resetTalkVadState();
