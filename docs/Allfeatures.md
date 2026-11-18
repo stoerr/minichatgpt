@@ -200,6 +200,11 @@ spaeter wiederfinden moechten.
 - Die VAD-Erkennung ignoriert Frames unterhalb einer Energie-Schwelle (Rauschboden), damit das Echo
   der Assistenten-Stimme nicht als Sprache des Nutzers gewertet wird; Barge-in (Unterbrechen der
   Antwort durch Sprechen) ist zusaetzlich durch eine Cooling-Periode und eine Echo-Prüfung abgesichert.
+- Die VAD-Kette (Android-Pfad) nutzt ein AudioWorklet statt des veralteten ScriptProcessorNode:
+  Anti-Alias-Tiefpass (2. Ordnung Butterworth, 7 kHz), Downsampling auf 16 kHz und int16-Konvertierung
+  laufen jetzt im Audio-Rendering-Thread; die VAD-Entscheidung (WebRTC-GMM, Recorder, Timer) bleibt
+  im Hauptthread. Der Tiefpass verhindert, dass hohe Frequenzen in das 8-kHz-Nyquistband des VAD aliassen.
+  Browser ohne AudioWorklet fallen auf den bisherigen ScriptProcessor-Pfad zurueck.
 - Der Settings-Dialog zeigt (nur lesend) den aktiven KI-Chat-Provider, das Modell und die API-Art
   (Chat-Completions vs. Responses) an. Die Auswahl selbst erfolgt serverseitig (siehe naechster Abschnitt).
 
