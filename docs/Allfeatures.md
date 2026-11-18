@@ -192,7 +192,14 @@ spaeter wiederfinden moechten.
 ## Einstellungen
 - Ein Settings-Dialog erlaubt die Anpassung von Optionen wie dem Speech-System-Prompt.
 - Die Talk-Mode-Pause vor der Antwort (wie lange der Nutzer still sein muss, bevor eine Aeuesserung
-  abgeschickt wird) ist global einstellbar (Standard: 3 Sekunden).
+  abgeschickt wird) ist global einstellbar (Standard: 3 Sekunden) und gilt fuer beide
+  Erkennungspfade (Web-Speech-API und Android-VAD).
+- Talk Mode und Push-to-talk erfassen das Mikrofon mit Echo-Unterdrueckung, Rauschunterdrueckung und
+  automatischer Verstaerkungsregelung; faellt das Gerät ohne diese Optionen aus, wird mit
+  Standardeinstellungen erneut versucht.
+- Die VAD-Erkennung ignoriert Frames unterhalb einer Energie-Schwelle (Rauschboden), damit das Echo
+  der Assistenten-Stimme nicht als Sprache des Nutzers gewertet wird; Barge-in (Unterbrechen der
+  Antwort durch Sprechen) ist zusaetzlich durch eine Cooling-Periode und eine Echo-Prüfung abgesichert.
 - Der Settings-Dialog zeigt (nur lesend) den aktiven KI-Chat-Provider, das Modell und die API-Art
   (Chat-Completions vs. Responses) an. Die Auswahl selbst erfolgt serverseitig (siehe naechster Abschnitt).
 

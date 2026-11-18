@@ -13,13 +13,15 @@ const TALK_VAD_SAMPLE_RATE = 16000;
 const TALK_VAD_FRAME_MS = 20;
 const TALK_VAD_FRAME_SIZE = Math.round((TALK_VAD_SAMPLE_RATE * TALK_VAD_FRAME_MS) / 1000);
 const TALK_VAD_SPEECH_FRAMES_TO_START = 2;
-// 3 seconds of silence (150 frames at 20ms) before a Talk Mode utterance is finalized,
-// so short pauses don't trigger the assistant.
-const TALK_VAD_SILENCE_FRAMES_TO_STOP = 150;
 const TALK_VAD_MIN_RECORD_MS = 350;
 const TALK_VAD_SPEAKING_UI_DELAY_MS = 2000;
 const TALK_VAD_SILENCE_TIMEOUT_MS = 3000;
 const TALK_TTS_COOLDOWN_MS = 800;
+// RMS noise floor for VAD frames, in the [-1,1] float range, below which a frame is
+// treated as silence regardless of what the WebRTC GMM labels it. Guards against the
+// assistant's own (echoed, filtered) TTS audio being classified as user "speech" and
+// triggering spurious barge-ins or empty recordings.
+const TALK_VAD_MIN_FRAME_RMS = 0.01;
 
 export function isBrowserVoiceEnabled() {
   return state.voiceEngine === "browser";
@@ -101,6 +103,7 @@ function stopTtsPlayback(preserveSpokenPrefix = false) {
   state.ttsUtterance = null;
   state.ttsSessionId = null;
   state.ttsSpeaking = false;
+  state.ttsStartedAt = 0;
   talkTtsCooldownUntil = Date.now() + TALK_TTS_COOLDOWN_MS;
   if (talkTtsResumeTimer) {
     clearTimeout(talkTtsResumeTimer);
@@ -153,6 +156,7 @@ async function playTtsSentences(sentences) {
   state.ttsSessionId = sessionId;
   state.ttsSpokenPrefix = "";
   state.ttsSpeaking = false;
+  state.ttsStartedAt = 0;
   state.ttsUtterance = null;
 
   const speakSentence = (utterance, onEnd) => {
@@ -222,6 +226,9 @@ async function playTtsSentences(sentences) {
         }
       });
       state.ttsUtterance = segment.utterance;
+      if (!state.ttsSpeaking) {
+        state.ttsStartedAt = Date.now();
+      }
       state.ttsSpeaking = true;
       maybePauseTalkModeForTts();
       speakSentence(segment.utterance);
@@ -257,6 +264,9 @@ async function playTtsSentences(sentences) {
     playback.addEventListener("error", handleError, { once: true });
     state.ttsAudio = playback;
     state.ttsAudioUrl = url;
+    if (!state.ttsSpeaking) {
+      state.ttsStartedAt = Date.now();
+    }
     state.ttsSpeaking = true;
     maybePauseTalkModeForTts();
     try {
@@ -387,6 +397,7 @@ let talkVadAudioContext = null;
 let talkVadSource = null;
 let talkVadProcessor = null;
 let talkVadGain = null;
+let talkLastInterruptAt = 0;
 
 function shouldUseTalkVad() {
   if (isBrowserVoiceEnabled()) {
@@ -467,6 +478,16 @@ function floatToInt16(buffer) {
     result[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
   }
   return result;
+}
+
+/**
+ * The "pause before reply" setting (state.talkPauseMs, in seconds) expressed as a number
+ * of 20ms VAD frames. Mirrors getTalkFinalizePauseMs() so both recognition paths honor the
+ * same configured silence threshold instead of the VAD path being hardcoded to 3s.
+ */
+function getTalkVadSilenceFramesToStop() {
+  const pauseMs = Math.max(0, Math.round((state.talkPauseMs || 3) * 1000));
+  return Math.max(1, Math.round(pauseMs / TALK_VAD_FRAME_MS));
 }
 
 async function startTalkRecorder() {
@@ -589,7 +610,21 @@ async function startTalkVad() {
         talkVadFramePtr,
         TALK_VAD_FRAME_SIZE
       );
-      const isSpeech = result > 0;
+      let isSpeech = result > 0;
+      // Energy gate: a near-silent frame (RMS below the noise floor) is never "speech"
+      // even if the GMM VAD tags it, so the assistant's echoed TTS cannot start a bogus
+      // utterance or trigger a barge-in. RMS computed on the int16 frame, threshold scaled
+      // from the float TALK_VAD_MIN_FRAME_RMS.
+      if (isSpeech) {
+        let frameSum = 0;
+        for (let s = 0; s < frame.length; s += 1) {
+          frameSum += frame[s] * frame[s];
+        }
+        const rms = Math.sqrt(frameSum / frame.length);
+        if (rms < TALK_VAD_MIN_FRAME_RMS * 0x7fff) {
+          isSpeech = false;
+        }
+      }
       if (isSpeech) {
         talkVadLastSpeechAt = Date.now();
         talkVadSpeechFrames += 1;
@@ -622,7 +657,7 @@ async function startTalkVad() {
         if (!state.talkRecorder) {
           startTalkRecorder();
         }
-      } else if (talkVadSilenceFrames >= TALK_VAD_SILENCE_FRAMES_TO_STOP) {
+      } else if (talkVadSilenceFrames >= getTalkVadSilenceFramesToStop()) {
         if (state.talkRecorder) {
           stopTalkRecorder(true);
         }
@@ -807,12 +842,32 @@ function hideTalkOverlay() {
   setTalkModeEnabled(false);
 }
 
+// Microphone capture options. echoCancellation/noiseSuppression/autoGainControl reduce
+// the assistant's own TTS audio bleeding back into the mic, which otherwise produces
+// bogus VAD "speech" and self-triggered barge-ins.
+const MIC_AUDIO_CONSTRAINTS = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+};
+
+async function getUserMediaWithFallback() {
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio: MIC_AUDIO_CONSTRAINTS });
+  } catch (error) {
+    // Some platforms (older Android, niche builds) refuse the advanced constraints even
+    // though they support plain capture; retry with defaults rather than failing outright.
+    console.warn("Microphone with processing constraints unavailable, retrying with defaults", error);
+    return navigator.mediaDevices.getUserMedia({ audio: true });
+  }
+}
+
 async function ensureTalkStream() {
   if (state.talkStream) {
     return state.talkStream;
   }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await getUserMediaWithFallback();
     state.talkStream = stream;
     return stream;
   } catch (error) {
@@ -1114,7 +1169,21 @@ function stopTalkRecognition(pausedForTts = false) {
 async function handleTalkInterruptionThreshold() {
   if (state.talkInterruptionSent) return;
   if (!isAssistantSpeaking()) return;
+  // Cooldown gate: refuse to barge in repeatedly from a single (possibly echoed) burst of
+  // audio, which would otherwise cause rapid stop/restart churn of TTS.
+  if (Date.now() < talkLastInterruptAt + TALK_TTS_COOLDOWN_MS) {
+    return;
+  }
+  // Echo gate: only interrupt if user speech actually began while / after the assistant was
+  // already speaking. If the speech was detected before TTS started, it cannot be a
+  // barge-in against this playback, so skip it.
+  if (state.talkSpeechStartAt && state.ttsStartedAt) {
+    if (state.talkSpeechStartAt < state.ttsStartedAt - 200) {
+      return;
+    }
+  }
   state.talkInterruptionSent = true;
+  talkLastInterruptAt = Date.now();
   logEvent("Talk mode: interrupting assistant after 2s of speech");
   stopTtsPlayback(true);
   const spokenText = (state.ttsSpokenPrefix || "").trim();
@@ -2054,7 +2123,7 @@ async function startRecordingSession(config) {
   const captureConfig = { ...config, requestedStop: false, stopping: false };
   state.captureConfig = captureConfig;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await getUserMediaWithFallback();
     state.audioChunks = [];
     const recorder = new MediaRecorder(stream);
     state.mediaRecorder = recorder;

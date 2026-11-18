@@ -27,6 +27,7 @@ export const state = {
   ttsUtterance: null,
   ttsSessionId: null,
   ttsSpeaking: false,
+  ttsStartedAt: 0,
   ttsSpokenPrefix: "",
   speechSystemPrompt: localStorage.getItem("minichatgpt_speech_system_prompt") || "",
   aiConfig: null,
