@@ -52,8 +52,8 @@ class OpenAiResponsesChatClientTest {
                 .andRespond(withSuccess("""
                         {"status":"completed","output":[
                           {"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"opaque"},
-                          {"type":"function_call","call_id":"call_1","name":"count","arguments":"{}"},
-                          {"type":"function_call","call_id":"call_2","name":"count","arguments":"{}"}]}
+                          {"type":"function_call","call_id":"call_1","name":"count","arguments":"{\\"n\\":1}"},
+                          {"type":"function_call","call_id":"call_2","name":"count","arguments":"{\\"n\\":2}"}]}
                         """, MediaType.APPLICATION_JSON));
         server.expect(requestTo("https://example.test/v1/responses"))
                 .andExpect(jsonPath("$.input[2].encrypted_content").value("opaque"))
@@ -168,6 +168,52 @@ class OpenAiResponsesChatClientTest {
         server.verify();
     }
 
+    @Test
+    void executesMultipleCallsWithinOneRoundInParallel() throws Exception {
+        var client = client("low");
+        var slowTool = new SlowTool(150);
+        server.expect(requestTo("https://example.test/v1/responses"))
+                .andRespond(withSuccess("""
+                        {"status":"completed","output":[
+                          {"type":"function_call","call_id":"call_1","name":"search_memory","arguments":"{}"},
+                          {"type":"function_call","call_id":"call_2","name":"search_memory","arguments":"{}"},
+                          {"type":"function_call","call_id":"call_3","name":"search_memory","arguments":"{}"}]}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://example.test/v1/responses"))
+                .andRespond(withSuccess(answerResponse(), MediaType.APPLICATION_JSON));
+
+        long start = System.nanoTime();
+        assertThat(client.generateReply(new Prompt("Count"), List.of(slowTool)).text()).isEqualTo("All done.");
+        long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+        // 3 sequential calls would take ~450ms; parallel should be well under that.
+        assertThat(elapsedMs).isLessThan(400);
+        assertThat(slowTool.calls).isEqualTo(3);
+        server.verify();
+    }
+
+    @Test
+    void executesStateChangingCallsWithinOneRoundSerially() {
+        var client = client("low");
+        var slowTool = new SlowCanvasTool(120);
+        server.expect(requestTo("https://example.test/v1/responses"))
+                .andRespond(withSuccess("""
+                        {"status":"completed","output":[
+                          {"type":"function_call","call_id":"call_1","name":"update_canvas","arguments":"{}"},
+                          {"type":"function_call","call_id":"call_2","name":"update_canvas","arguments":"{}"},
+                          {"type":"function_call","call_id":"call_3","name":"update_canvas","arguments":"{}"}]}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://example.test/v1/responses"))
+                .andRespond(withSuccess(answerResponse(), MediaType.APPLICATION_JSON));
+
+        long start = System.nanoTime();
+        assertThat(client.generateReply(new Prompt("Count"), List.of(slowTool)).text()).isEqualTo("All done.");
+        long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+        // Mutating tools run serially: ~360ms, not collapsed to ~120ms.
+        assertThat(elapsedMs).isGreaterThanOrEqualTo(250);
+        assertThat(slowTool.calls).isEqualTo(3);
+        server.verify();
+    }
+
     private String callResponse(String id) {
         return """
                 {"status":"completed","output":[
@@ -185,9 +231,50 @@ class OpenAiResponsesChatClientTest {
     static class CounterTool {
         int calls;
 
-        @Tool(name = "count", description = "Increment counter")
-        public String count() {
-            return Integer.toString(++calls);
+        @Tool(name = "count", description = "Echo the given number, or increment the counter when absent")
+        public String count(@org.springframework.ai.tool.annotation.ToolParam(description = "number to echo") Integer n) {
+            calls++;
+            return Integer.toString(n == null ? calls : n);
+        }
+    }
+
+    static class SlowTool {
+        final long sleepMs;
+        int calls;
+
+        SlowTool(long sleepMs) {
+            this.sleepMs = sleepMs;
+        }
+
+        @Tool(name = "search_memory", description = "Sleep then return ok")
+        public String searchMemory() {
+            calls++;
+            try {
+                Thread.sleep(sleepMs);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            return "ok";
+        }
+    }
+
+    static class SlowCanvasTool {
+        final long sleepMs;
+        int calls;
+
+        SlowCanvasTool(long sleepMs) {
+            this.sleepMs = sleepMs;
+        }
+
+        @Tool(name = "update_canvas", description = "Sleep then mutate canvas")
+        public String updateCanvas() {
+            calls++;
+            try {
+                Thread.sleep(sleepMs);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            return "ok";
         }
     }
 }
