@@ -617,6 +617,114 @@ function scrollToMessage(target, behavior = "smooth") {
   scrollTo(messageScrollTop(target), behavior);
 }
 
+/**
+ * Scrolls the chat log to the message with the given id (and optionally flashes a
+ * highlight) so it can be found visually. Used by search-result deep links
+ * (e.g. /project/<id>/chat/<id>#message-<messageId>) and same-tab search clicks.
+ *
+ * @param {string|number} messageId message to locate
+ * @param {object} options
+ * @param {boolean} [options.highlight] flash the message background
+ * @param {string} [options.highlightTerm] also wrap every occurrence of this term
+ *   in the message body in a <mark>, marking the found text (the T in
+ *   `#message-<id>:~:text=<term>`).
+ */
+export function scrollToMessageById(messageId, { highlight = false, highlightTerm = null } = {}) {
+  if (messageId == null || !selectors.messageList) {
+    return;
+  }
+  const target = selectors.messageList.querySelector(
+    `.chat-message#message-${CSS.escape(String(messageId))}`
+  );
+  if (!target) {
+    return;
+  }
+  scrollToMessage(target, "auto");
+  if (highlightTerm) {
+    markFoundText(target, highlightTerm);
+  }
+  if (highlight) {
+    target.classList.remove("message-highlight");
+    // Force a reflow so a repeated click on the same result restarts the animation.
+    void target.offsetWidth;
+    target.classList.add("message-highlight");
+  }
+}
+
+// Wraps occurrences of `term` in the message body's text in <mark> so the found
+// text is visually marked. Operates on the rendered body, skips code blocks, and
+// clips very long terms to avoid pathological work.
+function markFoundText(messageEl, term) {
+  const body = messageEl.querySelector(".mt-1");
+  if (!body) {
+    return;
+  }
+  const needle = (term || "").trim().toLowerCase();
+  if (!needle || needle.length > 200) {
+    return;
+  }
+  const ESCAPED = new Set(["PRE", "CODE", "SCRIPT", "STYLE", "MARK"]);
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (node.nodeValue == null || !node.nodeValue.toLowerCase().includes(needle)) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      const parent = node.parentElement;
+      if (parent && ESCAPED.has(parent.tagName)) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  const nodes = [];
+  while (walker.nextNode()) {
+    nodes.push(walker.currentNode);
+  }
+  for (const textNode of nodes) {
+    const parent = textNode.parentNode;
+    const text = textNode.nodeValue;
+    const frag = document.createDocumentFragment();
+    let start = 0;
+    let index;
+    while ((index = text.toLowerCase().indexOf(needle, start)) !== -1) {
+      if (index > start) {
+        frag.appendChild(document.createTextNode(text.slice(start, index)));
+      }
+      const mark = document.createElement("mark");
+      mark.className = "search-text-highlight";
+      mark.textContent = text.slice(index, index + needle.length);
+      frag.appendChild(mark);
+      start = index + needle.length;
+    }
+    if (start < text.length) {
+      frag.appendChild(document.createTextNode(text.slice(start)));
+    }
+    parent.replaceChild(frag, textNode);
+  }
+}
+
+// Scrolls to (and highlights) the message referenced by a #message-<id> URL
+// fragment, applied after a conversation finishes opening (e.g. new-tab load).
+// Supports an optional text-fragment directive, #message-<id>:~:text=<term>,
+// so the found text is marked in addition to the message being located.
+function scrollToMessageFromHash() {
+  const match = window.location.hash.match(/^#message-([^/:]+)(?::~:text=([^:]*))?$/);
+  if (!match) {
+    return;
+  }
+  let messageId;
+  let highlightTerm = null;
+  try {
+    messageId = decodeURIComponent(match[1]);
+    if (match[2]) {
+      highlightTerm = decodeURIComponent(match[2]);
+    }
+  } catch (error) {
+    return;
+  }
+  scrollToMessageById(messageId, { highlight: true, highlightTerm });
+}
+
 // Document-space top of an element in the stacked (window-scroller) layout.
 function stackedElementTop(elem) {
   if (!elem) {
@@ -765,6 +873,10 @@ export function renderMessages(messages = [], options = {}) {
   messages.forEach((msg, index) => {
     const wrapper = document.createElement("div");
     wrapper.className = `chat-message ${msg.role}`;
+    // Anchor target so a search result can deep-link to / scroll to this message.
+    if (msg.id != null) {
+      wrapper.id = `message-${msg.id}`;
+    }
     const timestamp = escapeHtml(new Date(msg.created_at).toLocaleString());
     const header = document.createElement("div");
     header.className = "chat-message-header";
@@ -1144,6 +1256,7 @@ export async function navigateFromUrlState({ project, chat }) {
   }
   if (chat) {
     await selectConversation(chat, { push: false });
+    scrollToMessageFromHash();
   } else if (project && state.conversationId) {
     // Back/forward from a conversation to a project: leave the conversation view
     // and show the project without adding another history entry.

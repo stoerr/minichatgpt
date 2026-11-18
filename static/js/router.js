@@ -24,7 +24,9 @@ export function updateUrl({ project, chat, push = false }) {
   // history entry for explicit user navigations (selecting a project/chat) so
   // the browser back/forward buttons step through them.
   const method = push ? "pushState" : "replaceState";
-  window.history[method](null, "", path);
+  // Preserve any existing fragment (e.g. a #message-<id> deep link from a search
+  // result) so updating the project/chat path doesn't silently drop the anchor.
+  window.history[method](null, "", path + (window.location.hash || ""));
 }
 
 // Dispatches browser back/forward to the current navigation callback.
