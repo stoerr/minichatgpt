@@ -12,9 +12,9 @@ const CANVAS_WIDTH_KEY = "minichatgpt_canvas_width";
 const CANVAS_SAVE_DELAY_MS = 600;
 
 let canvasDirty = false;
-// Height model: the canvas editing area starts at 75% of the viewport height (or
-// less if the layout leaves less visible room) and the user can drag it. On redraw
-// it grows to fit the content, capped at the visible layout space.
+// Height model: the canvas starts at 75% of the viewport on desktop, or one full
+// viewport in the stacked mobile layout. The user can drag it; on redraw it grows
+// to fit the content, within the layout's available space on desktop.
 const CANVAS_INITIAL_HEIGHT_RATIO = 0.75;
 const CANVAS_MIN_HEIGHT_PX = 120;
 const CANVAS_BOTTOM_MARGIN_PX = 4;
@@ -307,16 +307,20 @@ function updateUndoButton() {
   selectors.canvasUndoBtn.disabled = redo ? !state.canvasRedoMarkdown : !state.canvasUndoMarkdown;
 }
 
-// The canvas editing area sits inside .canvas-chat-layout below the panel header
-// and above the height splitter. Its maximum height is bounded by the space that
-// is actually visible in the layout (so the canvas plus header never exceed the
-// layout's height), never merely 75% of the whole window, so the page is not
-// pushed off-screen on shorter windows.
+// On desktop, bound the canvas to the space visible below its header in the
+// side-by-side layout. In stacked mode, leave 2em of viewport space below it.
 function canvasMaxHeightPx() {
-  const windowMax = Math.floor(window.innerHeight * CANVAS_INITIAL_HEIGHT_RATIO);
+  const stackedLayout = !supportsCanvasSplitter();
+  const stackedHeight = window.innerHeight - 2 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+  const windowMax = Math.floor(stackedLayout ? stackedHeight : window.innerHeight * CANVAS_INITIAL_HEIGHT_RATIO);
   const layout = selectors.canvasChatLayout;
   if (!layout) {
     return windowMax;
+  }
+  // In stacked mode the layout's flex height can be only the small remainder
+  // below the wrapped canvas toolbar. Let the canvas use nearly a full viewport.
+  if (stackedLayout) {
+    return Math.max(CANVAS_MIN_HEIGHT_PX, windowMax);
   }
   const header = selectors.canvasHeader?.offsetHeight || 0;
   const splitter = selectors.canvasHeightSplitter;
