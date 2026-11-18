@@ -3,7 +3,7 @@ import { alertAndLogError, logEvent } from "./activity-log.js";
 import { modalRefs, selectors } from "./selectors.js";
 import { state } from "./state.js";
 import { escapeHtml } from "./utils.js";
-import { selectConversation } from "./chat.js";
+import { selectConversation, scrollToMessageById } from "./chat.js";
 
 let searchRequestId = 0;
 
@@ -48,23 +48,51 @@ function groupByConversation(results) {
   return [...groups.values()];
 }
 
-function hitButton(hit, query) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "list-group-item list-group-item-action search-result-item";
-  button.innerHTML = `
+/**
+ * REST-style deep link to a conversation, so a search result can be opened in a
+ * new tab (/project/<id>/chat/<id> is served the SPA entry and reopens the chat).
+ * The fragment marks the matching message (…#message-<id>) and, when a query term
+ * is given, the found text (…:~:text=<term>) so it highlights like a browser text
+ * fragment.
+ */
+function conversationUrl(hit, term) {
+  const project = encodeURIComponent(hit.project_id || "");
+  const chat = encodeURIComponent(hit.conversation_id || "");
+  let fragment = "";
+  if (hit.message_id != null) {
+    fragment = `#message-${encodeURIComponent(hit.message_id)}`;
+    const cleanTerm = (term || "").trim();
+    if (cleanTerm) {
+      fragment += `:~:text=${encodeURIComponent(cleanTerm)}`;
+    }
+  }
+  return `/project/${project}/chat/${chat}${fragment}`;
+}
+
+function hitLink(hit, query, term) {
+  const link = document.createElement("a");
+  link.className = "list-group-item list-group-item-action search-result-item";
+  link.href = conversationUrl(hit, term);
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.innerHTML = `
     <div class="search-result-snippet">${snippetHtml(hit.content, query)}</div>
   `;
-  button.addEventListener("click", async () => {
+  // Plain left-click navigates in the current tab (SPA) without leaving history;
+  // ctrl/cmd/middle-click keeps the browser default and opens a new tab.
+  link.addEventListener("click", async (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
     const modal = getSearchModal();
     modal?.hide();
     try {
       await selectConversation(hit.conversation_id, { push: true });
+      scrollToMessageById(hit.message_id, { highlight: true, highlightTerm: term });
     } catch (error) {
       alertAndLogError(error, "Failed to open conversation from search");
     }
   });
-  return button;
+  return link;
 }
 
 function renderResults(query, results) {
@@ -91,7 +119,7 @@ function renderResults(query, results) {
 
     // Initially show only the first hit of this conversation.
     const hitsContainer = document.createElement("div");
-    hitsContainer.appendChild(hitButton(group.hits[0], query));
+    hitsContainer.appendChild(hitLink(group.hits[0], query, query));
     list.appendChild(hitsContainer);
 
     const toggleBtn = heading.querySelector(".search-toggle-btn");
@@ -105,7 +133,7 @@ function renderResults(query, results) {
         hitsContainer.querySelectorAll(".search-result-item.additional").forEach((el) => el.remove());
         if (expanded) {
           for (const hit of remaining) {
-            const extra = hitButton(hit, query);
+            const extra = hitLink(hit, query, query);
             extra.classList.add("additional");
             hitsContainer.appendChild(extra);
           }
