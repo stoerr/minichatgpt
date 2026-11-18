@@ -1,6 +1,7 @@
 package net.stoerr.minichatgpt.service;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import net.stoerr.minichatgpt.ai.ChatClientFacade;
 import net.stoerr.minichatgpt.ai.ChatCompletionClientFactory;
@@ -101,7 +102,7 @@ public class ChatService {
         if (memoryService.memoryEnabled(history.conversation())) {
             toolExecutionService.registerMemoryTools(toolContext, memoryService, history.conversation());
         }
-        List<SearchToolRun> searchRuns = new ArrayList<>();
+        List<SearchToolRun> searchRuns = Collections.synchronizedList(new ArrayList<>());
         if (history.conversation().isSearchAgentEnabled() && searchAgentClient.isConfigured()) {
             toolExecutionService.registerSearchAgent(toolContext, searchAgentClient, searchRuns);
         }

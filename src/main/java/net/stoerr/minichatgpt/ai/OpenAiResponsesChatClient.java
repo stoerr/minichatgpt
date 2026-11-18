@@ -9,6 +9,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import net.stoerr.minichatgpt.dto.TokenUsage;
 import net.stoerr.minichatgpt.service.ModelLoggingService;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -24,6 +29,9 @@ import org.springframework.web.client.RestClient;
 public class OpenAiResponsesChatClient implements ChatClientFacade {
 
     private static final int MAX_TOOL_ROUNDS = 16;
+    /** Tools that are read-only and safe to run concurrently with their siblings within a single round. */
+    private static final java.util.Set<String> PARALLEL_SAFE_TOOLS = java.util.Set.of(
+            "ask_search_agent", "search_documentstore", "search_memory", "current_datetime");
     private final RestClient client;
     private final ObjectMapper mapper;
     private final ModelLoggingService logging;
@@ -110,8 +118,43 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
                     throw new IllegalStateException("OpenAI Responses returned an unknown or malformed function call");
                 }
             }
+            // Within a single round the model emits all function calls atomically on the same conversation state, so
+            // they are independent by construction. Read-only tools (web search, document/memory search, datetime) are
+            // executed in parallel; state-changing tools (update_canvas, save_memory) stay serial so their shared
+            // writes never interleave. Results are re-ordered back into the original call order so the input sequence
+            // and the tool-run list stay deterministic.
+            java.util.List<JsonNode> parallelCalls = calls.stream()
+                    .filter(call -> PARALLEL_SAFE_TOOLS.contains(call.path("name").asText())).toList();
+            java.util.Map<String, String> results = new ConcurrentHashMap<>();
+            if (!parallelCalls.isEmpty()) {
+                ExecutorService executor = Executors.newFixedThreadPool(
+                        Math.min(parallelCalls.size(), Runtime.getRuntime().availableProcessors()));
+                try {
+                    java.util.List<Future<?>> futures = new ArrayList<>();
+                    for (JsonNode call : parallelCalls) {
+                        ToolCallback callback = callbacks.get(call.path("name").asText());
+                        futures.add(executor.submit(() ->
+                                results.put(call.path("call_id").asText(),
+                                        callback.call(call.path("arguments").asText()))));
+                    }
+                    for (Future<?> future : futures) {
+                        try {
+                            future.get();
+                        } catch (InterruptedException | ExecutionException exception) {
+                            if (exception instanceof InterruptedException) {
+                                Thread.currentThread().interrupt();
+                            }
+                            throw new IllegalStateException("Tool call failed", exception);
+                        }
+                    }
+                } finally {
+                    executor.shutdownNow();
+                }
+            }
             for (JsonNode call : calls) {
-                String result = callbacks.get(call.path("name").asText()).call(call.path("arguments").asText());
+                boolean parallel = PARALLEL_SAFE_TOOLS.contains(call.path("name").asText());
+                String result = parallel ? results.get(call.path("call_id").asText())
+                        : callbacks.get(call.path("name").asText()).call(call.path("arguments").asText());
                 input.add(mapper.valueToTree(new FunctionOutput("function_call_output",
                         call.path("call_id").asText(), result == null ? "" : result)));
             }
