@@ -838,11 +838,13 @@ function setTalkModeEnabled(enabled) {
   updateTalkStatusUi();
 }
 
-function updateTalkIndicators({ listening, userSpeaking, assistantSpeaking, pausedForTts }) {
+function updateTalkIndicators({ listening, userSpeaking, assistantSpeaking, pausedForTts, transcribing }) {
   if (selectors.talkStatus) {
     let status = "Idle";
     if (!state.talkModeEnabled) {
       status = "Talk mode off";
+    } else if (transcribing) {
+      status = "Transcribing…";
     } else if (userSpeaking) {
       status = "User speaking…";
     } else if (pausedForTts) {
@@ -864,6 +866,9 @@ function updateTalkIndicators({ listening, userSpeaking, assistantSpeaking, paus
     selectors.talkAssistantIndicator.classList.toggle("bg-secondary", !assistantSpeaking);
     selectors.talkAssistantIndicator.classList.toggle("text-dark", !!assistantSpeaking);
   }
+  if (selectors.talkTranscribingIndicator) {
+    selectors.talkTranscribingIndicator.classList.toggle("d-none", !transcribing);
+  }
 }
 
 function updateTalkStatusUi() {
@@ -878,6 +883,7 @@ function updateTalkStatusUi() {
     userSpeaking,
     assistantSpeaking,
     pausedForTts: !!state.talkPausedForTts,
+    transcribing: !!state.talkTranscribing,
   });
 }
 
@@ -1015,6 +1021,8 @@ function handleTalkRecordingStop(shouldTranscribe, mimeType) {
     promptContext,
     onUploadStart: () => {
       logEvent("Uploading Talk mode audio");
+      state.talkTranscribing = true;
+      updateTalkStatusUi();
     },
     onTranscript: async (text) => {
       const transcript = (text || "").trim();
@@ -1053,6 +1061,10 @@ function handleTalkRecordingStop(shouldTranscribe, mimeType) {
       }
     },
     onError: () => {},
+    onUploadEnd: () => {
+      state.talkTranscribing = false;
+      updateTalkStatusUi();
+    },
   });
 }
 

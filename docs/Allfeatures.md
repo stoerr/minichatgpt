@@ -205,6 +205,10 @@ spaeter wiederfinden moechten.
   laufen jetzt im Audio-Rendering-Thread; die VAD-Entscheidung (WebRTC-GMM, Recorder, Timer) bleibt
   im Hauptthread. Der Tiefpass verhindert, dass hohe Frequenzen in das 8-kHz-Nyquistband des VAD aliassen.
   Browser ohne AudioWorklet fallen auf den bisherigen ScriptProcessor-Pfad zurueck.
+- Die Talk-Mode-Aufnahme wird nur lokal im Browser gepuffert und erst nach Ende der Aeuesserung einmal
+  an den Server zur Spracherkennung uebertragen — waehrend "User speaking" leuchtet, laeuft keine
+  Uebertragung. Im Talk-Overlay zeigt ein eigener "Transcribing…"-Indikator (inkl. Spinner), sobald die
+  Audiodaten tatsaechlich an die STT gesendet und verarbeitet werden.
 - Der Settings-Dialog zeigt (nur lesend) den aktiven KI-Chat-Provider, das Modell und die API-Art
   (Chat-Completions vs. Responses) an. Die Auswahl selbst erfolgt serverseitig (siehe naechster Abschnitt).
 
