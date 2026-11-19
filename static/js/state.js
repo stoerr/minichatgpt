@@ -49,6 +49,7 @@ export const state = {
   talkRecorderShouldTranscribe: false,
   talkRecorderDiscard: false,
   talkVadActive: false,
+  talkTranscribing: false,
   talkVadSpeechActive: false,
   talkSpeechTimer: null,
   talkForceStopTimer: null,

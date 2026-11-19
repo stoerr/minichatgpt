@@ -90,6 +90,7 @@ export const selectors = {
   talkUserIndicator: document.getElementById("talkUserIndicator"),
   talkSpeakerToggle: document.getElementById("talkSpeakerToggle"),
   talkAssistantIndicator: document.getElementById("talkAssistantIndicator"),
+  talkTranscribingIndicator: document.getElementById("talkTranscribingIndicator"),
   projectList: document.getElementById("projectList"),
   selectedProjectLabel: document.getElementById("selectedProjectLabel"),
   conversationProjectLabel: document.getElementById("conversationProjectLabel"),
