@@ -207,8 +207,11 @@ spaeter wiederfinden moechten.
   Browser ohne AudioWorklet fallen auf den bisherigen ScriptProcessor-Pfad zurueck.
 - Die Talk-Mode-Aufnahme wird nur lokal im Browser gepuffert und erst nach Ende der Aeuesserung einmal
   an den Server zur Spracherkennung uebertragen — waehrend "User speaking" leuchtet, laeuft keine
-  Uebertragung. Im Talk-Overlay zeigt ein eigener "Transcribing…"-Indikator (inkl. Spinner), sobald die
-  Audiodaten tatsaechlich an die STT gesendet und verarbeitet werden.
+  Uebertragung. Im Talk-Overlay zeigt ein eigener "Transcribing…"-Indikator (Badge, das wie die
+  Sprech-Indikatoren mitfaerbt), sobald die Audiodaten tatsaechlich an die STT gesendet und verarbeitet werden.
+- Im Talk-Overlay leuchtet der "User speaking"-Badge zunaechst gruen, sobald die lokale VAD Sprache
+  erkennt (Debounce-Periode, Status "Detecting speech…"), und wechselt nach der Bestaetigung auf gelb
+  ("User speaking…"). Damit sieht man sofort, ob die lokale Erkennung gerade Sprache registriert.
 - Der Settings-Dialog zeigt (nur lesend) den aktiven KI-Chat-Provider, das Modell und die API-Art
   (Chat-Completions vs. Responses) an. Die Auswahl selbst erfolgt serverseitig (siehe naechster Abschnitt).
 
