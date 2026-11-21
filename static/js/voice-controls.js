@@ -838,7 +838,7 @@ function setTalkModeEnabled(enabled) {
   updateTalkStatusUi();
 }
 
-function updateTalkIndicators({ listening, userSpeaking, assistantSpeaking, pausedForTts, transcribing }) {
+function updateTalkIndicators({ listening, userSpeaking, vadActive, assistantSpeaking, pausedForTts, transcribing }) {
   if (selectors.talkStatus) {
     let status = "Idle";
     if (!state.talkModeEnabled) {
@@ -847,6 +847,8 @@ function updateTalkIndicators({ listening, userSpeaking, assistantSpeaking, paus
       status = "Transcribing…";
     } else if (userSpeaking) {
       status = "User speaking…";
+    } else if (vadActive) {
+      status = "Detecting speech…";
     } else if (pausedForTts) {
       status = "Paused (TTS playback)";
     } else if (listening) {
@@ -857,9 +859,11 @@ function updateTalkIndicators({ listening, userSpeaking, assistantSpeaking, paus
     selectors.talkStatus.textContent = status;
   }
   if (selectors.talkUserIndicator) {
+    // green = VAD detected speech but not yet confirmed (debounce); yellow = confirmed speaking
+    selectors.talkUserIndicator.classList.toggle("bg-success", !!vadActive && !userSpeaking);
     selectors.talkUserIndicator.classList.toggle("bg-warning", !!userSpeaking);
     selectors.talkUserIndicator.classList.toggle("text-dark", !!userSpeaking);
-    selectors.talkUserIndicator.classList.toggle("bg-secondary", !userSpeaking);
+    selectors.talkUserIndicator.classList.toggle("bg-secondary", !vadActive && !userSpeaking);
   }
   if (selectors.talkAssistantIndicator) {
     selectors.talkAssistantIndicator.classList.toggle("bg-info", !!assistantSpeaking);
@@ -867,7 +871,8 @@ function updateTalkIndicators({ listening, userSpeaking, assistantSpeaking, paus
     selectors.talkAssistantIndicator.classList.toggle("text-dark", !!assistantSpeaking);
   }
   if (selectors.talkTranscribingIndicator) {
-    selectors.talkTranscribingIndicator.classList.toggle("d-none", !transcribing);
+    selectors.talkTranscribingIndicator.classList.toggle("bg-primary", !!transcribing);
+    selectors.talkTranscribingIndicator.classList.toggle("bg-secondary", !transcribing);
   }
 }
 
@@ -881,6 +886,7 @@ function updateTalkStatusUi() {
   updateTalkIndicators({
     listening,
     userSpeaking,
+    vadActive: !!state.talkVadSpeechActive,
     assistantSpeaking,
     pausedForTts: !!state.talkPausedForTts,
     transcribing: !!state.talkTranscribing,
