@@ -231,7 +231,11 @@ spaeter wiederfinden moechten.
   in dem Fall wird nicht sofort versendet, sondern zunaechst die gelbe Pause vor der Antwort
   eingeschaltet und das Transkript erst nach Ablauf der konfigurierten Stille an die API uebergeben
   (wonach "Transcribing…" blau leuchtet) — sonst wuerde die gelbe Pause uebersprungen und gruen
-  direkt auf blau wechseln.
+  direkt auf blau wechseln. Wichtig: Der "User speaking"-Badge bleibt auch waehrend der Gelb-Pause
+  (Sprechen beendet, Transkript wartet) beleuchtet — das "leuchten"-Kriterium umfasst neben dem
+  aktiven Sprechen/VAD auch den Wartezustand (speechPause/Upload). Wuerde es nur an Sprechen/VAD
+  haengen, fiele der Badge sobald das Sprechen endet auf grau zurueck und die gelbe Pause waere
+  nie sichtbar.
 - Der Settings-Dialog zeigt (nur lesend) den aktiven KI-Chat-Provider, das Modell und die API-Art
   (Chat-Completions vs. Responses) an. Die Auswahl selbst erfolgt serverseitig (siehe naechster Abschnitt).
 

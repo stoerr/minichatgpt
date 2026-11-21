@@ -864,7 +864,14 @@ function updateTalkIndicators({ listening, userSpeaking, detecting, vadActive, a
     }
     return false;
   };
-  const userLit = maybeHold("user", !!userSpeaking || !!vadActive);
+  // The user badge stays lit both while a voice is actually detected (green) and while a
+  // finished utterance is paused before being handed to the STT/API (yellow). Keying the
+  // lit-gate only on speaking/VAD would drop the badge to gray as soon as speech stops,
+  // so the yellow pause would never show.
+  const userLit = maybeHold(
+    "user",
+    !!userSpeaking || !!vadActive || !!speechPause || !!transcriptUploading
+  );
   const transcribingLit = maybeHold("transcribing", !!transcribing);
   // Schedule wake-up if a lit indicator is still in its minimum-on window.
   if (talkIndicatorRetimer) { clearTimeout(talkIndicatorRetimer); talkIndicatorRetimer = null; }
