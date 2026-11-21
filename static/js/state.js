@@ -53,6 +53,7 @@ export const state = {
   talkTranscriptUploading: false,
   talkVadSpeechActive: false,
   talkSpeechDetecting: false,
+  talkSpeechPause: false,
   talkSpeechTimer: null,
   talkForceStopTimer: null,
   talkGraceTimer: null,
