@@ -844,7 +844,7 @@ function setTalkModeEnabled(enabled) {
   updateTalkStatusUi();
 }
 
-function updateTalkIndicators({ listening, userSpeaking, detecting, vadActive, assistantSpeaking, pausedForTts, transcribing, transcriptUploading }) {
+function updateTalkIndicators({ listening, userSpeaking, detecting, vadActive, assistantSpeaking, pausedForTts, transcribing, transcriptUploading, speechPause }) {
   // Honor minimum-on duration: a lit "user"/"transcribing" indicator stays up
   // until it has been lit for at least TALK_INDICATOR_MIN_ON_MS, and we schedule
   // a re-render for the moment it may turn off.
@@ -881,6 +881,8 @@ function updateTalkIndicators({ listening, userSpeaking, detecting, vadActive, a
       status = "Transcribing…";
     } else if (userSpeaking || vadActive) {
       status = "User speaking…";
+    } else if (speechPause) {
+      status = "Waiting for reply…";
     } else if (detecting) {
       status = "Detecting speech…";
     } else if (pausedForTts) {
@@ -893,10 +895,10 @@ function updateTalkIndicators({ listening, userSpeaking, detecting, vadActive, a
     selectors.talkStatus.textContent = status;
   }
   if (selectors.talkUserIndicator) {
-    // green = a voice is actually detected/speaking now; yellow = audio is being
-    // transferred to the STT API (VAD upload path)
+    // green = a voice is actually detected/speaking now; yellow = speech turn over but the
+    // transcript is still being handed to the STT/API (pause before reply, or VAD upload)
     const green = userLit && (userSpeaking || vadActive);
-    const yellow = userLit && !green && transcriptUploading;
+    const yellow = userLit && !green && (transcriptUploading || speechPause);
     selectors.talkUserIndicator.classList.toggle("bg-success", green);
     selectors.talkUserIndicator.classList.toggle("bg-warning", yellow);
     selectors.talkUserIndicator.classList.toggle("text-dark", green || yellow);
@@ -933,6 +935,7 @@ function updateTalkStatusUi() {
     pausedForTts: !!state.talkPausedForTts,
     transcribing: !!state.talkTranscribing,
     transcriptUploading: !!state.talkTranscriptUploading,
+    speechPause: !!state.talkSpeechPause,
   });
 }
 
@@ -1168,6 +1171,7 @@ async function startTalkRecognition() {
     clearTalkSpeechTimers();
     state.talkUserSpeaking = false;
     state.talkSpeechDetecting = false;
+    state.talkSpeechPause = false;
     // Flush anything still pending so a long silence is not lost.
     const finalText = (talkPendingFinal || "").trim();
     talkPendingFinal = "";
@@ -1188,6 +1192,7 @@ async function startTalkRecognition() {
       clearTalkSpeechTimers();
       state.talkUserSpeaking = false;
     }
+    state.talkSpeechPause = false;
     updateTalkStatusUi();
   };
   recognition.onspeechstart = () => {
@@ -1198,6 +1203,7 @@ async function startTalkRecognition() {
     // New speech starts a fresh processing window (drop any lingering Transcribing badge).
     setTalkTranscribing(false);
     setTalkTranscriptUploading(false);
+    state.talkSpeechPause = false;
     logEvent("Talk mode: speech detected");
     clearTalkSpeechTimers();
     state.talkSpeechTimer = setTimeout(() => {
@@ -1228,12 +1234,10 @@ async function startTalkRecognition() {
       talkSpeechDetectTimer = null;
     }
     clearTalkSpeechTimers();
-    // Speech paused — begin the silence countdown; the pending transcript still needs
-    // finalizing, so this is the start of the "processing" phase (until the reply arrives).
-    if (talkPendingFinal) {
-      setTalkTranscribing(true);
-    }
-    // Speech paused — begin the silence countdown before finalizing (ignores short pauses).
+    // Speech paused — begin the silence countdown (the "pause before reply"). The turn is
+    // over but the transcript isn't handed to the API yet, so show the yellow pause
+    // indicator; "Transcribing…" (blue) starts only when the transcript is dispatched.
+    state.talkSpeechPause = true;
     resetTalkFinalizeTimer();
     updateTalkStatusUi();
   };
@@ -1248,8 +1252,15 @@ async function startTalkRecognition() {
     finalText = finalText.trim();
     if (finalText) {
       talkPendingFinal = finalText;
+      // Getting a final transcript means this speech segment has ended even if the engine
+      // did not fire onspeechend (some browsers with continuous recognition don't). Clear
+      // the "voice detected" (green) flag and enter the yellow pause so the indicator does
+      // not stay lit through the silence countdown.
+      state.talkUserSpeaking = false;
+      state.talkSpeechPause = true;
       // More speech may still be coming; only finalize after a real pause.
       resetTalkFinalizeTimer();
+      updateTalkStatusUi();
     }
   };
   state.talkRecognition = recognition;
@@ -1287,6 +1298,8 @@ function dispatchTalkPendingFinalWith(transcript) {
   if (!transcript || !state.talkModeEnabled) {
     return;
   }
+  // Dispatch ends the yellow pause; "Transcribing…" (blue) takes over until the reply.
+  state.talkSpeechPause = false;
   if (seenTalkTranscript(transcript)) {
     const snippet = getLogSnippet(transcript, 120);
     logEvent(snippet ? `Talk mode duplicate ignored: \"${snippet}\"` : "Talk mode duplicate ignored", "warn");
@@ -1328,6 +1341,7 @@ function stopTalkRecognition(pausedForTts = false) {
   state.talkSpeechDetecting = false;
   state.talkVadSpeechActive = false;
   state.talkTranscriptUploading = false;
+  state.talkSpeechPause = false;
   if (!pausedForTts) {
     state.talkTranscribing = false;
   }
