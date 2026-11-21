@@ -399,6 +399,12 @@ let talkVadProcessor = null;
 let talkVadWorklet = null;
 let talkVadGain = null;
 let talkLastInterruptAt = 0;
+let talkSpeechDetectTimer = null;
+let talkIndicatorRetimer = null;
+// Minimum time any lit talk indicator stays on, so brief states don't flash invisibly.
+const TALK_INDICATOR_MIN_ON_MS = 500;
+// When each indicator last turned on (0 = off). Used to honor the minimum-on duration.
+const talkIndicatorOnSince = { user: 0, transcribing: 0 };
 
 function shouldUseTalkVad() {
   if (isBrowserVoiceEnabled()) {
@@ -838,16 +844,44 @@ function setTalkModeEnabled(enabled) {
   updateTalkStatusUi();
 }
 
-function updateTalkIndicators({ listening, userSpeaking, vadActive, assistantSpeaking, pausedForTts, transcribing }) {
+function updateTalkIndicators({ listening, userSpeaking, detecting, vadActive, assistantSpeaking, pausedForTts, transcribing }) {
+  // Honor minimum-on duration: a lit "user"/"transcribing" indicator stays up
+  // until it has been lit for at least TALK_INDICATOR_MIN_ON_MS, and we schedule
+  // a re-render for the moment it may turn off.
+  const maybeHold = (key, on) => {
+    if (on) {
+      if (!talkIndicatorOnSince[key]) talkIndicatorOnSince[key] = Date.now();
+      return true;
+    }
+    if (talkIndicatorOnSince[key]) {
+      const remaining = TALK_INDICATOR_MIN_ON_MS - (Date.now() - talkIndicatorOnSince[key]);
+      if (remaining > 0) return true;
+      talkIndicatorOnSince[key] = 0;
+    }
+    return false;
+  };
+  const userLit = maybeHold("user", !!userSpeaking || !!(detecting && !userSpeaking) || !!vadActive);
+  const transcribingLit = maybeHold("transcribing", !!transcribing);
+  // Schedule wake-up if a lit indicator is still in its minimum-on window.
+  if (talkIndicatorRetimer) { clearTimeout(talkIndicatorRetimer); talkIndicatorRetimer = null; }
+  let minRemaining = 0;
+  for (const key of ["user", "transcribing"]) {
+    if (talkIndicatorOnSince[key]) {
+      minRemaining = Math.max(minRemaining, TALK_INDICATOR_MIN_ON_MS - (Date.now() - talkIndicatorOnSince[key]));
+    }
+  }
+  if (minRemaining > 0) {
+    talkIndicatorRetimer = setTimeout(updateTalkStatusUi, minRemaining + 20);
+  }
   if (selectors.talkStatus) {
     let status = "Idle";
     if (!state.talkModeEnabled) {
       status = "Talk mode off";
-    } else if (transcribing) {
+    } else if (transcribingLit) {
       status = "Transcribing…";
     } else if (userSpeaking) {
       status = "User speaking…";
-    } else if (vadActive) {
+    } else if (detecting || vadActive) {
       status = "Detecting speech…";
     } else if (pausedForTts) {
       status = "Paused (TTS playback)";
@@ -859,11 +893,16 @@ function updateTalkIndicators({ listening, userSpeaking, vadActive, assistantSpe
     selectors.talkStatus.textContent = status;
   }
   if (selectors.talkUserIndicator) {
-    // green = VAD detected speech but not yet confirmed (debounce); yellow = confirmed speaking
-    selectors.talkUserIndicator.classList.toggle("bg-success", !!vadActive && !userSpeaking);
-    selectors.talkUserIndicator.classList.toggle("bg-warning", !!userSpeaking);
-    selectors.talkUserIndicator.classList.toggle("text-dark", !!userSpeaking);
-    selectors.talkUserIndicator.classList.toggle("bg-secondary", !vadActive && !userSpeaking);
+    // green = speech detected but not yet confirmed (debounce); yellow = confirmed speaking
+    const green = userLit && (detecting || (vadActive && !userSpeaking));
+    const yellow = userLit && !detecting && userSpeaking;
+    selectors.talkUserIndicator.classList.toggle("bg-success", green);
+    selectors.talkUserIndicator.classList.toggle("bg-warning", yellow);
+    selectors.talkUserIndicator.classList.toggle("text-dark", green || yellow);
+    if (!green && !yellow) {
+      selectors.talkUserIndicator.classList.remove("text-dark");
+    }
+    selectors.talkUserIndicator.classList.toggle("bg-secondary", !userLit);
   }
   if (selectors.talkAssistantIndicator) {
     selectors.talkAssistantIndicator.classList.toggle("bg-info", !!assistantSpeaking);
@@ -871,8 +910,9 @@ function updateTalkIndicators({ listening, userSpeaking, vadActive, assistantSpe
     selectors.talkAssistantIndicator.classList.toggle("text-dark", !!assistantSpeaking);
   }
   if (selectors.talkTranscribingIndicator) {
-    selectors.talkTranscribingIndicator.classList.toggle("bg-primary", !!transcribing);
-    selectors.talkTranscribingIndicator.classList.toggle("bg-secondary", !transcribing);
+    selectors.talkTranscribingIndicator.classList.toggle("bg-primary", transcribingLit);
+    selectors.talkTranscribingIndicator.classList.toggle("text-dark", transcribingLit);
+    selectors.talkTranscribingIndicator.classList.toggle("bg-secondary", !transcribingLit);
   }
 }
 
@@ -886,6 +926,7 @@ function updateTalkStatusUi() {
   updateTalkIndicators({
     listening,
     userSpeaking,
+    detecting: !!state.talkSpeechDetecting,
     vadActive: !!state.talkVadSpeechActive,
     assistantSpeaking,
     pausedForTts: !!state.talkPausedForTts,
@@ -968,6 +1009,14 @@ function clearTalkSpeechTimers() {
     clearTimeout(talkFinalizeTimer);
     talkFinalizeTimer = null;
   }
+}
+
+// Set the "Transcribing…" (processing) flag, hiding it on the VAD/upload path where
+// uploadTranscript owns its own lifecycle, and re-rendering when it changes.
+function setTalkTranscribing(on) {
+  if (!!state.talkTranscribing === !!on) return;
+  state.talkTranscribing = !!on;
+  updateTalkStatusUi();
 }
 
 // Minimum pause before a Talk Mode utterance is considered finished and the assistant
@@ -1098,8 +1147,13 @@ async function startTalkRecognition() {
   };
   recognition.onend = () => {
     state.talkRecognition = null;
+    if (talkSpeechDetectTimer) {
+      clearTimeout(talkSpeechDetectTimer);
+      talkSpeechDetectTimer = null;
+    }
     clearTalkSpeechTimers();
     state.talkUserSpeaking = false;
+    state.talkSpeechDetecting = false;
     // Flush anything still pending so a long silence is not lost.
     const finalText = (talkPendingFinal || "").trim();
     talkPendingFinal = "";
@@ -1124,8 +1178,11 @@ async function startTalkRecognition() {
   };
   recognition.onspeechstart = () => {
     state.talkUserSpeaking = true;
+    state.talkSpeechDetecting = true;
     state.talkInterruptionSent = false;
     state.talkSpeechStartAt = Date.now();
+    // New speech starts a fresh processing window (drop any lingering Transcribing badge).
+    setTalkTranscribing(false);
     logEvent("Talk mode: speech detected");
     clearTalkSpeechTimers();
     state.talkSpeechTimer = setTimeout(() => {
@@ -1133,13 +1190,34 @@ async function startTalkRecognition() {
         handleTalkInterruptionThreshold();
       }
     }, 2000);
+    if (talkSpeechDetectTimer) {
+      clearTimeout(talkSpeechDetectTimer);
+      talkSpeechDetectTimer = null;
+    }
+    // The green "detecting" phase is brief: once confirmed speaking (yellow) takes over,
+    // green hands off. Keep it lit long enough to be visible.
+    talkSpeechDetectTimer = setTimeout(() => {
+      talkSpeechDetectTimer = null;
+      state.talkSpeechDetecting = false;
+      updateTalkStatusUi();
+    }, TALK_INDICATOR_MIN_ON_MS);
     // New speech has started — keep the utterance open; restart the finalize countdown.
     resetTalkFinalizeTimer();
     updateTalkStatusUi();
   };
   recognition.onspeechend = () => {
     state.talkUserSpeaking = false;
+    state.talkSpeechDetecting = false;
+    if (talkSpeechDetectTimer) {
+      clearTimeout(talkSpeechDetectTimer);
+      talkSpeechDetectTimer = null;
+    }
     clearTalkSpeechTimers();
+    // Speech paused — begin the silence countdown; the pending transcript still needs
+    // finalizing, so this is the start of the "processing" phase (until the reply arrives).
+    if (talkPendingFinal) {
+      setTalkTranscribing(true);
+    }
     // Speech paused — begin the silence countdown before finalizing (ignores short pauses).
     resetTalkFinalizeTimer();
     updateTalkStatusUi();
@@ -1207,20 +1285,36 @@ function dispatchTalkPendingFinalWith(transcript) {
     if (selectors.messageInput) {
       selectors.messageInput.value = transcript;
     }
+    // The current chat call owns the processing phase; nothing of ours to clear yet.
+    setTalkTranscribing(false);
     return;
   }
   if (!voiceSendHandler) {
     logError("Voice send handler not configured", new Error("missing handler"));
+    setTalkTranscribing(false);
     return;
   }
-  voiceSendHandler(transcript).catch((error) => logError("Talk mode failed to send transcript", error));
+  // Processing phase: show "Transcribing…" from now until the assistant's reply arrives.
+  setTalkTranscribing(true);
+  voiceSendHandler(transcript).catch((error) => logError("Talk mode failed to send transcript", error)).finally(() => {
+    // Reply rendered — the processing phase is over.
+    setTalkTranscribing(false);
+  });
 }
 
 function stopTalkRecognition(pausedForTts = false) {
   state.talkPausedForTts = pausedForTts;
+  if (talkSpeechDetectTimer) {
+    clearTimeout(talkSpeechDetectTimer);
+    talkSpeechDetectTimer = null;
+  }
   clearTalkSpeechTimers();
   state.talkUserSpeaking = false;
+  state.talkSpeechDetecting = false;
   state.talkVadSpeechActive = false;
+  if (!pausedForTts) {
+    state.talkTranscribing = false;
+  }
   talkPendingFinal = "";
   if (talkFinalizeTimer) {
     clearTimeout(talkFinalizeTimer);
