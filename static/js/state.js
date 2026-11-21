@@ -50,6 +50,7 @@ export const state = {
   talkRecorderDiscard: false,
   talkVadActive: false,
   talkTranscribing: false,
+  talkTranscriptUploading: false,
   talkVadSpeechActive: false,
   talkSpeechDetecting: false,
   talkSpeechTimer: null,
