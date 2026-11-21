@@ -1205,12 +1205,14 @@ async function startTalkRecognition() {
     clearTalkSpeechTimers();
     state.talkUserSpeaking = false;
     state.talkSpeechDetecting = false;
-    state.talkSpeechPause = false;
-    // Flush anything still pending so a long silence is not lost.
+    // Speech turn is over. If a transcript is pending, enter the yellow "pause before
+    // reply" window and let the configured silence delay elapse before dispatching the
+    // API request (which turns the "Transcribing…" badge blue). Do NOT dispatch here,
+    // otherwise the yellow pause is skipped entirely (green -> blue in one step).
     const finalText = (talkPendingFinal || "").trim();
-    talkPendingFinal = "";
+    state.talkSpeechPause = !!finalText;
     if (finalText) {
-      dispatchTalkPendingFinalWith(finalText);
+      resetTalkFinalizeTimer();
     }
     if (state.talkModeEnabled && !state.talkPausedForTts) {
       setTimeout(startTalkRecognition, 300);

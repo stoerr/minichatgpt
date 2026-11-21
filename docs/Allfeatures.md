@@ -227,6 +227,11 @@ spaeter wiederfinden moechten.
   "speechend"-Meldung zu verlassen — so bleibt "User speaking" nicht versehentlich gruen, solange
   die Pause vor der Antwort laeuft. Beginnt der Nutzer in der Gelb- oder Blau-Pause erneut zu
   sprechen (onspeechstart/interim), springt der Badge sofort zurueck auf gruen.
+  Auf dem Web-Speech-Pfad loest haeufig das Ende der Erkennungssitzung (onend) das Sprechende aus;
+  in dem Fall wird nicht sofort versendet, sondern zunaechst die gelbe Pause vor der Antwort
+  eingeschaltet und das Transkript erst nach Ablauf der konfigurierten Stille an die API uebergeben
+  (wonach "Transcribing…" blau leuchtet) — sonst wuerde die gelbe Pause uebersprungen und gruen
+  direkt auf blau wechseln.
 - Der Settings-Dialog zeigt (nur lesend) den aktiven KI-Chat-Provider, das Modell und die API-Art
   (Chat-Completions vs. Responses) an. Die Auswahl selbst erfolgt serverseitig (siehe naechster Abschnitt).
 
