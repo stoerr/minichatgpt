@@ -400,6 +400,10 @@ let talkVadWorklet = null;
 let talkVadGain = null;
 let talkLastInterruptAt = 0;
 let talkSpeechDetectTimer = null;
+// Self-clearing "speech just ended" timer: on the Web Speech path some browsers with
+// continuous recognition do not fire onspeechend (and may re-fire speechstart for echo),
+// so speech-end is detected deterministically by a short silence after the last result.
+let talkSpeechEndTimer = null;
 let talkIndicatorRetimer = null;
 // Minimum time any lit talk indicator stays on, so brief states don't flash invisibly.
 const TALK_INDICATOR_MIN_ON_MS = 500;
@@ -1014,6 +1018,10 @@ function clearTalkSpeechTimers() {
     clearTimeout(talkFinalizeTimer);
     talkFinalizeTimer = null;
   }
+  if (talkSpeechEndTimer) {
+    clearTimeout(talkSpeechEndTimer);
+    talkSpeechEndTimer = null;
+  }
 }
 
 // Set the "Transcribing…" (processing) flag and re-render when it changes.
@@ -1027,6 +1035,32 @@ function setTalkTranscribing(on) {
 function setTalkTranscriptUploading(on) {
   if (!!state.talkTranscriptUploading === !!on) return;
   state.talkTranscriptUploading = !!on;
+  updateTalkStatusUi();
+}
+
+// How long after the last Web Speech event before we consider speech ended (green -> yellow).
+const TALK_SPEECH_END_GRACE_MS = 500;
+
+// Called on every speech-activity event (speechstart, onspeechend, onresult): keep the
+// "voice detected" (green) badge lit and (re)arm the end-timer that flips it to yellow.
+function markTalkSpeechActive() {
+  state.talkUserSpeaking = true;
+  state.talkSpeechPause = false;
+  if (talkSpeechEndTimer) {
+    clearTimeout(talkSpeechEndTimer);
+    talkSpeechEndTimer = null;
+  }
+  talkSpeechEndTimer = setTimeout(onTalkSpeechEndGrace, TALK_SPEECH_END_GRACE_MS);
+}
+
+// Speech has gone silent for TALK_SPEECH_END_GRACE_MS: clear green. If a final transcript is
+// pending it turns yellow (pause before reply); otherwise the badge goes gray.
+function onTalkSpeechEndGrace() {
+  talkSpeechEndTimer = null;
+  state.talkUserSpeaking = false;
+  state.talkSpeechDetecting = false;
+  // Only enter the yellow pause if there is an utterance waiting to be handed to the API.
+  state.talkSpeechPause = !!talkPendingFinal;
   updateTalkStatusUi();
 }
 
@@ -1196,14 +1230,15 @@ async function startTalkRecognition() {
     updateTalkStatusUi();
   };
   recognition.onspeechstart = () => {
-    state.talkUserSpeaking = true;
+    // New speech: green on, yellow off, and (re)arm the self-clearing speech-end timer so
+    // the badge deterministically turns yellow shortly after we stop talking.
+    markTalkSpeechActive();
     state.talkSpeechDetecting = true;
     state.talkInterruptionSent = false;
     state.talkSpeechStartAt = Date.now();
     // New speech starts a fresh processing window (drop any lingering Transcribing badge).
     setTalkTranscribing(false);
     setTalkTranscriptUploading(false);
-    state.talkSpeechPause = false;
     logEvent("Talk mode: speech detected");
     clearTalkSpeechTimers();
     state.talkSpeechTimer = setTimeout(() => {
@@ -1215,8 +1250,7 @@ async function startTalkRecognition() {
       clearTimeout(talkSpeechDetectTimer);
       talkSpeechDetectTimer = null;
     }
-    // The green "detecting" phase is brief: once confirmed speaking (yellow) takes over,
-    // green hands off. Keep it lit long enough to be visible.
+    // Keep the brief "detecting" phase visible long enough to not flash.
     talkSpeechDetectTimer = setTimeout(() => {
       talkSpeechDetectTimer = null;
       state.talkSpeechDetecting = false;
@@ -1227,17 +1261,14 @@ async function startTalkRecognition() {
     updateTalkStatusUi();
   };
   recognition.onspeechend = () => {
-    state.talkUserSpeaking = false;
-    state.talkSpeechDetecting = false;
+    // Strong speech-end signal: treat as the start of the silence pause, but guard against
+    // an immediate re-detection (echo) by letting the grace timer decide the badge color.
+    markTalkSpeechActive();
     if (talkSpeechDetectTimer) {
       clearTimeout(talkSpeechDetectTimer);
       talkSpeechDetectTimer = null;
     }
     clearTalkSpeechTimers();
-    // Speech paused — begin the silence countdown (the "pause before reply"). The turn is
-    // over but the transcript isn't handed to the API yet, so show the yellow pause
-    // indicator; "Transcribing…" (blue) starts only when the transcript is dispatched.
-    state.talkSpeechPause = true;
     resetTalkFinalizeTimer();
     updateTalkStatusUi();
   };
@@ -1245,23 +1276,21 @@ async function startTalkRecognition() {
     let finalText = "";
     for (let i = event.resultIndex; i < event.results.length; i += 1) {
       const res = event.results[i];
-      if (res?.isFinal && res[0]?.transcript) {
-        finalText += `${res[0].transcript.trim()} `;
+      const text = res?.[0]?.transcript ? String(res[0].transcript).trim() : "";
+      if (!text) continue;
+      if (res?.isFinal) {
+        finalText += `${text} `;
       }
     }
     finalText = finalText.trim();
+    // Any result means speech activity (keeps green on and arms the end-timer).
+    markTalkSpeechActive();
     if (finalText) {
       talkPendingFinal = finalText;
-      // Getting a final transcript means this speech segment has ended even if the engine
-      // did not fire onspeechend (some browsers with continuous recognition don't). Clear
-      // the "voice detected" (green) flag and enter the yellow pause so the indicator does
-      // not stay lit through the silence countdown.
-      state.talkUserSpeaking = false;
-      state.talkSpeechPause = true;
       // More speech may still be coming; only finalize after a real pause.
       resetTalkFinalizeTimer();
-      updateTalkStatusUi();
     }
+    updateTalkStatusUi();
   };
   state.talkRecognition = recognition;
   try {

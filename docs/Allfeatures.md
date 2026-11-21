@@ -222,6 +222,11 @@ spaeter wiederfinden moechten.
   eingeschalteten Badges bleiben mindestens 0.5 s sichtbar, damit kurze
   Zustaende (z. B. ein kurzes "Transcribing…") nicht unerkennbar flackern.
   "User speaking" erlischt unabhaengig vom Chat-Aufruf, sobald das Sprechen endet (gruen aus).
+  Auf dem Web-Speech-Pfad erfolgt der Umschalt Gruen→Gelb deterministisch ueber einen Still-Timer
+  (~0.5 s nach dem letzten Sprachnergebnis), statt sich auf die (browserabhaengig unzuverlaessige)
+  "speechend"-Meldung zu verlassen — so bleibt "User speaking" nicht versehentlich gruen, solange
+  die Pause vor der Antwort laeuft. Beginnt der Nutzer in der Gelb- oder Blau-Pause erneut zu
+  sprechen (onspeechstart/interim), springt der Badge sofort zurueck auf gruen.
 - Der Settings-Dialog zeigt (nur lesend) den aktiven KI-Chat-Provider, das Modell und die API-Art
   (Chat-Completions vs. Responses) an. Die Auswahl selbst erfolgt serverseitig (siehe naechster Abschnitt).
 
