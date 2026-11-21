@@ -844,7 +844,7 @@ function setTalkModeEnabled(enabled) {
   updateTalkStatusUi();
 }
 
-function updateTalkIndicators({ listening, userSpeaking, detecting, vadActive, assistantSpeaking, pausedForTts, transcribing }) {
+function updateTalkIndicators({ listening, userSpeaking, detecting, vadActive, assistantSpeaking, pausedForTts, transcribing, transcriptUploading }) {
   // Honor minimum-on duration: a lit "user"/"transcribing" indicator stays up
   // until it has been lit for at least TALK_INDICATOR_MIN_ON_MS, and we schedule
   // a re-render for the moment it may turn off.
@@ -860,7 +860,7 @@ function updateTalkIndicators({ listening, userSpeaking, detecting, vadActive, a
     }
     return false;
   };
-  const userLit = maybeHold("user", !!userSpeaking || !!(detecting && !userSpeaking) || !!vadActive);
+  const userLit = maybeHold("user", !!userSpeaking || !!vadActive);
   const transcribingLit = maybeHold("transcribing", !!transcribing);
   // Schedule wake-up if a lit indicator is still in its minimum-on window.
   if (talkIndicatorRetimer) { clearTimeout(talkIndicatorRetimer); talkIndicatorRetimer = null; }
@@ -879,9 +879,9 @@ function updateTalkIndicators({ listening, userSpeaking, detecting, vadActive, a
       status = "Talk mode off";
     } else if (transcribingLit) {
       status = "Transcribing…";
-    } else if (userSpeaking) {
+    } else if (userSpeaking || vadActive) {
       status = "User speaking…";
-    } else if (detecting || vadActive) {
+    } else if (detecting) {
       status = "Detecting speech…";
     } else if (pausedForTts) {
       status = "Paused (TTS playback)";
@@ -893,9 +893,10 @@ function updateTalkIndicators({ listening, userSpeaking, detecting, vadActive, a
     selectors.talkStatus.textContent = status;
   }
   if (selectors.talkUserIndicator) {
-    // green = speech detected but not yet confirmed (debounce); yellow = confirmed speaking
-    const green = userLit && (detecting || (vadActive && !userSpeaking));
-    const yellow = userLit && !detecting && userSpeaking;
+    // green = a voice is actually detected/speaking now; yellow = audio is being
+    // transferred to the STT API (VAD upload path)
+    const green = userLit && (userSpeaking || vadActive);
+    const yellow = userLit && !green && transcriptUploading;
     selectors.talkUserIndicator.classList.toggle("bg-success", green);
     selectors.talkUserIndicator.classList.toggle("bg-warning", yellow);
     selectors.talkUserIndicator.classList.toggle("text-dark", green || yellow);
@@ -931,6 +932,7 @@ function updateTalkStatusUi() {
     assistantSpeaking,
     pausedForTts: !!state.talkPausedForTts,
     transcribing: !!state.talkTranscribing,
+    transcriptUploading: !!state.talkTranscriptUploading,
   });
 }
 
@@ -1011,11 +1013,17 @@ function clearTalkSpeechTimers() {
   }
 }
 
-// Set the "Transcribing…" (processing) flag, hiding it on the VAD/upload path where
-// uploadTranscript owns its own lifecycle, and re-rendering when it changes.
+// Set the "Transcribing…" (processing) flag and re-render when it changes.
 function setTalkTranscribing(on) {
   if (!!state.talkTranscribing === !!on) return;
   state.talkTranscribing = !!on;
+  updateTalkStatusUi();
+}
+
+// Set the "audio being transferred to the STT API" (yellow) flag and re-render.
+function setTalkTranscriptUploading(on) {
+  if (!!state.talkTranscriptUploading === !!on) return;
+  state.talkTranscriptUploading = !!on;
   updateTalkStatusUi();
 }
 
@@ -1076,8 +1084,10 @@ function handleTalkRecordingStop(shouldTranscribe, mimeType) {
     promptContext,
     onUploadStart: () => {
       logEvent("Uploading Talk mode audio");
-      state.talkTranscribing = true;
-      updateTalkStatusUi();
+      // Processing phase: show "Transcribing…" until the reply arrives.
+      setTalkTranscribing(true);
+      // Audio being sent to the STT API (yellow).
+      setTalkTranscriptUploading(true);
     },
     onTranscript: async (text) => {
       const transcript = (text || "").trim();
@@ -1085,6 +1095,9 @@ function handleTalkRecordingStop(shouldTranscribe, mimeType) {
         logEvent("Talk mode transcript was empty", "warn");
         return;
       }
+      // Audio has reached the STT API; STT transfer is done (yellow off). The
+      // "Transcribing…" phase continues until the chat reply arrives.
+      setTalkTranscriptUploading(false);
       let insertion = transcript;
       const needsSpaceBefore = beforeCursor && !/\\s$/.test(beforeCursor);
       if (needsSpaceBefore && !/^\\s/.test(transcript)) {
@@ -1117,8 +1130,9 @@ function handleTalkRecordingStop(shouldTranscribe, mimeType) {
     },
     onError: () => {},
     onUploadEnd: () => {
-      state.talkTranscribing = false;
-      updateTalkStatusUi();
+      // Upload + chat round-trip finished: processing phase is over.
+      setTalkTranscribing(false);
+      setTalkTranscriptUploading(false);
     },
   });
 }
@@ -1183,6 +1197,7 @@ async function startTalkRecognition() {
     state.talkSpeechStartAt = Date.now();
     // New speech starts a fresh processing window (drop any lingering Transcribing badge).
     setTalkTranscribing(false);
+    setTalkTranscriptUploading(false);
     logEvent("Talk mode: speech detected");
     clearTalkSpeechTimers();
     state.talkSpeechTimer = setTimeout(() => {
@@ -1312,6 +1327,7 @@ function stopTalkRecognition(pausedForTts = false) {
   state.talkUserSpeaking = false;
   state.talkSpeechDetecting = false;
   state.talkVadSpeechActive = false;
+  state.talkTranscriptUploading = false;
   if (!pausedForTts) {
     state.talkTranscribing = false;
   }

@@ -211,12 +211,14 @@ spaeter wiederfinden moechten.
   Sprech-Indikatoren mitfaerbt) die **Verarbeitungsphase** an: auf dem Android-VAD-Pfad, sobald die
   Audiodaten tatsaechlich an die STT gesendet und verarbeitet werden; auf dem Web-Speech-Pfad ab dem
   Ende des Sprechens bis die Antwort des Assistenten eintrifft.
-- Im Talk-Overlay leuchtet der "User speaking"-Badge zunaechst gruen, sobald die lokale VAD Sprache
-  erkennt (Debounce-Periode, Status "Detecting speech…"), und wechselt nach der Bestaetigung auf gelb
-  ("User speaking…"). Damit sieht man sofort, ob die lokale Erkennung gerade Sprache registriert.
-  Alle eingeschalteten Badges bleiben mindestens 0.5 s sichtbar, damit kurze Zustaende (z. B. das gruene
-  Aufleuchten bei schneller Bestaetigung oder ein kurzes "Transcribing…") nicht unerkennbar flackern.
-  "User speaking" erlischt unabhaengig vom Chat-Aufruf, sobald das Sprechen endet.
+- Im Talk-Overlay leuchtet der "User speaking"-Badge **gruen**, sobald tatsaechlich eine Stimme erkannt
+  wird (lokale VAD bzw. Web-Speech-Sprechstart), Status "User speaking…", und **gelb**, waehrend die
+  erfassten Audiodaten an die STT-API uebertragen werden (Android-VAD-Pfad, Upload laeuft). Damit sieht
+  man sofort, ob gerade gesprochen wird bzw. ob eine Uebertragung an die Spracherkennung laeuft; auf dem
+  Web-Speech-Pfad gibt es keine Server-STT, dort zeigt grün lediglich das Sprechen und "Transcribing…"
+  die Antwort-Wartezeit. Alle eingeschalteten Badges bleiben mindestens 0.5 s sichtbar, damit kurze
+  Zustaende (z. B. ein kurzes "Transcribing…") nicht unerkennbar flackern.
+  "User speaking" erlischt unabhaengig vom Chat-Aufruf, sobald das Sprechen endet (gruen aus).
 - Der Settings-Dialog zeigt (nur lesend) den aktiven KI-Chat-Provider, das Modell und die API-Art
   (Chat-Completions vs. Responses) an. Die Auswahl selbst erfolgt serverseitig (siehe naechster Abschnitt).
 
