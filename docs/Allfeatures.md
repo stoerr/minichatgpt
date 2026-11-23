@@ -89,9 +89,12 @@ spaeter wiederfinden moechten.
   satzweise ueber die Browser-TTS vorgelesen, der gerade gesprochene Satz gelb hervorgehoben
   (mit gelbem Puls als Ersatz, wenn der Satz nicht exakt im gerenderten Markdown gefunden wird)
   und die Nachricht automatisch in den sichtbaren Bereich gescrollt (ueber denselben
-  `#message-<id>`-Anker, den auch die globale Suche nutzt). Ein erneuter Klick stoppt das Vorlesen.
+  `#message-<id>`-Anker, den auch die globale Suche nutzt). Ein erneuter Klick stoppt das
+  Vorlesen und entfernt die gelbe Markierung; der Vorlesen-Button existiert auch auf
+  Nutzernachrichten.
 - Beim Vorlesen wird der sichtbare Text vorgelesen, die Markdown-Syntax selbst aber nicht
-  ausgesprochen: `*`, `**`, `_`, `#`, `>`, Inline-Code, Links und Listenmarker werden entfernt.
+  ausgesprochen: `*`, `**`, `_`, `#`, `>`, Inline-Code, Links, Listenmarker und Tabellen-Syntax
+  (Umgrenzungs-`|` und Trennzeilen) werden entfernt.
   Ueberschriften (`#`) werden als eigene Einheit mit einer kurzen Pause davor und danach
   vorgelesen; ein `<br>` wird durch eine kleine Pause ersetzt statt ausgesprochen zu werden.
 - Diktiert Text wird mit einem Leerzeichen vor und hinter dem diktierten Textstueck

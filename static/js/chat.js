@@ -865,11 +865,24 @@ function stripInlineMarkdown(line) {
     .trim();
 }
 
+// Turns a markdown table row (e.g. "| a | b |") into readable text, dropping the pipe
+// separator syntax. Returns "" for the separator row (|----|----|) so it is skipped.
+function stripTableRow(line) {
+  const cells = String(line)
+    .split("|")
+    .map((cell) => stripInlineMarkdown(cell))
+    .filter((cell) => cell.length > 0);
+  if (!cells.length) return "";
+  // The alignment/separator row (only dashes/colons) holds no content to read.
+  if (cells.every((cell) => /^[-: ]+$/.test(cell))) return "";
+  return cells.join(" ");
+}
+
 // Splits raw markdown message content into speakable units. Body text is split into
 // sentences (each spoken as its own utterance, so it can be highlighted in turn).
-// Headings become their own unit and carry a small pause before and after, and a <br>
-// splits its line into separate units with a small pause, so the read-aloud gets a
-// natural break at those boundaries without speaking the markup itself.
+// Headings become their own unit with a short pause before and after, markdown tables
+// are read as plain text without pipe syntax, and a <br> splits its line into separate
+// units with a small pause - so the read-aloud reads the words, not the markup.
 function segmentForReadAloud(text) {
   const segments = [];
   const rawLines = String(text || "").replace(/\r\n/g, "\n").split("\n");
@@ -879,8 +892,14 @@ function segmentForReadAloud(text) {
     // pause between them (instead of saying "<br>").
     const parts = String(rawLine).split(/<br\s*\/?>/gi);
     parts.forEach((part, partIndex) => {
-      let clean = stripInlineMarkdown(part);
-      if (isHeading) clean = clean.replace(/^\s*#{1,6}\s+/, "").trim();
+      let clean;
+      if (!isHeading && /\|/.test(part)) {
+        // Markdown table row: read the cells as plain text, skip separator rows.
+        clean = stripTableRow(part).trim();
+      } else {
+        clean = stripInlineMarkdown(part);
+        if (isHeading) clean = clean.replace(/^\s*#{1,6}\s+/, "").trim();
+      }
       if (!clean) return;
       const units = isHeading ? [clean] : splitTextIntoSentences(clean);
       units.forEach((unit, unitIndex) => {
@@ -1256,7 +1275,10 @@ export function renderMessages(messages = [], options = {}) {
       copyBtn.title = "Copy to clipboard";
       copyBtn.addEventListener("click", () => copyMessageToClipboard(content, copyBtn));
       meta.appendChild(copyBtn);
+    }
 
+    // Read-aloud ("Vorlesen") button on both user and assistant messages.
+    if (msg.role === "assistant" || msg.role === "user") {
       const readBtn = document.createElement("button");
       readBtn.type = "button";
       readBtn.className = "btn btn-link btn-sm p-0 ms-2 read-aloud-btn";
