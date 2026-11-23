@@ -5,6 +5,7 @@ import { getProjectById, loadDocumentsForProject } from "./projects.js";
 import { state } from "./state.js";
 import { startDictationForTarget } from "./voice-controls.js";
 import { markdownToSafeHtml } from "./chat.js";
+import { setupMaximizeEditor } from "./maximize-editor.js";
 
 const CANVAS_ENABLED_KEY = "minichatgpt_canvas_enabled";
 const CANVAS_AI_EDIT_KEY = "minichatgpt_canvas_ai_edit";
@@ -1291,6 +1292,11 @@ export function initializeCanvasUi() {
   selectors.canvasUploadExistingSelect?.addEventListener("change", updateCanvasUploadDialogUi);
   selectors.canvasUploadNewNameInput?.addEventListener("input", updateCanvasUploadDialogUi);
   selectors.canvasDownloadSelect?.addEventListener("change", updateCanvasDownloadPreview);
+  setupMaximizeEditor(selectors.maximizeCanvasBtn, selectors.canvasEditor, {
+    title: "Canvas (Markdown)",
+    viewMode: () => !canvasEditMode,
+    renderView: (value) => (value ? markdownToSafeHtml(value) : ""),
+  });
 }
 
 export function loadCanvasFromConversation(conversation) {

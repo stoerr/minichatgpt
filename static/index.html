@@ -361,6 +361,13 @@
                         >
                           🎤 Dictate
                         </button>
+                        <button
+                          type="button"
+                          class="btn btn-outline-secondary"
+                          id="maximizeCanvasBtn"
+                          title="Maximize the canvas editor"
+                          aria-label="Maximize the canvas editor"
+                        >⤢</button>
                       </div>
                       <div class="canvas-linked-document text-muted small" id="canvasLinkedDocumentLabel">Not linked</div>
                     </div>
@@ -431,6 +438,13 @@
                           id="messageInput"
                         ></textarea>
                         <div class="d-flex gap-2 justify-content-end flex-wrap align-items-center">
+                          <button
+                            type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            id="maximizeMessageInputBtn"
+                            title="Maximize the message editor"
+                            aria-label="Maximize the message editor"
+                          >⤢</button>
                           <div class="form-check form-switch mb-0">
                             <input class="form-check-input" type="checkbox" role="switch" id="searchToolToggle" />
                             <label class="form-check-label" for="searchToolToggle">Search Agent</label>
@@ -522,7 +536,16 @@
                     ></textarea>
                   </div>
                   <div>
-                    <label for="projectPromptInput" class="form-label">System prompt</label>
+                    <label for="projectPromptInput" class="form-label d-flex justify-content-between align-items-center">
+                      System prompt
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        id="maximizeProjectPromptBtn"
+                        title="Maximize the system prompt editor"
+                        aria-label="Maximize the system prompt editor"
+                      >⤢</button>
+                    </label>
                     <textarea
                       class="form-control"
                       id="projectPromptInput"
