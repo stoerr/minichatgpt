@@ -17,6 +17,9 @@ spaeter wiederfinden moechten.
   Klick navigiert wie bisher in der Seite, waehrend ein Klick mit Modifikator (Cmd/Ctrl/Shift) oder die
   mittlere Maustaste die Konversation in einem neuen Fenster bzw. Tab oeffnet.
 - Das Projekt, das zu einer Konversation gehoert, wird im Chatkopf angezeigt.
+- In der Projektansicht laesst sich die Projekt-System-Prompt ueber einen Maximieren-Button (⤢) als
+  fast bildschirmfuellendes Overlay (hoher z-Index) gross bearbeiten; die Eingabe wird live
+  zurueckgeschrieben und "Done" schliesst das Overlay.
 
 ## Chatten und Verlauf
 - Im Chatfenster siehst du Nachrichten in chronologischer Reihenfolge.
@@ -31,6 +34,9 @@ spaeter wiederfinden moechten.
   (Inhalt plus zwei zusaetzliche Zeilen), ist aber begrenzt auf 75% der Bildschirmhoehe; darueber
   hinaus scrollt der Text innerhalb des Felds. Nach dem Senden oder Abbrechen kehrt es zur
   Standardgroesse zurueck.
+- Neben dem Chat-Eingabefeld gibt es einen Maximieren-Button (⤢): Er oeffnet den Editor als Overlay,
+  das fast den gesamten Bildschirm einnimmt (hoher z-Index, ueber allen Dialogen). Der eingegebene Text
+  wird live zurueckgeschrieben; "Done" schliesst das Overlay.
 - Ein Such-Agent kann optional zugeschaltet werden (Schalter im Eingabebereich).
   Sein Ergebnis-Dialog rendert Frage und Antwort als Markdown (mit hervorgehobenen
   Code-Bloecken und Listen).
@@ -159,6 +165,11 @@ spaeter wiederfinden moechten.
   ungestoert lesen kann.
   Ein Doppelklick auf die gerenderte Ansicht wechselt zurueck in den Editor (ein einfacher Klick tut dies
   nicht, damit man den Text einfach markieren und kopieren kann).
+- Im Canvas-Kopf gibt es einen Maximieren-Button (⤢): Er oeffnet den Canvas als fast
+  bildschirmfuellendes Overlay (hoher z-Index) und uebernimmt die aktuelle Darstellung — ist der
+  Canvas gerade als gerendertes Markdown sichtbar, bleibt das Overlay im Markdown-Modus (Doppelklick
+  oder "Edit"-Button wechselt dort zur Textarea); sonst erscheint die Textarea. Die Eingabe wird live
+  zurueckgeschrieben und "Done" schliesst das Overlay, ohne den Modus des Canvas dahinter zu veraendern.
   Beim Doppelklick in die gerenderte Ansicht wird der Editor so gescrollt, dass der unter dem Klickpunkt
   liegende Teil des Markdowns (auf Blockebene) ungefaehr unter der Mausposition bleibt, sodass man
   direkt an der richtigen Stelle weiterarbeiten kann. Dabei wird der Cursor in den angeklickten Block

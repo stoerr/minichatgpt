@@ -4,6 +4,7 @@ import { modalRefs, selectors } from "./selectors.js";
 import { state } from "./state.js";
 import { escapeHtml, formatBytes, truncateContent } from "./utils.js";
 import { updateUrl } from "./router.js";
+import { setupMaximizeEditor } from "./maximize-editor.js";
 
 let projectSelectionHandler = null;
 let workspaceRefreshHandler = null;
@@ -608,5 +609,8 @@ export function registerProjectEvents() {
   selectors.closeProjectViewBtn?.addEventListener("click", () => {
     state.activeProjectId = null;
     showConversationView();
+  });
+  setupMaximizeEditor(selectors.maximizeProjectPromptBtn, selectors.projectPromptInput, {
+    title: "Project system prompt",
   });
 }

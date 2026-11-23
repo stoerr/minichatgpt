@@ -31,17 +31,5 @@ Spring Boot 3.5 + Spring AI chatbot with per-project knowledge, voice features, 
 - Tests: prefer Spring Boot integration tests hitting HTTP endpoints; override AI-facing interfaces with test beans for determinism
 - Commits: conventional (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`) with beads refs like `fix(bd-a1b2): ...`; never force-push, never commit secrets
 
-## Issue Tracking (bd / beads)
-
-All issue tracking via `bd` (beads) — no markdown TODO lists or external trackers.
-
-- Ready work: `bd ready --json`
-- Create/claim/close: `bd create "title" -t bug|feature|task -p 0-4 --json`, `bd update <id> --claim`, `bd close <id> --reason "..."` (use `--json` everywhere)
-- Link discovered work with `--deps discovered-from:<id>`
-
-## Pushing (IMPORTANT)
-
-The user has explicitly requested: **never push to any remote for this repo without explicit permission.** AGENTS.md's "must push" protocol does not apply — leave commits local and ask before any `git push`.
-
 @.claude/rules/git-safety.md
 @.claude/rules/security.md

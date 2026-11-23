@@ -1204,6 +1204,74 @@ main.container-fluid {
   pointer-events: auto;
 }
 
+/* Full-screen maximize editor overlay (system prompt, chat user message, ...).
+   Uses a high z-index so it floats above Bootstrap modals (1050) and the canvas/chat panels. */
+.prompt-maximize-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.5rem;
+  background: var(--bs-body-bg, #212529);
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.98);
+  transition: opacity 0.15s ease, transform 0.15s ease, visibility 0s linear 0.15s;
+}
+
+.prompt-maximize-overlay.prompt-maximize-open {
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.prompt-maximize-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.prompt-maximize-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.prompt-maximize-title {
+  font-weight: 600;
+}
+
+.prompt-maximize-textarea {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  font-family: var(--bs-font-monospace, monospace);
+  line-height: 1.5;
+}
+
+/* The overlay textarea carries Bootstrap's .form-control (display:block), which
+   would otherwise defeat the HTML `hidden` attribute in dual-mode editors. */
+.prompt-maximize-textarea[hidden] {
+  display: none !important;
+}
+
+/* Rendered (markdown) pane inside the overlay: fill the remaining space, overriding
+   the panel-scoped .canvas-markdown-view sizing while keeping all its content styles. */
+.prompt-maximize-overlay .canvas-markdown-view.prompt-maximize-view {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  overflow: auto;
+}
+
+.prompt-maximize-view[hidden] {
+  display: none !important;
+}
+
 .voice-overlay {
   position: fixed;
   inset: 0;

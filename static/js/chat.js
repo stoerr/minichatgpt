@@ -13,6 +13,7 @@ import {
 } from "./projects.js";
 import { getSpeechSystemPromptForRequest } from "./settings.js";
 import { maybeSpeakAssistantReply } from "./voice-controls.js";
+import { setupMaximizeEditor } from "./maximize-editor.js";
 import { applyCanvasFromChatResponse, loadCanvasFromConversation, resetCanvasForNewConversation } from "./canvas.js";
 import { notifyAgentsOfNewMessages, reloadAgentsForActiveProject } from "./agents.js";
 import { readUrlState, updateUrl } from "./router.js";
@@ -1502,6 +1503,9 @@ export function registerChatEvents() {
   selectors.messageInput.addEventListener("input", autoResizeMessageInput);
   window.addEventListener("resize", autoResizeMessageInput);
   autoResizeMessageInput();
+  setupMaximizeEditor(selectors.maximizeMessageInputBtn, selectors.messageInput, {
+    title: "Chat message",
+  });
   selectors.cancelEditBtn?.addEventListener("click", () => {
     clearEditingContext();
     selectors.messageInput.value = "";
