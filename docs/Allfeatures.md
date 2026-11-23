@@ -90,6 +90,10 @@ spaeter wiederfinden moechten.
   (mit gelbem Puls als Ersatz, wenn der Satz nicht exakt im gerenderten Markdown gefunden wird)
   und die Nachricht automatisch in den sichtbaren Bereich gescrollt (ueber denselben
   `#message-<id>`-Anker, den auch die globale Suche nutzt). Ein erneuter Klick stoppt das Vorlesen.
+- Beim Vorlesen wird der sichtbare Text vorgelesen, die Markdown-Syntax selbst aber nicht
+  ausgesprochen: `*`, `**`, `_`, `#`, `>`, Inline-Code, Links und Listenmarker werden entfernt.
+  Ueberschriften (`#`) werden als eigene Einheit mit einer kurzen Pause davor und danach
+  vorgelesen; ein `<br>` wird durch eine kleine Pause ersetzt statt ausgesprochen zu werden.
 - Diktiert Text wird mit einem Leerzeichen vor und hinter dem diktierten Textstueck
   eingefuegt (sofern dort nicht schon eines steht), damit es nicht am umgebenden Text klebt.
 - Push-to-talk bricht nicht mehr von selbst ab: Solange die Taste gehalten wird, startet

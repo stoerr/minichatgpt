@@ -847,6 +847,56 @@ function stopReadAloud() {
   }
 }
 
+// Strips markdown/inline markup from a single line so the read-aloud speaks the
+// visible words and not the syntax (*, **, #, `, >, [..](url), <br>, ...).
+// Heading markers (#) are intentionally NOT stripped here: they are detected by the
+// caller and become their own spoken unit with a pause around them.
+function stripInlineMarkdown(line) {
+  return String(line || "")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1") // ![alt](url) -> alt
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1") // [label](url) -> label
+    .replace(/`([^`]*)`/g, "$1") // inline code -> content
+    .replace(/^\s*[-*+]\s+/, "") // unordered list marker
+    .replace(/^\s*\d+[.)]\s+/, "") // ordered list marker
+    .replace(/^\s*>\s?/, "") // blockquote marker
+    .replace(/(\*\*|__)(.*?)\1/g, "$2") // bold
+    .replace(/(\*|_)(.*?)\1/g, "$2") // emphasis
+    .replace(/<br\s*\/?>/gi, " ") // <br> -> space (pause handled separately)
+    .trim();
+}
+
+// Splits raw markdown message content into speakable units. Body text is split into
+// sentences (each spoken as its own utterance, so it can be highlighted in turn).
+// Headings become their own unit and carry a small pause before and after, and a <br>
+// splits its line into separate units with a small pause, so the read-aloud gets a
+// natural break at those boundaries without speaking the markup itself.
+function segmentForReadAloud(text) {
+  const segments = [];
+  const rawLines = String(text || "").replace(/\r\n/g, "\n").split("\n");
+  rawLines.forEach((rawLine) => {
+    const isHeading = /^\s*#{1,6}\s+/.test(rawLine);
+    // A <br> inside a line breaks it into units; each side is spoken with a small
+    // pause between them (instead of saying "<br>").
+    const parts = String(rawLine).split(/<br\s*\/?>/gi);
+    parts.forEach((part, partIndex) => {
+      let clean = stripInlineMarkdown(part);
+      if (isHeading) clean = clean.replace(/^\s*#{1,6}\s+/, "").trim();
+      if (!clean) return;
+      const units = isHeading ? [clean] : splitTextIntoSentences(clean);
+      units.forEach((unit, unitIndex) => {
+        const firstUnit = partIndex === 0 && unitIndex === 0;
+        segments.push({
+          text: unit,
+          isHeading,
+          pauseBefore: firstUnit && isHeading ? 280 : 0,
+          pauseAfter: partIndex < parts.length - 1 ? 200 : isHeading ? 160 : 0,
+        });
+      });
+    });
+  });
+  return segments;
+}
+
 function startReadAloud(messageId, text, button = null) {
   if (typeof speechSynthesis === "undefined") {
     logEvent("Read-aloud: Web Speech is not supported in this browser", "info");
@@ -855,8 +905,8 @@ function startReadAloud(messageId, text, button = null) {
   stopReadAloud();
   const trimmed = (text || "").trim();
   if (!trimmed) return;
-  const sentences = splitTextIntoSentences(trimmed);
-  if (!sentences.length) return;
+  const segments = segmentForReadAloud(trimmed);
+  if (!segments.length) return;
 
   readAloud.messageId = messageId;
   readAloud.sessionId = String(Date.now());
@@ -870,27 +920,48 @@ function startReadAloud(messageId, text, button = null) {
 
   const speakIndex = (index) => {
     if (readAloud.sessionId !== sessionId) return;
-    if (index >= sentences.length) {
+    if (index >= segments.length) {
       stopReadAloud();
       return;
     }
-    const sentence = (sentences[index] || "").trim();
-    if (!sentence) {
+    const segment = segments[index] || {};
+    const text = (segment.text || "").trim();
+    if (!text) {
       speakIndex(index + 1);
       return;
     }
-    readAloud.index = index;
-    highlightReadAloudSentence(sentence);
-    const utterance = new SpeechSynthesisUtterance(sentence);
-    utterance.lang = readAloudLang();
-    const voice = readAloudVoice();
-    if (voice) utterance.voice = voice;
-    utterance.rate = 1;
-    utterance.pitch = 1;
-    utterance.addEventListener("end", () => speakIndex(index + 1), { once: true });
-    utterance.addEventListener("error", () => speakIndex(index + 1), { once: true });
-    speechSynthesis.cancel();
-    speechSynthesis.speak(utterance);
+    const advance = () => {
+      if (readAloud.sessionId !== sessionId) return;
+      readAloud.index = index;
+      highlightReadAloudSentence(text);
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = readAloudLang();
+      const voice = readAloudVoice();
+      if (voice) utterance.voice = voice;
+      utterance.rate = 1;
+      utterance.pitch = 1;
+      const next = () => {
+        // A short timed pause after this segment (a heading or a <br>) gives a natural
+        // break; the session guard makes a stale timer harmless after a stop.
+        const pauseAfter = segment.pauseAfter || 0;
+        if (pauseAfter) {
+          setTimeout(() => speakIndex(index + 1), pauseAfter);
+        } else {
+          speakIndex(index + 1);
+        }
+      };
+      utterance.addEventListener("end", next, { once: true });
+      utterance.addEventListener("error", next, { once: true });
+      speechSynthesis.cancel();
+      speechSynthesis.speak(utterance);
+    };
+    // pause before a heading so it stands apart from the preceding body text.
+    const pauseBefore = segment.pauseBefore || 0;
+    if (pauseBefore) {
+      setTimeout(advance, pauseBefore);
+    } else {
+      advance();
+    }
   };
   speakIndex(0);
 }
