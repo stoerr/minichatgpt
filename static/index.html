@@ -231,7 +231,10 @@
                     <h2 class="h5 mb-0" id="currentConversationTitle">Start chatting</h2>
                   </div>
                   <small class="text-muted d-block" id="lastUpdated">Select or start a conversation</small>
-                  <span class="badge bg-secondary mt-2" id="conversationProjectLabel">No project</span>
+                  <div class="d-flex align-items-center flex-wrap gap-2 mt-2">
+                    <span class="badge bg-secondary" id="conversationProjectLabel">No project</span>
+                    <div id="agentsBar" class="agents-bar d-none"></div>
+                  </div>
                 </div>
                 <div class="d-flex align-items-center flex-wrap gap-2">
                   <div class="btn-group btn-group-sm flex-wrap canvas-controls" role="group" id="canvasControls">
@@ -287,7 +290,7 @@
                   </button>
                 </div>
               </div>
-              <div id="agentsBar" class="agents-bar d-none"></div>
+              <div id="agentsBarProject" class="agents-bar d-none"></div>
             </div>
             <div class="card-body">
               <div id="conversationView">

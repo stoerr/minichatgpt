@@ -3,6 +3,7 @@ export const selectors = {
   chatSidebar: document.getElementById("chatSidebar"),
   chatMain: document.getElementById("chatMain"),
   agentsBar: document.getElementById("agentsBar"),
+  agentsBarProject: document.getElementById("agentsBarProject"),
   sidebarHandle: document.getElementById("sidebarHandle"),
   toggleSidebarBtn: document.getElementById("toggleSidebarBtn"),
   floatingSidebarHandle: document.getElementById("floatingSidebarHandle"),

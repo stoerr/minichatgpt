@@ -1485,21 +1485,17 @@ main.container-fluid {
   flex-wrap: wrap;
 }
 
-/* Per-conversation provider selector, pushed to the right of the agents bar. */
-.agents-bar-spacer {
-  flex: 1 1 auto;
-}
-
+/* Reads "(Project: <name>) Provider [select] ⚙ [agents]" on the left. */
 .agents-bar-label {
   font-size: 0.75rem;
   color: var(--bs-secondary-color, #6c757d);
-  margin-left: auto;
 }
 
 .agents-bar-provider {
   width: auto;
   min-width: 7.5rem;
   max-width: 10rem;
+  margin-left: 0.25rem;
 }
 
 .agent-editor-modal {
