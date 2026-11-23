@@ -2,7 +2,7 @@ import { apiRequest } from "./api-client.js";
 import { alertAndLogError, logError, logEvent } from "./activity-log.js";
 import { modalRefs, selectors } from "./selectors.js";
 import { state } from "./state.js";
-import { escapeHtml, getLogSnippet } from "./utils.js";
+import { escapeHtml, getLogSnippet, splitTextIntoSentences } from "./utils.js";
 import {
   loadDocumentsForProject,
   renderProjectList,
@@ -19,6 +19,19 @@ import { notifyAgentsOfNewMessages, reloadAgentsForActiveProject } from "./agent
 import { readUrlState, updateUrl } from "./router.js";
 
 let conversationListRequestId = 0;
+
+// State for the per-message "Vorlesen" (read-aloud) feature. Playback speaks the
+// message sentence by sentence via the browser's speechSynthesis and highlights
+// the sentence currently being read in yellow (`read-aloud-highlight`), scrolling
+// the message into view. A single read-aloud session is active at a time.
+const readAloud = {
+  messageId: null,
+  sessionId: null,
+  index: -1,
+  sentenceMarks: [], // <mark> elements currently highlighted
+  wrapperReading: false, // whole-body fallback highlight active
+  button: null, // the Vorlesen button of the active session, if any
+};
 
 function updateFavoriteConversationUi() {
   const button = selectors.favoriteConversationBtn;
@@ -704,6 +717,192 @@ function markFoundText(messageEl, term) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Read-aloud ("Vorlesen"): reads an assistant message aloud sentence by sentence
+// via the browser's speechSynthesis and highlights the sentence currently being
+// spoken in yellow, scrolling the message into view. The button and highlight
+// live inside the message wrapper, which also carries the #message-<id> anchor
+// used by global search, so scrolling/highlighting here reuses that same anchor.
+// ---------------------------------------------------------------------------
+
+function readAloudLang() {
+  const configured = (state.voiceLanguage || "").trim();
+  if (configured) return configured;
+  return (typeof navigator !== "undefined" && navigator.language) || "en";
+}
+
+function readAloudVoice() {
+  if (typeof speechSynthesis === "undefined") return null;
+  try {
+    const voices = speechSynthesis.getVoices() || [];
+    const selected = (state.voiceSelect || "").trim();
+    if (selected) {
+      const explicit = voices.find((v) => v.name === selected);
+      if (explicit) return explicit;
+    }
+    const lang = readAloudLang().toLowerCase();
+    return (
+      voices.find((v) => v.lang && v.lang.toLowerCase() === lang) ||
+      voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(lang)) ||
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
+function getReadAloudMessageEl() {
+  if (readAloud.messageId == null || !selectors.messageList) return null;
+  return selectors.messageList.querySelector(
+    `.chat-message#message-${CSS.escape(String(readAloud.messageId))}`
+  );
+}
+
+function clearReadAloudHighlight() {
+  for (const mark of readAloud.sentenceMarks) {
+    const parent = mark.parentNode;
+    if (!parent) continue;
+    // Unwrap the <mark> back into a plain text node.
+    parent.replaceChild(document.createTextNode(mark.textContent), mark);
+    parent.normalize();
+  }
+  readAloud.sentenceMarks = [];
+  const el = getReadAloudMessageEl();
+  if (el) {
+    el.classList.remove("read-aloud-reading");
+  }
+  readAloud.wrapperReading = false;
+}
+
+// Wraps the first occurrence of `needle` in the message body's text nodes in a
+// yellow <mark>, skipping code blocks. Returns true if a match was made.
+function wrapReadAloudText(body, needle) {
+  if (!body || !needle) return false;
+  const ESCAPED = new Set(["PRE", "CODE", "SCRIPT", "STYLE", "MARK"]);
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (node.nodeValue == null || !node.nodeValue.includes(needle)) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      const parent = node.parentElement;
+      if (parent && ESCAPED.has(parent.tagName)) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  let node;
+  while ((node = walker.nextNode())) {
+    const text = node.nodeValue;
+    const index = text.indexOf(needle);
+    if (index === -1) continue;
+    const frag = document.createDocumentFragment();
+    if (index > 0) frag.appendChild(document.createTextNode(text.slice(0, index)));
+    const mark = document.createElement("mark");
+    mark.className = "read-aloud-highlight";
+    mark.textContent = needle;
+    frag.appendChild(mark);
+    readAloud.sentenceMarks.push(mark);
+    if (index + needle.length < text.length) {
+      frag.appendChild(document.createTextNode(text.slice(index + needle.length)));
+    }
+    node.parentNode.replaceChild(frag, node);
+    return true;
+  }
+  return false;
+}
+
+// Highlights the currently spoken sentence and scrolls the message into view.
+// Falls back to a whole-body yellow highlight when the sentence cannot be matched
+// exactly in the rendered markdown (e.g. it spans formatting or a code block).
+function highlightReadAloudSentence(sentence) {
+  const el = getReadAloudMessageEl();
+  if (!el) return;
+  clearReadAloudHighlight();
+  const needle = (sentence || "").trim();
+  if (!needle) return;
+  const body = el.querySelector(".mt-1");
+  if (!wrapReadAloudText(body, needle)) {
+    el.classList.add("read-aloud-reading");
+    readAloud.wrapperReading = true;
+  }
+  scrollToMessage(el, "smooth");
+}
+
+function resetReadAloudButton() {
+  const btn = readAloud.button;
+  readAloud.button = null;
+  if (!btn) return;
+  btn.innerHTML = "&#128266;";
+  btn.title = "Vorlesen";
+  btn.classList.remove("reading");
+}
+
+function stopReadAloud() {
+  readAloud.sessionId = null;
+  readAloud.messageId = null;
+  readAloud.index = -1;
+  resetReadAloudButton();
+  clearReadAloudHighlight();
+  if (typeof speechSynthesis !== "undefined") {
+    speechSynthesis.cancel();
+  }
+}
+
+function startReadAloud(messageId, text, button = null) {
+  if (typeof speechSynthesis === "undefined") {
+    logEvent("Read-aloud: Web Speech is not supported in this browser", "info");
+    return;
+  }
+  stopReadAloud();
+  const trimmed = (text || "").trim();
+  if (!trimmed) return;
+  const sentences = splitTextIntoSentences(trimmed);
+  if (!sentences.length) return;
+
+  readAloud.messageId = messageId;
+  readAloud.sessionId = String(Date.now());
+  const sessionId = readAloud.sessionId;
+  readAloud.button = button;
+  if (button) {
+    button.innerHTML = "&#9209;"; // ⏹
+    button.title = "Stop reading";
+    button.classList.add("reading");
+  }
+
+  const speakIndex = (index) => {
+    if (readAloud.sessionId !== sessionId) return;
+    if (index >= sentences.length) {
+      stopReadAloud();
+      return;
+    }
+    const sentence = (sentences[index] || "").trim();
+    if (!sentence) {
+      speakIndex(index + 1);
+      return;
+    }
+    readAloud.index = index;
+    highlightReadAloudSentence(sentence);
+    const utterance = new SpeechSynthesisUtterance(sentence);
+    utterance.lang = readAloudLang();
+    const voice = readAloudVoice();
+    if (voice) utterance.voice = voice;
+    utterance.rate = 1;
+    utterance.pitch = 1;
+    utterance.addEventListener("end", () => speakIndex(index + 1), { once: true });
+    utterance.addEventListener("error", () => speakIndex(index + 1), { once: true });
+    speechSynthesis.cancel();
+    speechSynthesis.speak(utterance);
+  };
+  speakIndex(0);
+}
+
+function toggleReadAloud(button, messageId, text) {
+  if (readAloud.sessionId != null && readAloud.messageId === messageId) {
+    stopReadAloud();
+    return;
+  }
+  startReadAloud(messageId, text, button);
+}
+
 // Scrolls to (and highlights) the message referenced by a #message-<id> URL
 // fragment, applied after a conversation finishes opening (e.g. new-tab load).
 // Supports an optional text-fragment directive, #message-<id>:~:text=<term>,
@@ -857,6 +1056,11 @@ function stepDownStacked() {
 }
 
 export function renderMessages(messages = [], options = {}) {
+
+  // A conversation re-render removes the read-aloud DOM (message wrappers) and the
+  // current message may no longer be visible; stop any active read-aloud playback.
+  stopReadAloud();
+
   showConversationView();
   const { preserveScroll = false, scrollTargetRole = null, scrollToStart = false } = options || {};
   const container = selectors.messageList;
@@ -981,6 +1185,14 @@ export function renderMessages(messages = [], options = {}) {
       copyBtn.title = "Copy to clipboard";
       copyBtn.addEventListener("click", () => copyMessageToClipboard(content, copyBtn));
       meta.appendChild(copyBtn);
+
+      const readBtn = document.createElement("button");
+      readBtn.type = "button";
+      readBtn.className = "btn btn-link btn-sm p-0 ms-2 read-aloud-btn";
+      readBtn.innerHTML = "&#128266;";
+      readBtn.title = "Vorlesen";
+      readBtn.addEventListener("click", () => toggleReadAloud(readBtn, msg.id, content));
+      meta.appendChild(readBtn);
     }
 
     // Render Markdown (with a plain-text fallback) into the message body.
