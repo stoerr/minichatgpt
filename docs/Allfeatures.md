@@ -85,6 +85,11 @@ spaeter wiederfinden moechten.
 - Voice Mode: Overlay fuer laengere sprachbasierte Bedienung.
 - Talk Mode: Freihand-Dialog, bei dem Transkription und TTS zusammenarbeiten.
 - TTS (Text-to-Speech) kann aktiviert werden, um Antworten vorlesen zu lassen.
+- Jeder Assistant-Text hat einen "Vorlesen"-Button (Lautsprecher-Symbol): Die Nachricht wird
+  satzweise ueber die Browser-TTS vorgelesen, der gerade gesprochene Satz gelb hervorgehoben
+  (mit gelbem Puls als Ersatz, wenn der Satz nicht exakt im gerenderten Markdown gefunden wird)
+  und die Nachricht automatisch in den sichtbaren Bereich gescrollt (ueber denselben
+  `#message-<id>`-Anker, den auch die globale Suche nutzt). Ein erneuter Klick stoppt das Vorlesen.
 - Diktiert Text wird mit einem Leerzeichen vor und hinter dem diktierten Textstueck
   eingefuegt (sofern dort nicht schon eines steht), damit es nicht am umgebenden Text klebt.
 - Push-to-talk bricht nicht mehr von selbst ab: Solange die Taste gehalten wird, startet
