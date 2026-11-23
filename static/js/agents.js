@@ -103,7 +103,12 @@ export function refreshAgentsBar() {
 }
 
 function renderAgentsBar() {
-  const bar = selectors.agentsBar;
+  // In the chat view the agents live inline in the conversation header, right
+  // after the project label; in the project view they sit under the project
+  // header. Populate whichever container is currently on screen.
+  const bar = window.getComputedStyle(selectors.conversationHeader).display !== "none"
+    ? selectors.agentsBar
+    : selectors.agentsBarProject;
   if (!bar) return;
 
   const hasConversation = !!state.conversationId;
@@ -121,24 +126,9 @@ function renderAgentsBar() {
     return;
   }
 
-  // The configure button must always be reachable, even without an active
-  // conversation or any agents, so users can add agents back. It sits on the
-  // left, next to the agent icons.
-  const settingsBtn = document.createElement("button");
-  settingsBtn.type = "button";
-  settingsBtn.className = "btn btn-sm btn-outline-secondary";
-  settingsBtn.title = "Configure agents";
-  settingsBtn.textContent = "⚙️";
-  settingsBtn.addEventListener("click", openAgentEditor);
-  bar.appendChild(settingsBtn);
-
   // Per-conversation chat provider override (default = use the global setting).
-  // Only meaningful inside a conversation, placed before the agent buttons.
+  // Only meaningful inside a conversation; sits directly after the project label.
   if (hasConversation) {
-    const spacer = document.createElement("span");
-    spacer.className = "agents-bar-spacer";
-    bar.appendChild(spacer);
-
     const providerLabel = document.createElement("span");
     providerLabel.className = "agents-bar-label";
     providerLabel.textContent = "Provider";
@@ -166,6 +156,17 @@ function renderAgentsBar() {
     });
     bar.appendChild(providerSelect);
   }
+
+  // The configure button must always be reachable, even without an active
+  // conversation or any agents, so users can add agents back. It sits right
+  // after the provider selector, before the agent icons.
+  const settingsBtn = document.createElement("button");
+  settingsBtn.type = "button";
+  settingsBtn.className = "btn btn-sm btn-outline-secondary";
+  settingsBtn.title = "Configure agents";
+  settingsBtn.textContent = "⚙️";
+  settingsBtn.addEventListener("click", openAgentEditor);
+  bar.appendChild(settingsBtn);
 
   // Per-agent buttons open that agent's chat. They show whenever a project is
   // active — in a conversation the agent analyses the conversation, and in the

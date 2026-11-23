@@ -5,6 +5,7 @@ import { state } from "./state.js";
 import { escapeHtml, formatBytes, truncateContent } from "./utils.js";
 import { updateUrl } from "./router.js";
 import { setupMaximizeEditor } from "./maximize-editor.js";
+import { refreshAgentsBar } from "./agents.js";
 
 let projectSelectionHandler = null;
 let workspaceRefreshHandler = null;
@@ -58,6 +59,7 @@ export function showConversationView() {
   state.activeProjectId = null;
   updateProjectDeleteButton(null);
   updateConversationProjectLabel();
+  refreshAgentsBar();
 }
 
 export function showProjectView(projectId) {
@@ -82,6 +84,7 @@ export function showProjectView(projectId) {
     selectors.projectViewHint.textContent = "Update the project details below.";
   }
   updateProjectDeleteButton(project);
+  refreshAgentsBar();
   renderDocumentList(projectId);
   loadDocumentsForProject(projectId);
 }
