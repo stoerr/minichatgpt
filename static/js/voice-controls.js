@@ -1908,13 +1908,26 @@ async function startBrowserDictation(config) {
         // ignore
       }
     }
-    // Scroll the textarea so the just-inserted text (at the caret) stays visible as
-    // dictation grows the field beyond its visible height.
+    // Keep the existing scroll position unless the caret (where the dictation grows)
+    // has moved outside the visible area. Only then scroll just enough to bring the
+    // caret line back into view. This stops the viewport from jumping to the dictated
+    // text on every interim when the user is dictating elsewhere (e.g. at the top of a
+    // long canvas), while still following the insertion point when it grows past the
+    // visible bottom of the field.
     if (inputEl) {
       try {
         const lineHeight = parseFloat(window.getComputedStyle(inputEl).lineHeight) || 20;
-        const top = pos * lineHeight - inputEl.clientHeight * 0.8;
-        inputEl.scrollTop = Math.max(0, Math.min(top, inputEl.scrollHeight));
+        const caretTop = pos * lineHeight;
+        const caretBottom = caretTop + lineHeight;
+        const viewTop = inputEl.scrollTop;
+        const viewBottom = viewTop + inputEl.clientHeight;
+        if (caretBottom > viewBottom) {
+          // Caret dropped below the fold: scroll it to just above the bottom edge.
+          inputEl.scrollTop = Math.max(viewTop, caretBottom - inputEl.clientHeight);
+        } else if (caretTop < viewTop) {
+          // Caret moved above the visible area: scroll it into view at the top.
+          inputEl.scrollTop = Math.max(0, caretTop);
+        }
       } catch (_) {
         // ignore scroll errors
       }
