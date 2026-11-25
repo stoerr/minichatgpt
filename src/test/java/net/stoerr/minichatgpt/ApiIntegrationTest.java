@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.stream.StreamSupport;
 import net.stoerr.minichatgpt.ai.ChatClientFacade;
@@ -140,6 +141,46 @@ class ApiIntegrationTest {
         assertThat(detail.path("messages")).hasSize(2);
         assertThat(detail.path("messages").get(0).path("role").asText()).isEqualTo("user");
         assertThat(detail.path("messages").get(1).path("role").asText()).isEqualTo("assistant");
+    }
+
+    @Test
+    void canvasSaveWithStaleBaseReturnsConflictWithLatestCanvas() throws Exception {
+        String conversationId = createConversation("canvas conflict");
+
+        // Session A saves the canvas (no base → succeeds).
+        ObjectNode firstSave = objectMapper.createObjectNode().put("canvas_markdown", "A version");
+        MvcResult first = mockMvc.perform(put("/api/conversations/{id}/canvas", conversationId)
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(firstSave)))
+                .andReturn();
+        assertThat(first.getResponse().getStatus()).isEqualTo(200);
+        String aUpdatedAt = objectMapper.readTree(first.getResponse().getContentAsByteArray()).path("canvas_updated_at").asText();
+
+        // Session B saved based on an older timestamp → 409 + latest canvas state.
+        ObjectNode stale = objectMapper.createObjectNode()
+                .put("canvas_markdown", "B version")
+                .put("base_canvas_updated_at", "2000-01-01T00:00:00Z");
+        MvcResult conflict = mockMvc.perform(put("/api/conversations/{id}/canvas", conversationId)
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(stale)))
+                .andReturn();
+        assertThat(conflict.getResponse().getStatus()).isEqualTo(409);
+        JsonNode conflictBody = objectMapper.readTree(conflict.getResponse().getContentAsByteArray());
+        assertThat(conflictBody.path("canvas_markdown").asText()).isEqualTo("A version");
+        assertThat(conflictBody.path("canvas_updated_at").asText()).isEqualTo(aUpdatedAt);
+
+        // B retries with the correct base → succeeds.
+        ObjectNode retry = objectMapper.createObjectNode()
+                .put("canvas_markdown", "B version")
+                .put("base_canvas_updated_at", aUpdatedAt);
+        MvcResult retried = mockMvc.perform(put("/api/conversations/{id}/canvas", conversationId)
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(retry)))
+                .andReturn();
+        assertThat(retried.getResponse().getStatus()).isEqualTo(200);
     }
 
     @Test
@@ -637,8 +678,7 @@ class ApiIntegrationTest {
         assertThat(memoryRepository.findById("global-memory")).isEmpty();
     }
 
-    private MemoryEntity memory(String id, MemoryScope scope, ProjectEntity project, String content, String summary) {
-        MemoryEntity entity = new MemoryEntity();
+    private MemoryEntity memory(String id, MemoryScope scope, ProjectEntity project, String content, String summary) {        MemoryEntity entity = new MemoryEntity();
         entity.setId(id);
         entity.setScope(scope);
         entity.setProject(project);
@@ -649,6 +689,17 @@ class ApiIntegrationTest {
         entity.setCreatedAt(java.time.Instant.parse("2026-01-01T00:00:00Z"));
         entity.setUpdatedAt(java.time.Instant.parse("2026-01-01T00:00:00Z"));
         return entity;
+    }
+
+    private String createConversation(String message) throws Exception {
+        MvcResult createResult = mockMvc.perform(post("/api/chat")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                objectMapper.createObjectNode().put("message", message))))
+                .andReturn();
+        assertThat(createResult.getResponse().getStatus()).isEqualTo(200);
+        return objectMapper.readTree(createResult.getResponse().getContentAsByteArray()).path("conversation_id").asText();
     }
 
     @TestConfiguration

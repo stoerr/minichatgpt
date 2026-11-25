@@ -1,8 +1,9 @@
 # ADR-001: Canvas Conflict Resolution Strategy
 
-**Status:** Proposed (Pending Confirmation)
+**Status:** Partially Superseded
 **Date:** 2026-04-17
 **Triggered by:** Q-6 (Canvas edit conflict resolution when user and AI edit simultaneously)
+**Superseded (user-PUT path):** 2026-11-24 — see update below.
 
 ---
 
@@ -96,6 +97,26 @@ The Canvas uses unconditional last-write-wins semantics:
   - `ConversationService.java` — `updateCanvas()` method
   - `ToolExecutionService.java` — `update_canvas` tool implementation
   - `canvas.js` — frontend canvas save logic
+
+---
+
+## 2026-11-24 Update: User-save path superseded by optimistic locking
+
+The **user-PUT path is no longer last-write-wins.** The client now sends
+`base_canvas_updated_at` (the `canvas_updated_at` it based its edit on); if the
+server's stored canvas is newer, the PUT returns `409 Conflict` with the server's
+current canvas and the client shows a conflict dialog (keep mine / load theirs /
+open history / cancel). The other session's work is never silently overwritten; it
+remains recoverable in the `canvas_versions` history.
+
+This decision remains **in force for the AI path**: `update_canvas` sends no base
+timestamp and still overwrites unconditionally (last-write-wins), so an AI edit can
+still race a user edit. If that race matters, extend optimistic locking to the AI
+path too. The old rationale's "single-user deployment" assumption is weakened: the
+multi-session case (same conversation open in two tabs/devices) is now handled.
+
+See `docs/features/Canvas.md` (§ Kollisionserkennung bei parallelen Sitzungen) and
+`docs/APIs.md` (canvas PUT) for the implemented design.
 
 ---
 

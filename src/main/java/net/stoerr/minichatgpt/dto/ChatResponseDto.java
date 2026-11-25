@@ -21,5 +21,6 @@ public record ChatResponseDto(
         String provider,
         String canvasMarkdown,
         String canvasUpdatedBy,
+        String canvasUpdatedAt,
         TokenUsage usage
 ) { }

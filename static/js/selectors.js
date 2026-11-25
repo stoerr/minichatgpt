@@ -51,6 +51,10 @@ export const selectors = {
   canvasHistoryList: document.getElementById("canvasHistoryList"),
   canvasHistoryEmpty: document.getElementById("canvasHistoryEmpty"),
   canvasHistoryClearBtn: document.getElementById("canvasHistoryClearBtn"),
+  canvasConflictModal: document.getElementById("canvasConflictModal"),
+  canvasConflictKeepBtn: document.getElementById("canvasConflictKeepBtn"),
+  canvasConflictLoadBtn: document.getElementById("canvasConflictLoadBtn"),
+  canvasConflictHistoryBtn: document.getElementById("canvasConflictHistoryBtn"),
   chatPanel: document.getElementById("chatPanel"),
   conversationList: document.getElementById("conversationList"),
   newConversationBtn: document.getElementById("newConversationBtn"),
@@ -174,4 +178,5 @@ export const modalRefs = {
   canvasUpload: null,
   canvasDownload: null,
   canvasHistory: null,
+  canvasConflict: null,
 };

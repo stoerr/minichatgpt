@@ -12,7 +12,7 @@ Unless noted, all endpoints require the `X-APP-TOKEN` header set to the configur
 - `GET /api/conversations?project_id={optional}` — list conversations (id, title, project, timestamps, search_agent_enabled, provider).
 - `GET /api/conversations/{conversation_id}` — full conversation detail with messages (includes `provider`).
 - Message payloads include `id` plus optional `branch_index`/`branch_count`/`branch_prev_id`/`branch_next_id` for user-message versioning.
-- `POST /api/chat` — body: `{ conversation_id?, project_id?, message, edit_from_index?, edit_message_id?, search_agent_enabled? }`; creates or continues a conversation, returns conversation detail + reply. `edit_message_id`/`edit_from_index` create a new branch from the selected user message. Reply includes an optional `usage` object with the OpenAI token counts: `{ prompt_tokens, completion_tokens, total_tokens }` (present when the model reports them).
+- `POST /api/chat` — body: `{ conversation_id?, project_id?, message, edit_from_index?, edit_message_id?, search_agent_enabled? }`; creates or continues a conversation, returns conversation detail + reply (plus `canvas_markdown`, `canvas_updated_by`, `canvas_updated_at` — the timestamp is what the client should treat as its new base after an AI `update_canvas` write). `edit_message_id`/`edit_from_index` create a new branch from the selected user message. Reply includes an optional `usage` object with the OpenAI token counts: `{ prompt_tokens, completion_tokens, total_tokens }` (present when the model reports them).
 - `POST /api/conversations/{conversation_id}/rename` — body: `{ title }`.
 - `POST /api/conversations/{conversation_id}/move` — body: `{ project_id }`; reassigns conversation.
 - `POST /api/conversations/{conversation_id}/provider` — body: `{ provider }`; sets per-conversation chat provider override. `provider` is `"openai"`, `"anthropic"`, or empty (`""`/`null`) to fall back to the global/server default. The override applies to the main chat and takes precedence over the browser's global override.
@@ -20,6 +20,9 @@ Unless noted, all endpoints require the `X-APP-TOKEN` header set to the configur
 - `POST /api/conversations/{conversation_id}/compact` — compacts history, returns refreshed conversation detail.
 - `POST /api/conversations/{conversation_id}/interrupt` — body: `{ spoken_text }`; truncate or remove the last assistant message based on spoken portion.
 - `POST /api/conversations/{conversation_id}/select-message` — body: `{ message_id }`; switches the active branch to the chosen user message version.
+- `PUT /api/conversations/{conversation_id}/canvas` — body: `{ canvas_markdown, base_canvas_updated_at? }`; saves the canvas. `base_canvas_updated_at` is the ISO-8601 `canvas_updated_at` the client's edit is based on. If present and the server's canvas is newer (another session saved in the meantime), returns `409 Conflict` with the server's current `CanvasStateDto` (`canvas_markdown`, `canvas_updated_at`, `canvas_updated_by`, `linked_document`) instead of overwriting. Omit `base_canvas_updated_at` (e.g. AI `update_canvas`) to keep last-write-wins. A successful save returns the updated `CanvasStateDto`.
+- `GET /api/conversations/{conversation_id}/canvas/versions` — list recorded canvas versions (history/restore).
+- `POST /api/conversations/{conversation_id}/canvas/versions/{version}/restore` — restore a recorded canvas version. `DELETE .../canvas/versions` clears the history.
 - `DELETE /api/conversations/{conversation_id}` — remove conversation.
 
 ## Search

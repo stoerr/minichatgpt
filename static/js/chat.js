@@ -838,10 +838,12 @@ function resetReadAloudButton() {
 
 function stopReadAloud() {
   readAloud.sessionId = null;
-  readAloud.messageId = null;
   readAloud.index = -1;
   resetReadAloudButton();
+  // Clear the highlight while messageId is still set, so the message element can
+  // still be found (getReadAloudMessageEl() needs a non-null messageId).
   clearReadAloudHighlight();
+  readAloud.messageId = null;
   if (typeof speechSynthesis !== "undefined") {
     speechSynthesis.cancel();
   }

@@ -9,6 +9,7 @@ import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import net.stoerr.minichatgpt.dto.ChatRequestDto;
 import net.stoerr.minichatgpt.dto.ChatResponseDto;
 import net.stoerr.minichatgpt.dto.TokenUsage;
+import net.stoerr.minichatgpt.mapper.ApiTimeMapper;
 import net.stoerr.minichatgpt.mapper.ConversationMapper;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MessageEntity;
@@ -38,6 +39,7 @@ public class ChatService {
     private final ToolExecutionService toolExecutionService;
     private final ConversationMapper conversationMapper;
     private final ModelLoggingService modelLoggingService;
+    private final ApiTimeMapper timeMapper;
 
     public ChatService(
             ChatClientFacade chatClientFacade,
@@ -51,7 +53,8 @@ public class ChatService {
             PromptAssemblyService promptAssemblyService,
             ToolExecutionService toolExecutionService,
             ConversationMapper conversationMapper,
-            ModelLoggingService modelLoggingService
+            ModelLoggingService modelLoggingService,
+            ApiTimeMapper timeMapper
     ) {
         this.chatClientFacade = chatClientFacade;
         this.chatCompletionClientFactory = chatCompletionClientFactory;
@@ -65,6 +68,7 @@ public class ChatService {
         this.toolExecutionService = toolExecutionService;
         this.conversationMapper = conversationMapper;
         this.modelLoggingService = modelLoggingService;
+        this.timeMapper = timeMapper;
     }
 
     @Transactional
@@ -146,7 +150,8 @@ public class ChatService {
         String conversationId = request.conversationId();
         ConversationEntity conversation = resolveConversation(request, conversationId);
         ProjectEntity project = conversation.getProject();
-        if (request.canvasMarkdown() != null) {
+        if (request.canvasMarkdown() != null
+                && !request.canvasMarkdown().equals(conversation.getCanvasMarkdown() == null ? "" : conversation.getCanvasMarkdown())) {
             conversation = conversationService.updateCanvas(conversation.getId(), request.canvasMarkdown(), "user");
         }
         if (request.searchAgentEnabled() != null) {
@@ -224,6 +229,7 @@ public class ChatService {
                 updatedView.conversation().getProvider(),
                 updatedView.conversation().getCanvasMarkdown(),
                 canvasUpdateState.getUpdatedBy(),
+                timeMapper.format(updatedView.conversation().getCanvasUpdatedAt()),
                 usage
         );
     }

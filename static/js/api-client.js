@@ -6,6 +6,10 @@ export function setTokenChangeHandler(handler) {
   tokenChangeHandler = typeof handler === "function" ? handler : null;
 }
 
+export function getToken() {
+  return state.token;
+}
+
 export function setToken(value) {  state.token = value;
   if (value) {
     localStorage.setItem("minichatgpt_token", value);

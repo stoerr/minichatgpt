@@ -35,6 +35,15 @@ Ein optionaler Canvas-Modus soll pro Chat genau ein zentrales Dokument bereitste
 - Rechts: Chat (sekundaer, z.B. kleinere Spalte oder Tab).
 - Toolbar: "KI darf editieren", "Undo letzte KI-Aktion", "Export", "Canvas anzeigen/ausblenden".
 
+## Kollisionserkennung bei parallelen Sitzungen
+- Arbeitet dasselbe Chat/Canvas in mehreren Sitzungen, wird eine nicht-basierte Ueberschreibung des jeweils anderen Standes verhindert.
+- Beim Speichern sendet der Client `base_canvas_updated_at` (den `canvas_updated_at`-Stand, auf dem die lokale Bearbeitung basiert). Ist der Server-Stand neuer, antwortet der PUT mit `409` und dem aktuellsten Canvas-Zustand; der Client zeigt einen Dialog.
+- Zusaetzlich prueft der Client beim Zurueckkehren zur Seite (Tab wieder sichtbar / Fokus, Browser-Restore) nach laengerer Abwesenheit, ob sich der Canvas woanders geaendert hat: ohne ungespeicherte lokale Aenderungen wird still aktualisiert, mit ungespeicherten Aenderungen erscheint der Konflikt-Dialog.
+- Dialog-Optionen: **Eigene behalten** (ueberschreibt), **Ihre uebernehmen** (lokale Aenderungen verwerfen), **Versionshistorie oeffnen**, **Abbrechen**. Die fremde Version bleibt in der `canvas_versions`-Historie erhalten.
+- Der AI-Pfad (`update_canvas`) sendet kein Base und unterliegt weiterhin last-write-wins.
+- Nach einer Chat-Antwort setzt der Client seinen `base_canvas_updated_at` auf den `canvas_updated_at` der Antwort zurück, damit eine KI-Nutzervorschrift (oder ein vom Nutzer beim Chat mitsynchronisierten Stand) nicht beim naechsten Autosave faelschlich als Konflikt erscheint.
+- Beim Senden einer Chat-Nachricht wird der Canvas nur dann in der DB aktualisiert, wenn sich der Inhalt tatsaechlich geaendert hat; ein unveraenderter Stand bump die `canvas_updated_at` nicht (verhindert die wiederkehrende Konfliktmeldung nach "Eigene behalten").
+
 ## Datenhaltung
 - Canvas ist Teil der Konversation und wird zusammen mit dem Chat gespeichert.
 - Undo der letzten KI-Aktion wird nur im Frontend gehalten (nicht persistiert).

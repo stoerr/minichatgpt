@@ -54,7 +54,7 @@ spaeter wiederfinden moechten.
 - Die Agenten erhalten zusaetzlich zu ihrer eigenen System-Prompt auch die System-Prompt des aktiven Projekts, damit sie denselben Kontext wie der Haupt-Chat haben. Die Projekt-System-Prompt wird dabei als erste User-Nachricht vor der Konversation uebergeben, damit sie nicht als System-Anweisung interpretiert wird.
 - Sind im Canvas-Editor Inhalte vorhanden und der Canvas ist aktiviert, erhalten die Agenten den Canvas-Inhalt als System-Nachricht (analog zum Haupt-Chat), damit sie ihn beim Analysieren referenzieren koennen.
 - Jeder Agent kann einzeln ein- bzw. ausgeschaltet werden (Standard: ausgeschaltet). Ausgeschaltete Agenten werden im Agenten-Balken ausgegraut angezeigt mit einem kleinen ✕-Badge und analysieren keine Nachrichten automatisch. Man kann jedoch auf das Icon klicken, um eine einmalige manuelle Analyse auszulösen. Der Umschalter befindet sich im Konfigurationsfenster und wird erst beim Speichern (&quot;Save &amp; Close&quot;) wirksam. Im Kopf der Tabelle erlaubt eine Dreizustands-Checkbox links von &quot;Icon&quot; (alle an / alle aus / teils an), alle Umschalter auf einmal zu- bzw. abzuschalten: Ist keiner oder nur ein Teil an, schaltet ein Klick alle an; sind bereits alle an, schaltet ein Klick alle aus. &quot;Reset Defaults&quot; laedt die Standard-Agenten nur in das Konfigurationsfenster (ohne Datenbank-Schreibzugriff); erst das Speichern mit &quot;Save &amp; Close&quot; uebernimmt die Aenderungen tatsaechlich.
-- Im Konfigurationsfenster hat jede Icon-Zelle einen kleinen ✨-Button (&quot;Generate icon&quot;): Er fragt die Standard-KI ueber einen kurzen One-Shot-Aufruf nach einem zu den Agenten passenden einzelnen Emoji-/Symbol-Zeichen (z. B. 🧐 💡 ⚠️ 🔧) und traegt es in das Icon-Feld ein.
+- Im Konfigurationsfenster hat jede Icon-Zelle einen kleinen ✨-Button (&quot;Generate icon&quot;): Er fragt die Standard-KI ueber einen kurzen One-Shot-Aufruf nach 25 zu den Agenten passenden Emoji-/Symbol-Zeichen (z. B. 🧐 💡 ⚠️ 🔧) und zeigt sie in einem Popup als 5x5-Auswahlraster an; ein Klick auf eines der Vorschlaege traegt es in das Icon-Feld ein (Cancel/Escape schliesst, ohne zu uebernehmen).
 - Das Konfigurationsfenster-Tabelle hat schmale Spalten (Icon und Loeschen passen sich dem Inhalt an, der Name ist ein Viertel so breit wie die System-Prompt-Spalte). Das System-Prompt-Textfeld waechst automatisch mit seinem Inhalt (maximal 10 Zeilen, dann wird gescrollt).
 - Das Agenten-Ergebnisfenster (der Tipp eines Agenten) wird als breites Fenster angezeigt: viermal so breit wie Bootstrap-Popovers bisher, aber nie breiter als der Bildschirm (bei Bedarf wird es nach links verschoben, damit es nicht ueber den rechten Bildschirmrand hinausragt).
 - Ein Agenten-Tipp gilt nur dann als vorhanden (&quot;aktiv&quot; markiert, gelbes Icon), wenn die Antwort mehr als 5 Zeichen umfasst. Bei kuerzeren Antworten (z. B. nur &quot;OK&quot;) wird das Icon neutral angezeigt, aber ein Klick oeffnet trotzdem das Ergebnisfenster mit der Antwort.
@@ -202,6 +202,15 @@ spaeter wiederfinden moechten.
   sie direkt, ohne als ungespeichert zu markieren); ein "Clear history"-Button leert die Versionsliste.
   Eine neue Version wird bei eigenen Bearbeitungen erzeugt, sobald die letzte Aenderung min. 20 s
   zurueckliegt (KI-Aenderungen erzeugen immer eine neue Version).
+- Arbeitet dasselbe Chat/Canvas in mehreren Sitzungen, werden fremde Aenderungen beim Speichern nicht
+  mehr stilleueberschrieben: Der Client sendet beim Speichern seinen `base_canvas_updated_at`-Stand;
+  ist der Canvas auf dem Server neuer (es hat also eine andere Sitzung gespeichert), antwortet der
+  Server mit 409 und der Client zeigt einen Konflikt-Dialog mit den Optionen "Eigene behalten"
+  (ueberschreibt; die fremde Version bleibt in der Historie), "Ihre uebernehmen" (lokale Aenderungen
+  verwerfen), "Versionshistorie oeffnen" und "Abbrechen". Zusaetzlich wird beim Zurueckkehren zur Seite
+  nach laengerer Abwesenheit (Tab-Wechsel zurueck, Browser-Restore) der Server-Stand erneut geprueft:
+  ohne ungespeicherte lokale Aenderungen wird still aktualisiert, sonst erscheint derselbe Dialog.
+  Der AI-Pfad (`update_canvas`) bleibt last-write-wins.
 - Die Hoehe des Canvas-Editors startet bei 75% der Bildschirmhoehe (bzw. dem tatsaechlich
   verfuegbaren Platz, wenn weniger sichtbar ist) und laesst sich ueber einen Trennpunkt darunter
   mit der Maus/am Touchgeraet frei in der Hoehe verstellen (mind. 120 px).

@@ -310,6 +310,63 @@ class ConversationServiceTest {
     }
 
     @Test
+    void staleBaseCanvasUpdatedAtThrowsConflict() {
+        Instant t = Instant.parse("2026-01-01T10:00:00Z");
+        ConversationEntity conversation = conversation("conversation-1", 1L);
+        when(conversationRepository.findWithProjectById("conversation-1")).thenReturn(Optional.of(conversation));
+
+        conversationService = serviceWith(Clock.fixed(t, java.time.ZoneOffset.UTC));
+        // Server canvas is newer than the client's base (another session saved at t).
+        conversation.setCanvasMarkdown("server draft");
+        conversation.setCanvasUpdatedAt(t);
+
+        // Client's base is older → conflict, nothing saved.
+        assertThatThrownBy(() ->
+                conversationService.updateCanvas("conversation-1", "client draft", "user", t.minusSeconds(5)))
+                .isInstanceOf(CanvasConflictException.class)
+                .extracting(e -> ((CanvasConflictException) e).getCurrent().getCanvasMarkdown())
+                .isEqualTo("server draft");
+        verify(conversationRepository, org.mockito.Mockito.never()).save(any(ConversationEntity.class));
+    }
+
+    @Test
+    void matchingBaseCanvasUpdatedAtSaves() {
+        Instant t = Instant.parse("2026-01-01T10:00:00Z");
+        ConversationEntity conversation = conversation("conversation-1", 1L);
+        when(conversationRepository.findWithProjectById("conversation-1")).thenReturn(Optional.of(conversation));
+        when(conversationRepository.save(any(ConversationEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(canvasVersionRepository.findTopByConversationIdOrderByVersionDesc("conversation-1")).thenReturn(Optional.empty());
+        when(canvasVersionRepository.save(any(CanvasVersionEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        conversationService = serviceWith(Clock.fixed(t, java.time.ZoneOffset.UTC));
+        conversation.setCanvasMarkdown("first");
+        conversation.setCanvasUpdatedAt(t.minusSeconds(5));
+
+        // Client's base matches the server's stored timestamp → save succeeds.
+        ConversationEntity saved = conversationService.updateCanvas("conversation-1", "new draft", "user", t.minusSeconds(5));
+        assertThat(saved.getCanvasMarkdown()).isEqualTo("new draft");
+        assertThat(saved.getCanvasUpdatedAt()).isEqualTo(t);
+    }
+
+    @Test
+    void nullBaseSkipsConflictCheck() {
+        Instant t = Instant.parse("2026-01-01T10:00:00Z");
+        ConversationEntity conversation = conversation("conversation-1", 1L);
+        when(conversationRepository.findWithProjectById("conversation-1")).thenReturn(Optional.of(conversation));
+        when(conversationRepository.save(any(ConversationEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(canvasVersionRepository.findTopByConversationIdOrderByVersionDesc("conversation-1")).thenReturn(Optional.empty());
+        when(canvasVersionRepository.save(any(CanvasVersionEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        conversationService = serviceWith(Clock.fixed(t, java.time.ZoneOffset.UTC));
+        conversation.setCanvasMarkdown("server draft");
+        conversation.setCanvasUpdatedAt(t);
+
+        // AI path (and other non-user callers) pass a null base → no conflict check.
+        ConversationEntity saved = conversationService.updateCanvas("conversation-1", "ai draft", "assistant", null);
+        assertThat(saved.getCanvasMarkdown()).isEqualTo("ai draft");
+    }
+
+    @Test
     void aiEditAlwaysCreatesNewVersionEvenWithinGap() {
         Instant t = Instant.parse("2026-01-01T10:00:00Z");
         ConversationEntity conversation = conversation("conversation-1", 1L);
