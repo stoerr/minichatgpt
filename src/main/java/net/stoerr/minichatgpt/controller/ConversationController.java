@@ -1,6 +1,8 @@
 package net.stoerr.minichatgpt.controller;
 
 import jakarta.validation.Valid;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.stoerr.minichatgpt.dto.CanvasStateDto;
 import net.stoerr.minichatgpt.dto.CanvasVersionDto;
@@ -25,6 +27,7 @@ import net.stoerr.minichatgpt.mapper.DocumentMapper;
 import net.stoerr.minichatgpt.model.CanvasVersionEntity;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.DocumentEntity;
+import net.stoerr.minichatgpt.service.CanvasConflictException;
 import net.stoerr.minichatgpt.service.ConversationService;
 import net.stoerr.minichatgpt.service.ConversationSummaryService;
 import net.stoerr.minichatgpt.service.ConversationView;
@@ -94,9 +97,30 @@ public class ConversationController {
     }
 
     @PutMapping("/api/conversations/{conversationId}/canvas")
-    public CanvasStateDto updateCanvas(@PathVariable String conversationId, @Valid @RequestBody CanvasUpdateRequestDto payload) {
-        ConversationEntity conversation = conversationService.updateCanvas(conversationId, payload.canvasMarkdown() == null ? "" : payload.canvasMarkdown(), "user");
-        return canvasState(conversation);
+    public ResponseEntity<CanvasStateDto> updateCanvas(@PathVariable String conversationId, @Valid @RequestBody CanvasUpdateRequestDto payload) {
+        try {
+            Instant base = parseBaseCanvasUpdatedAt(payload.baseCanvasUpdatedAt());
+            ConversationEntity conversation = conversationService.updateCanvas(
+                    conversationId,
+                    payload.canvasMarkdown() == null ? "" : payload.canvasMarkdown(),
+                    "user",
+                    base);
+            return ResponseEntity.ok(canvasState(conversation));
+        } catch (CanvasConflictException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(canvasState(e.getCurrent()));
+        }
+    }
+
+    /** Parses the optional ISO-8601 base timestamp; null or unparseable means "no conflict check". */
+    private Instant parseBaseCanvasUpdatedAt(String base) {
+        if (base == null || base.isBlank()) {
+            return null;
+        }
+        try {
+            return Instant.parse(base);
+        } catch (DateTimeParseException e) {
+            return null;
+        }
     }
 
     @PostMapping("/api/conversations/{conversationId}/canvas/upload")

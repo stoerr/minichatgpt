@@ -1703,6 +1703,94 @@ main.container-fluid {
   min-width: 0;
 }
 
+/* Icon picker popup: 5x5 grid of emoji suggestions */
+.icon-picker-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: fit-content;
+  max-width: 92vw;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #ccc;
+  border-radius: 0.25rem;
+  background: #fff;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+  z-index: 1060;
+}
+
+.icon-picker-dialog::backdrop {
+  background-color: rgba(0, 0, 0, 0.5);
+}
+
+.icon-picker-dialog .modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #dee2e6;
+}
+
+.icon-picker-dialog .modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid #dee2e6;
+}
+
+.icon-picker-dialog .modal-body {
+  padding: 1rem;
+}
+
+.icon-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 2.75rem);
+  grid-auto-rows: 2.75rem;
+  gap: 0.5rem;
+}
+
+.icon-picker-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  line-height: 1;
+  border: 1px solid #ced4da;
+  border-radius: 0.25rem;
+  background: #fff;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.05s ease;
+}
+
+.icon-picker-cell:hover {
+  background-color: #e9ecef;
+}
+
+.icon-picker-cell:active {
+  transform: scale(0.92);
+}
+
+.night-mode .icon-picker-dialog {
+  background: #1f1f1f;
+  border-color: #444;
+}
+
+.night-mode .icon-picker-dialog .modal-header,
+.night-mode .icon-picker-dialog .modal-footer {
+  border-color: #444;
+}
+
+.night-mode .icon-picker-cell {
+  background: #2b2b2b;
+  border-color: #555;
+}
+
+.night-mode .icon-picker-cell:hover {
+  background-color: #3a3a3a;
+}
+
+
 /* Agent editor table: compact delete button, constrained name column */
 .agent-editor-modal .delete-btn {
   padding: 0.1rem 0.3rem;

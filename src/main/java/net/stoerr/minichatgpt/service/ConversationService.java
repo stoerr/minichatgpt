@@ -237,7 +237,23 @@ public class ConversationService {
 
     @Transactional
     public ConversationEntity updateCanvas(String conversationId, String markdown, String updatedBy) {
+        return updateCanvas(conversationId, markdown, updatedBy, null);
+    }
+
+    /**
+     * Writes a canvas state. When {@code baseCanvasUpdatedAt} is non-null and the conversation's
+     * current {@code canvas_updated_at} is newer (another session saved in the meantime), the write is
+     * rejected with a {@link CanvasConflictException} carrying the current state, instead of
+     * silently overwriting the other session's work (last-write-wins). AI/internal callers pass null
+     * to keep overwrite semantics.
+     */
+    @Transactional
+    public ConversationEntity updateCanvas(String conversationId, String markdown, String updatedBy, Instant baseCanvasUpdatedAt) {
         ConversationEntity conversation = getConversationOrThrow(conversationId);
+        if (baseCanvasUpdatedAt != null && conversation.getCanvasUpdatedAt() != null
+                && conversation.getCanvasUpdatedAt().isAfter(baseCanvasUpdatedAt)) {
+            throw new CanvasConflictException(conversation);
+        }
         Instant now = clock.instant();
         String newMarkdown = markdown == null ? "" : markdown;
         boolean changed = !Objects.equals(conversation.getCanvasMarkdown(), newMarkdown);

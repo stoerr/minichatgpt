@@ -1,4 +1,4 @@
-import { apiRequest } from "./api-client.js";
+import { apiRequest, getToken } from "./api-client.js";
 import { alertAndLogError, logError } from "./activity-log.js";
 import { modalRefs, selectors } from "./selectors.js";
 import { getProjectById, loadDocumentsForProject } from "./projects.js";
@@ -35,6 +35,9 @@ let saveTimer = null;
 let canvasPanelVisible = true;
 let canvasSaveErrorVisible = false;
 let lastSavedCanvasMarkdown = "";
+// The canvas_updated_at timestamp the local edits are based on. Used as the conflict-check
+// base when saving: if the server's canvas is newer, another session changed it → 409 dialog.
+let baseCanvasUpdatedAt = null;
 let canvasVisibilityObserver = null;
 
 function supportsCanvasSplitter() {
@@ -661,28 +664,24 @@ function handleBeforeUnload(event) {
   return "";
 }
 
-async function saveCanvasNow(markdownOverride) {
+async function saveCanvasNow(markdownOverride, forceOverwrite = false) {
   if (!state.conversationId) {
     return;
   }
+  const markdown = markdownOverride ?? state.canvasMarkdown;
+  let response;
   try {
-    await apiRequest(`/conversations/${state.conversationId}/canvas`, {
-      method: "PUT",
-      body: JSON.stringify({
-        canvas_markdown: markdownOverride ?? state.canvasMarkdown,
-      }),
-    });
-    lastSavedCanvasMarkdown = state.canvasMarkdown;
-    canvasDirty = false;
-    if (canvasSaveErrorVisible) {
-      canvasSaveErrorVisible = false;
-    }
-    updateBeforeUnloadHandler();
+    response = await putCanvas(markdown, forceOverwrite);
   } catch (error) {
     // Clear the autosave timer to prevent endless retry alerts when offline
     if (saveTimer) {
       clearTimeout(saveTimer);
       saveTimer = null;
+    }
+    if (error?.status === 409) {
+      // Another session saved in the meantime → surface the conflict dialog.
+      showCanvasConflictDialog(markdown, error.body);
+      return;
     }
     if (!canvasSaveErrorVisible) {
       canvasSaveErrorVisible = true;
@@ -691,7 +690,59 @@ async function saveCanvasNow(markdownOverride) {
     } else {
       logError("Failed to save canvas (alert already visible)", error);
     }
+    return;
   }
+  lastSavedCanvasMarkdown = markdown;
+  canvasDirty = false;
+  if (response?.canvas_updated_at) {
+    baseCanvasUpdatedAt = response.canvas_updated_at;
+  }
+  if (canvasSaveErrorVisible) {
+    canvasSaveErrorVisible = false;
+  }
+  updateBeforeUnloadHandler();
+}
+
+/**
+ * PUT the canvas markdown, returning the parsed CanvasStateDto. On a conflict response
+ * (409) it resolves the error object with {status, body} so the caller can show the dialog.
+ */
+async function putCanvas(markdown, forceOverwrite = false) {
+  const token = getToken();
+  if (!token) {
+    throw new Error("Access token missing");
+  }
+  const res = await fetch(`/api/conversations/${state.conversationId}/canvas`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      "X-APP-TOKEN": token,
+    },
+    body: JSON.stringify({
+      canvas_markdown: markdown,
+      base_canvas_updated_at: forceOverwrite ? null : baseCanvasUpdatedAt,
+    }),
+  });
+  if (res.status === 409) {
+    let body = null;
+    try {
+      body = await res.json();
+    } catch (_) {
+      /* ignore */
+    }
+    const err = new Error("Canvas changed in another session");
+    err.status = 409;
+    err.body = body;
+    throw err;
+  }
+  if (res.status === 401) {
+    throw new Error("Unauthorized");
+  }
+  if (!res.ok) {
+    throw new Error(`Request failed (${res.status})`);
+  }
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
 }
 
 function scheduleCanvasSave() {
@@ -1283,6 +1334,13 @@ export function initializeCanvasUi() {
   selectors.canvasPrintBtn?.addEventListener("click", handleCanvasPrint);
   selectors.canvasHistoryBtn?.addEventListener("click", handleCanvasHistoryOpen);
   selectors.canvasHistoryClearBtn?.addEventListener("click", clearCanvasHistory);
+  selectors.canvasConflictKeepBtn?.addEventListener("click", () => resolveCanvasConflict("keep"));
+  selectors.canvasConflictLoadBtn?.addEventListener("click", () => resolveCanvasConflict("load"));
+  selectors.canvasConflictHistoryBtn?.addEventListener("click", () => resolveCanvasConflict("history"));
+  selectors.canvasConflictModal?.addEventListener("hidden.bs.modal", () => {
+    canvasConflictData = null;
+    hideCanvasConflictDialog();
+  });
   selectors.canvasEditor?.addEventListener("input", handleCanvasInput);
   selectors.canvasDictateBtn?.addEventListener("click", handleCanvasDictation);
   selectors.canvasUploadForm?.addEventListener("submit", submitCanvasUpload);
@@ -1297,6 +1355,125 @@ export function initializeCanvasUi() {
     viewMode: () => !canvasEditMode,
     renderView: (value) => (value ? markdownToSafeHtml(value) : ""),
   });
+  registerCanvasVisibilityCheck();
+}
+
+// ---- Cross-session conflict detection --------------------------------------
+// Tracks the latest server canvas state received via a 409, for the conflict dialog.
+let canvasConflictData = null;
+
+// The minimum time a tab must have been hidden before we treat returning to it as
+// "possibly changed elsewhere" and re-check the server version.
+const CANVAS_VISIBILITY_CHECK_DELAY_MS = 10000;
+let canvasLastVisibilityCheck = null;
+
+function registerCanvasVisibilityCheck() {
+  const check = () => {
+    void checkCanvasForExternalChanges();
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      check();
+    }
+  });
+  window.addEventListener("focus", check);
+}
+
+/**
+ * When the page becomes visible again after a long hidden period (tab switch back or
+ * browser restore), re-fetch the conversation. If the canvas changed elsewhere, update
+ * it: silently if there are no unsaved local edits, otherwise surface the conflict dialog.
+ */
+async function checkCanvasForExternalChanges() {
+  if (!state.conversationId || !state.canvasEnabled) {
+    return;
+  }
+  const now = Date.now();
+  if (canvasLastVisibilityCheck && now - canvasLastVisibilityCheck < CANVAS_VISIBILITY_CHECK_DELAY_MS) {
+    return;
+  }
+  canvasLastVisibilityCheck = now;
+  const hasUnsaved = canvasDirty || (state.canvasMarkdown !== lastSavedCanvasMarkdown);
+  let serverCanvasUpdatedAt = null;
+  let serverMarkdown = null;
+  try {
+    const conversation = await apiRequest(`/conversations/${state.conversationId}`);
+    serverCanvasUpdatedAt = conversation?.canvas_updated_at || null;
+    serverMarkdown = conversation?.canvas_markdown || "";
+  } catch (error) {
+    logError("Failed to refresh canvas for external changes", error);
+    return;
+  }
+  if (serverCanvasUpdatedAt === baseCanvasUpdatedAt) {
+    // Nothing changed elsewhere.
+    return;
+  }
+  if (hasUnsaved) {
+    // Local edits exist → let the user decide; do not clobber them.
+    showCanvasConflictDialog(state.canvasMarkdown, {
+      canvas_markdown: serverMarkdown,
+      canvas_updated_at: serverCanvasUpdatedAt,
+    });
+    return;
+  }
+  // No unsaved edits → silently adopt the external change.
+  adoptServerCanvas(serverMarkdown, serverCanvasUpdatedAt);
+}
+
+/** Applies a server-provided canvas to the editor without treating it as a local edit. */
+function adoptServerCanvas(markdown, updatedAt) {
+  state.canvasUndoMarkdown = null;
+  state.canvasRedoMarkdown = null;
+  setCanvasValue(markdown);
+  lastSavedCanvasMarkdown = markdown;
+  baseCanvasUpdatedAt = updatedAt || null;
+  setCanvasDirty(false);
+  updateUndoButton();
+  updateBeforeUnloadHandler();
+}
+
+function showCanvasConflictDialog(localMarkdown, serverState) {
+  canvasConflictData = {
+    localMarkdown,
+    serverMarkdown: serverState?.canvas_markdown ?? "",
+    serverUpdatedAt: serverState?.canvas_updated_at ?? null,
+    serverUpdatedBy: serverState?.canvas_updated_by ?? null,
+  };
+  const modal = getCanvasConflictModal();
+  modal?.show();
+}
+
+function getCanvasConflictModal() {
+  if (!selectors.canvasConflictModal || !window.bootstrap?.Modal) {
+    return null;
+  }
+  if (!modalRefs.canvasConflict) {
+    modalRefs.canvasConflict = new window.bootstrap.Modal(selectors.canvasConflictModal);
+  }
+  return modalRefs.canvasConflict;
+}
+
+function hideCanvasConflictDialog() {
+  getCanvasConflictModal()?.hide();
+}
+
+async function resolveCanvasConflict(action) {
+  const data = canvasConflictData;
+  if (!data) {
+    hideCanvasConflictDialog();
+    return;
+  }
+  if (action === "keep") {
+    // Overwrite with our local version; the other session's version stays in history.
+    await saveCanvasNow(data.localMarkdown, true);
+    hideCanvasConflictDialog();
+  } else if (action === "load") {
+    adoptServerCanvas(data.serverMarkdown, data.serverUpdatedAt);
+    hideCanvasConflictDialog();
+  } else if (action === "history") {
+    hideCanvasConflictDialog();
+    await handleCanvasHistoryOpen();
+  }
 }
 
 export function loadCanvasFromConversation(conversation) {
@@ -1306,6 +1483,7 @@ export function loadCanvasFromConversation(conversation) {
     saveTimer = null;
   }
   lastSavedCanvasMarkdown = markdown;
+  baseCanvasUpdatedAt = conversation?.canvas_updated_at || null;
   setCanvasEnabled(Boolean(markdown.trim()));
   setCanvasValue(markdown);
   setLinkedDocument(conversation?.linked_document);
@@ -1323,6 +1501,7 @@ export function resetCanvasForNewConversation() {
     saveTimer = null;
   }
   lastSavedCanvasMarkdown = "";
+  baseCanvasUpdatedAt = null;
   setCanvasEnabled(false);
   setCanvasValue("");
   setLinkedDocument(null);
@@ -1346,6 +1525,12 @@ export function applyCanvasFromChatResponse(payload) {
     state.canvasRedoMarkdown = null;
     setCanvasValue(markdown);
     updateUndoButton();
+  }
+  // The AI may have written the canvas during this response (last-write-wins),
+  // bumping canvas_updated_at server-side. Resync our base so the next user
+  // autosave doesn't falsely conflict against the AI's own write.
+  if (payload?.canvas_updated_at ?? null) {
+    baseCanvasUpdatedAt = payload.canvas_updated_at;
   }
   if (Object.prototype.hasOwnProperty.call(payload || {}, "linked_document")) {
     setLinkedDocument(payload.linked_document);

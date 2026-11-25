@@ -914,6 +914,36 @@
       </div>
     </div>
 
+    <div
+      class="modal fade"
+      id="canvasConflictModal"
+      tabindex="-1"
+      aria-labelledby="canvasConflictModalLabel"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="canvasConflictModalLabel">Canvas changed in another session</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button>
+          </div>
+          <div class="modal-body">
+            <p class="mb-2">
+              This canvas was modified and saved in another session since you started editing.
+              Your version is here on the left, the other session's version on the right.
+              The other session's version stays available in the version history.
+            </p>
+            <div class="d-flex flex-column gap-1">
+              <button type="button" class="btn btn-primary" id="canvasConflictKeepBtn">Keep mine (overwrite)</button>
+              <button type="button" class="btn btn-outline-primary" id="canvasConflictLoadBtn">Load theirs (discard mine)</button>
+              <button type="button" class="btn btn-outline-secondary" id="canvasConflictHistoryBtn">Open version history</button>
+              <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="modal fade" id="moveConversationModal" tabindex="-1" aria-labelledby="moveConversationModalLabel" aria-hidden="true">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">

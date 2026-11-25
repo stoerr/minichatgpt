@@ -861,30 +861,36 @@ function reapplyAutosize(ta, maxLines = Number(ta.dataset.maxLines) || 10) {
   ta.style.overflowY = ta.scrollHeight > cap ? "auto" : "hidden";
 }
 
-// Ask the default LLM (via the agent endpoint) for a single emoji character
-// that fits the agent, and put it into the row's icon input.
+// Ask the default LLM (via the agent endpoint) for a set of emoji suggestions
+// that fit the agent, and let the user pick one from a 5x5 popup grid.
 async function generateAgentIcon(btn, row) {
   const iconInput = row.querySelector(".agent-icon");
   const nameInput = row.querySelector(".agent-name");
   const oldLabel = btn.textContent;
   btn.disabled = true;
   btn.textContent = "…";
+  let suggestions = [];
   try {
     const response = await apiRequest("/agent", {
       method: "POST",
       body: JSON.stringify({
         messages: [{ role: "user", content: nameInput.value.trim() || "Agent" }],
         system_prompt:
-          "Pick a single emoji or symbol character (for example 🧐, 💡, ⚠️, 🔧, 🗣️, ⁉️) " +
-          "that best represents the given agent's purpose. Reply with exactly that one " +
-          "character and nothing else.",
+          "Suggest 25 distinct emoji or symbol characters that could represent this agent's purpose " +
+          "or personality (for example 🧐, 💡, ⚠️, 🔧, 🗣️, ⁉️, 🎯, 🧠). Reply with exactly 25 characters, " +
+          "one per line, and nothing else — no numbering, no punctuation, no text.",
         project_system_prompt: "",
         canvas_markdown: "",
       }),
     });
     const reply = (response.reply || "").trim();
     if (reply) {
-      iconInput.value = firstGrapheme(reply);
+      // One character per line; ignore empty lines and strip any leftover
+      // numbering/punctuation so only real graphemes survive.
+      suggestions = reply
+        .split(/\n+/)
+        .map((line) => firstGrapheme(line.trim()))
+        .filter((g) => g && g !== "️");
     }
   } catch (error) {
     logError("Failed to generate icon", error);
@@ -892,6 +898,63 @@ async function generateAgentIcon(btn, row) {
     btn.disabled = false;
     btn.textContent = oldLabel;
   }
+
+  if (suggestions.length === 0) {
+    if (nameInput.value.trim()) {
+      alert("No icon suggestions were generated. Please try again.");
+    }
+    return;
+  }
+  showIconPicker(suggestions, iconInput);
+}
+
+// Show a 5x5 popup dialog with the given emoji suggestions. Clicking one sets it
+// as the row's icon and closes the dialog; Cancel closes it without changing.
+function showIconPicker(suggestions, iconInput) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "icon-picker-dialog";
+  const cells = suggestions
+    .slice(0, 25)
+    .map(
+      (g) =>
+        `<button type="button" class="icon-picker-cell" data-icon="${escapeHtml(g)}" title="${escapeHtml(g)}">${escapeHtml(g)}</button>`,
+    )
+    .join("");
+
+  dialog.innerHTML = `
+    <div class="modal-header">
+      <h5 class="modal-title">Choose an icon</h5>
+      <button type="button" class="btn-close icon-picker-close" aria-label="Close"></button>
+    </div>
+    <div class="modal-body">
+      <div class="icon-picker-grid">${cells}</div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-sm btn-outline-secondary icon-picker-cancel">Cancel</button>
+    </div>
+  `;
+
+  const close = () => {
+    dialog.close();
+  };
+  dialog.querySelector(".icon-picker-close").addEventListener("click", close);
+  dialog.querySelector(".icon-picker-cancel").addEventListener("click", close);
+  dialog.querySelectorAll(".icon-picker-cell").forEach((cell) => {
+    cell.addEventListener("click", () => {
+      iconInput.value = cell.dataset.icon;
+      dialog.close();
+    });
+  });
+  dialog.addEventListener(
+    "close",
+    () => {
+      dialog.remove();
+    },
+    { once: true },
+  );
+
+  document.body.appendChild(dialog);
+  dialog.showModal();
 }
 
 // Return the first grapheme (character cluster) of a string, so multi-part
