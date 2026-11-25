@@ -45,7 +45,11 @@ public class ConversationService {
      * A user (non-AI) canvas edit only becomes a version point once this much time has passed since
      * the last recorded version, collapsing the 600&nbsp;ms autosave bursts into a single point.
      */
-    private static final Duration CANVAS_VERSION_GAP = Duration.ofSeconds(20);
+    /**
+     * While autosaving, the newest canvas version is overwritten in place until this much time
+     * has passed since the last freshly recorded version; only then is a new history point created.
+     */
+    private static final Duration CANVAS_VERSION_GAP = Duration.ofMinutes(5);
 
     public ConversationService(
             ConversationRepository conversationRepository,
@@ -249,6 +253,21 @@ public class ConversationService {
      */
     @Transactional
     public ConversationEntity updateCanvas(String conversationId, String markdown, String updatedBy, Instant baseCanvasUpdatedAt) {
+        return updateCanvas(conversationId, markdown, updatedBy, baseCanvasUpdatedAt, false);
+    }
+
+    /**
+     * Like {@link #updateCanvas(String, String, String, Instant)} but always records the written state
+     * as a fresh history point (no autosave collapse), used by restore so the restored content is kept
+     * as a distinct version rather than overwriting the just-implicitly-saved state.
+     */
+    @Transactional
+    public ConversationEntity updateCanvasForceNewVersion(String conversationId, String markdown, String updatedBy) {
+        return updateCanvas(conversationId, markdown, updatedBy, null, true);
+    }
+
+    private ConversationEntity updateCanvas(String conversationId, String markdown, String updatedBy,
+            Instant baseCanvasUpdatedAt, boolean forceNewVersion) {
         ConversationEntity conversation = getConversationOrThrow(conversationId);
         if (baseCanvasUpdatedAt != null && conversation.getCanvasUpdatedAt() != null
                 && conversation.getCanvasUpdatedAt().isAfter(baseCanvasUpdatedAt)) {
@@ -263,7 +282,11 @@ public class ConversationService {
         conversation.setUpdatedAt(now);
         ConversationEntity saved = conversationRepository.save(conversation);
         if (changed) {
-            recordCanvasVersionIfConscious(conversationId, newMarkdown, updatedBy, now);
+            if (forceNewVersion) {
+                recordCanvasVersion(conversationId, newMarkdown, updatedBy, now);
+            } else {
+                recordCanvasVersionIfConscious(conversationId, newMarkdown, updatedBy, now);
+            }
         }
         return saved;
     }
@@ -298,17 +321,26 @@ public class ConversationService {
 
     /**
      * Records a canvas version ("conscious point") if the change warrants one. AI/assistant edits
-     * are always recorded; user edits only after a typed-gap since the last recorded version, so
-     * rapid autosave bursts collapse into a single point.
+     * are always recorded as a fresh point. For user edits, a rapid autosave burst collapses into a
+     * single point by overwriting the previously recorded version in place until a typed-gap of
+     * {@value CANVAS_VERSION_GAP} has passed; only then a new version point is created.
      */
     private void recordCanvasVersionIfConscious(String conversationId, String markdown, String updatedBy, Instant now) {
         CanvasVersionEntity previous = canvasVersionRepository
                 .findTopByConversationIdOrderByVersionDesc(conversationId)
                 .orElse(null);
-        boolean conscious = previous == null
-                || !"user".equals(updatedBy)
-                || Duration.between(previous.getCreatedAt(), now).compareTo(CANVAS_VERSION_GAP) >= 0;
-        if (!conscious) {
+        if (previous == null) {
+            recordCanvasVersion(conversationId, markdown, updatedBy, now);
+            return;
+        }
+        // During a user autosave burst (within the gap), keep updating the newest version in place
+        // instead of creating an entry per keystroke/autosave tick.
+        if ("user".equals(updatedBy)
+                && Duration.between(previous.getCreatedAt(), now).compareTo(CANVAS_VERSION_GAP) < 0) {
+            previous.setCanvasMarkdown(markdown);
+            previous.setUpdatedBy(updatedBy);
+            previous.setCreatedAt(now);
+            canvasVersionRepository.save(previous);
             return;
         }
         recordCanvasVersion(conversationId, markdown, updatedBy, now);
@@ -360,7 +392,7 @@ public class ConversationService {
             recordCanvasVersion(conversationId, currentMarkdown, conversation.getCanvasUpdatedBy(), now);
         }
         String updatedBy = versionEntity.getUpdatedBy().startsWith("ai:") ? "ai:restore" : "user";
-        return updateCanvas(conversationId, versionEntity.getCanvasMarkdown(), updatedBy);
+        return updateCanvasForceNewVersion(conversationId, versionEntity.getCanvasMarkdown(), updatedBy);
     }
 
     @Transactional

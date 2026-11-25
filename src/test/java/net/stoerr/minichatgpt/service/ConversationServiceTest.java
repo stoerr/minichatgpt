@@ -272,21 +272,28 @@ class ConversationServiceTest {
     }
 
     @Test
-    void userEditsWithinGapCollapseIntoPreviousVersion() {
+    void userEditsWithinGapOverwritePreviousVersionInsteadOfCreatingNewOne() {
         Instant t = Instant.parse("2026-01-01T10:00:00Z");
         ConversationEntity conversation = conversation("conversation-1", 1L);
         when(conversationRepository.findWithProjectById("conversation-1")).thenReturn(Optional.of(conversation));
         when(conversationRepository.save(any(ConversationEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        CanvasVersionEntity previous = canvasVersion(1, t);
         when(canvasVersionRepository.findTopByConversationIdOrderByVersionDesc("conversation-1"))
-                .thenReturn(Optional.of(canvasVersion(1, t)));
+                .thenReturn(Optional.of(previous));
+        when(canvasVersionRepository.save(any(CanvasVersionEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         conversationService = serviceWith(Clock.fixed(t, java.time.ZoneOffset.UTC));
         conversation.setCanvasMarkdown("first draft");
         conversation.setCanvasUpdatedAt(t);
-        // Same instant -> no 20 s gap, so this user edit must NOT create a new version.
+        // Same instant -> within the gap, so this user edit must overwrite the existing version,
+        // not create a new one.
         conversationService.updateCanvas("conversation-1", "first draft, then more typing", "user");
 
-        verify(canvasVersionRepository, org.mockito.Mockito.never()).save(any(CanvasVersionEntity.class));
+        ArgumentCaptor<CanvasVersionEntity> captor = ArgumentCaptor.forClass(CanvasVersionEntity.class);
+        verify(canvasVersionRepository).save(captor.capture());
+        assertThat(captor.getValue().getVersion()).isEqualTo(1);
+        assertThat(captor.getValue().getCanvasMarkdown()).isEqualTo("first draft, then more typing");
+        assertThat(captor.getValue().getCreatedAt()).isEqualTo(t);
     }
 
     @Test
@@ -299,7 +306,7 @@ class ConversationServiceTest {
                 .thenReturn(Optional.of(canvasVersion(1, t)));
         when(canvasVersionRepository.save(any(CanvasVersionEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        conversationService = serviceWith(Clock.fixed(t.plusSeconds(21), java.time.ZoneOffset.UTC));
+        conversationService = serviceWith(Clock.fixed(t.plus(java.time.Duration.ofMinutes(6)), java.time.ZoneOffset.UTC));
         conversation.setCanvasMarkdown("first draft");
         conversationService.updateCanvas("conversation-1", "first draft, edited later", "user");
 
@@ -308,7 +315,6 @@ class ConversationServiceTest {
         assertThat(captor.getValue().getVersion()).isEqualTo(2);
         assertThat(captor.getValue().getUpdatedBy()).isEqualTo("user");
     }
-
     @Test
     void staleBaseCanvasUpdatedAtThrowsConflict() {
         Instant t = Instant.parse("2026-01-01T10:00:00Z");
@@ -418,11 +424,11 @@ class ConversationServiceTest {
         conversationService.restoreCanvasVersion("conversation-1", 2);
 
         // The current working state is implicitly saved as a new version before the
-        // restore overwrites it.
+        // restore overwrites it, and the restore itself creates another fresh version.
         ArgumentCaptor<CanvasVersionEntity> captor = ArgumentCaptor.forClass(CanvasVersionEntity.class);
-        verify(canvasVersionRepository).save(captor.capture());
-        assertThat(captor.getValue().getCanvasMarkdown()).isEqualTo("unsaved work");
-        assertThat(captor.getValue().getVersion()).isEqualTo(2);
+        verify(canvasVersionRepository, org.mockito.Mockito.times(2)).save(captor.capture());
+        assertThat(captor.getAllValues().get(0).getCanvasMarkdown()).isEqualTo("unsaved work");
+        assertThat(captor.getAllValues().get(0).getVersion()).isEqualTo(2);
         // The restore target becomes the current canvas.
         assertThat(conversation.getCanvasMarkdown()).isEqualTo("v2");
     }
