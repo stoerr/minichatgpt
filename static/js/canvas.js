@@ -38,6 +38,9 @@ let lastSavedCanvasMarkdown = "";
 // The canvas_updated_at timestamp the local edits are based on. Used as the conflict-check
 // base when saving: if the server's canvas is newer, another session changed it → 409 dialog.
 let baseCanvasUpdatedAt = null;
+// True while a canvas PUT is in flight. checkCanvasForExternalChanges must not run then,
+// otherwise the user's own just-committed write looks like a foreign change (false conflict).
+let canvasSaveInFlight = false;
 let canvasVisibilityObserver = null;
 
 function supportsCanvasSplitter() {
@@ -712,37 +715,42 @@ async function putCanvas(markdown, forceOverwrite = false) {
   if (!token) {
     throw new Error("Access token missing");
   }
-  const res = await fetch(`/api/conversations/${state.conversationId}/canvas`, {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      "X-APP-TOKEN": token,
-    },
-    body: JSON.stringify({
-      canvas_markdown: markdown,
-      base_canvas_updated_at: forceOverwrite ? null : baseCanvasUpdatedAt,
-    }),
-  });
-  if (res.status === 409) {
-    let body = null;
-    try {
-      body = await res.json();
-    } catch (_) {
-      /* ignore */
+  canvasSaveInFlight = true;
+  try {
+    const res = await fetch(`/api/conversations/${state.conversationId}/canvas`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        "X-APP-TOKEN": token,
+      },
+      body: JSON.stringify({
+        canvas_markdown: markdown,
+        base_canvas_updated_at: forceOverwrite ? null : baseCanvasUpdatedAt,
+      }),
+    });
+    if (res.status === 409) {
+      let body = null;
+      try {
+        body = await res.json();
+      } catch (_) {
+        /* ignore */
+      }
+      const err = new Error("Canvas changed in another session");
+      err.status = 409;
+      err.body = body;
+      throw err;
     }
-    const err = new Error("Canvas changed in another session");
-    err.status = 409;
-    err.body = body;
-    throw err;
+    if (res.status === 401) {
+      throw new Error("Unauthorized");
+    }
+    if (!res.ok) {
+      throw new Error(`Request failed (${res.status})`);
+    }
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+  } finally {
+    canvasSaveInFlight = false;
   }
-  if (res.status === 401) {
-    throw new Error("Unauthorized");
-  }
-  if (!res.ok) {
-    throw new Error(`Request failed (${res.status})`);
-  }
-  const text = await res.text();
-  return text ? JSON.parse(text) : null;
 }
 
 function scheduleCanvasSave() {
@@ -1376,7 +1384,14 @@ function registerCanvasVisibilityCheck() {
       check();
     }
   });
-  window.addEventListener("focus", check);
+  // Re-check only when the window genuinely regains focus after the document had been
+  // hidden; while the user keeps typing/clicking the canvas, a plain focus event must not
+  // race an in-flight autosave and falsely trigger the conflict dialog.
+  window.addEventListener("focus", () => {
+    if (document.hidden) {
+      check();
+    }
+  });
 }
 
 /**
@@ -1386,6 +1401,12 @@ function registerCanvasVisibilityCheck() {
  */
 async function checkCanvasForExternalChanges() {
   if (!state.conversationId || !state.canvasEnabled) {
+    return;
+  }
+  // A save of our own is in flight: the server may already have committed it while
+  // baseCanvasUpdatedAt is still the old value, so a check now would misread our own
+  // write as a foreign change and falsely pop the conflict dialog.
+  if (canvasSaveInFlight) {
     return;
   }
   const now = Date.now();
