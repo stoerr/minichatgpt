@@ -83,6 +83,37 @@ Clientseitig, in `static/js/canvas.js`:
 
 Keine Server-Aenderung noetig.
 
+## Zweiter False-Positive: Eigener Autosave vs. KI-Edit (Fix umgesetzt)
+
+**Symptom (berichtet nach erstem Fix):** Die KI aendert den Canvas, der Nutzer
+bearbeitet daraufhin den Canvas und bekommt sofort "Canvas changed in another
+session", obwohl wieder nur eine Sitzung offen ist.
+
+**Ursache:** Der Nutzer kann waehrend einer laufenden Chat-/KI-Anfrage
+(`state.loading`) weiter in den Canvas tippen. Ein 600-ms-Autosave sendet dann
+ein PUT mit dem **veraalteten** `baseCanvasUpdatedAt` (vor der KI-Edit), waehrend
+der Server den KI-Edit laengst committet hat (`canvas_updated_at = T_ai >
+base`). Der Server lehnt mit `409` ab — obwohl der "Konflikt" die eigene KI-Edit
+derselben Sitzung ist, kein Fremdzugriff. Der bisherige `canvasSaveInFlight`-Guard
+deckt nur den Check-/Autsave-Race ab, nicht diesen KI-Schreib-Race.
+
+**Fix (clientseitig, in `static/js/canvas.js`):**
+1. **Save-Deferral:** `saveCanvasNow` bricht ab und merkt sich
+   `canvasSaveDeferredWhileLoading`, solange `state.loading` true ist (ausser bei
+   `forceOverwrite`). Damit wird waehrend einer KI-Anfrage kein PUT mit veraaltetem
+   Base abgeschickt.
+2. **Base-Resync + Flush:** Sobald die Chat-/KI-Antwort eintrifft, resynct
+   `applyCanvasFromChatResponse` den Base ueber den KI-Stand hinaus und spuelt den
+   verschobenen Save (via `setTimeout(0)`, nachdem `state.loading` wieder false
+   ist) mit dem korrekten Base.
+3. **LastSaved-Sync:** `applyCanvasFromChatResponse` setzt `lastSavedCanvasMarkdown`
+   auf den KI-Inhalt, damit der KI-Stand nicht als "ungespeicherte lokale
+   Aenderung" gilt und `checkCanvasForExternalChanges` keinen Folge-Dialog anzeigt.
+
+Damit erzeugt die eigene parallele KI-Edit keinen False-Positive-`409` mehr;
+echte Fremdaenderungen (zweite Sitzung, `canvas_updated_by = "user"`) zeigen den
+Dialog weiterhin korrekt.
+
 ## Nicht umgesetzte / optionale Ergaenzungen
 
 - **Fix C (Server):** `canvas_updated_at` nur noch bumpen, wenn sich der Markdown

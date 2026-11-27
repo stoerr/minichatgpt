@@ -43,6 +43,7 @@ Ein optionaler Canvas-Modus soll pro Chat genau ein zentrales Dokument bereitste
 - Der AI-Pfad (`update_canvas`) sendet kein Base und unterliegt weiterhin last-write-wins.
 - Nach einer Chat-Antwort setzt der Client seinen `base_canvas_updated_at` auf den `canvas_updated_at` der Antwort zurück, damit eine KI-Nutzervorschrift (oder ein vom Nutzer beim Chat mitsynchronisierten Stand) nicht beim naechsten Autosave faelschlich als Konflikt erscheint.
 - Beim Senden einer Chat-Nachricht wird der Canvas nur dann in der DB aktualisiert, wenn sich der Inhalt tatsaechlich geaendert hat; ein unveraenderter Stand bump die `canvas_updated_at` nicht (verhindert die wiederkehrende Konfliktmeldung nach "Eigene behalten").
+- Waehrend eine Chat-/KI-Anfrage laeuft (`state.loading`), wird ein eigener Autosave zurueckgestellt und erst nach Eintreffen der Antwort (wenn der Client sein `base_canvas_updated_at` ueber den KI-Stand resynct hat) nachgeholt. So erzeugt eine parallele KI-Edit derselben Sitzung keinen False-Positive-`409`.
 
 ## Versionshistorie
 - Die `canvas_versions`-Historie haelt "bewusste Punkte" fest. Beim Autosave wird die jeweils neueste Version solange in-place ueberschrieben, bis mehr als 5 Minuten seit der letzten neu angelegten Version vergangen sind; erst dann entsteht ein neuer Historieneintrag. So erzeugt ein Schreib-Burst (Autosave-Ticks) nicht pro Tick einen Eintrag, sondern nur einen pro 5-Minuten-Intervall.
