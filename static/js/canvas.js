@@ -41,6 +41,12 @@ let baseCanvasUpdatedAt = null;
 // True while a canvas PUT is in flight. checkCanvasForExternalChanges must not run then,
 // otherwise the user's own just-committed write looks like a foreign change (false conflict).
 let canvasSaveInFlight = false;
+// While a chat/AI request is running (state.loading), an autosave must not send a stale
+// base_canvas_updated_at: the AI may already have written the canvas server-side, bumping the
+// timestamp, and the base is only resynced when the chat response arrives. A PUT in that window
+// would falsely 409 against the user's own AI edit. So we defer the save and flush it once the
+// response has resynced the base.
+let canvasSaveDeferredWhileLoading = false;
 let canvasVisibilityObserver = null;
 
 function supportsCanvasSplitter() {
@@ -669,6 +675,14 @@ function handleBeforeUnload(event) {
 
 async function saveCanvasNow(markdownOverride, forceOverwrite = false) {
   if (!state.conversationId) {
+    return;
+  }
+  // While a chat/AI request is in flight, an AI canvas write may have advanced the server
+  // timestamp past our base; the base is resynced when the response arrives. Defer the save so
+  // it doesn't falsely 409 against the user's own AI edit. A forceOverwrite (e.g. "keep mine")
+  // always proceeds because it sends no base.
+  if (state.loading && !forceOverwrite) {
+    canvasSaveDeferredWhileLoading = true;
     return;
   }
   const markdown = markdownOverride ?? state.canvasMarkdown;
@@ -1552,6 +1566,22 @@ export function applyCanvasFromChatResponse(payload) {
   // autosave doesn't falsely conflict against the AI's own write.
   if (payload?.canvas_updated_at ?? null) {
     baseCanvasUpdatedAt = payload.canvas_updated_at;
+  }
+  // The AI's content is now both in the editor and persisted server-side, so it must not count
+  // as "unsaved local edits" (that would let checkCanvasForExternalChanges show a false dialog).
+  if (Object.prototype.hasOwnProperty.call(payload || {}, "canvas_markdown")) {
+    lastSavedCanvasMarkdown = payload.canvas_markdown || "";
+  }
+  // Flush an autosave that was deferred while this chat request ran, now that the base has been
+  // resynced past the AI's write. setTimeout(0) lets sendChatMessage's finally clear state.loading
+  // first so the deferred save isn't re-deferred; it saves the merged local content on top.
+  if (canvasSaveDeferredWhileLoading) {
+    canvasSaveDeferredWhileLoading = false;
+    setTimeout(() => {
+      if (state.conversationId && !state.loading) {
+        void saveCanvasNow();
+      }
+    }, 0);
   }
   if (Object.prototype.hasOwnProperty.call(payload || {}, "linked_document")) {
     setLinkedDocument(payload.linked_document);
