@@ -697,6 +697,11 @@ async function saveCanvasNow(markdownOverride, forceOverwrite = false) {
     }
     if (error?.status === 409) {
       // Another session saved in the meantime → surface the conflict dialog.
+      console.debug("[canvas] PUT got 409",
+        { sentBase: baseCanvasUpdatedAt, forceOverwrite,
+          serverUpdatedAt: error.body?.canvas_updated_at,
+          serverUpdatedBy: error.body?.canvas_updated_by,
+          hasUnsaved: canvasDirty || (state.canvasMarkdown !== lastSavedCanvasMarkdown) });
       showCanvasConflictDialog(markdown, error.body);
       return;
     }
@@ -1431,14 +1436,24 @@ async function checkCanvasForExternalChanges() {
   const hasUnsaved = canvasDirty || (state.canvasMarkdown !== lastSavedCanvasMarkdown);
   let serverCanvasUpdatedAt = null;
   let serverMarkdown = null;
+  let serverUpdatedBy = null;
   try {
     const conversation = await apiRequest(`/conversations/${state.conversationId}`);
     serverCanvasUpdatedAt = conversation?.canvas_updated_at || null;
     serverMarkdown = conversation?.canvas_markdown || "";
+    serverUpdatedBy = conversation?.canvas_updated_by || null;
   } catch (error) {
     logError("Failed to refresh canvas for external changes", error);
     return;
   }
+  console.debug("[canvas] external-change check",
+    { serverCanvasUpdatedAt, baseCanvasUpdatedAt,
+      equal: serverCanvasUpdatedAt === baseCanvasUpdatedAt,
+      lenServer: serverCanvasUpdatedAt?.length, lenBase: baseCanvasUpdatedAt?.length,
+      hasUnsaved, canvasDirty,
+      markdownEq: state.canvasMarkdown === lastSavedCanvasMarkdown,
+      canvasMarkdownLen: state.canvasMarkdown?.length, lastSavedLen: lastSavedCanvasMarkdown?.length,
+      updatedBy: serverUpdatedBy });
   if (serverCanvasUpdatedAt === baseCanvasUpdatedAt) {
     // Nothing changed elsewhere.
     return;
