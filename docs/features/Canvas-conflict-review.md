@@ -114,12 +114,37 @@ Damit erzeugt die eigene parallele KI-Edit keinen False-Positive-`409` mehr;
 echte Fremdaenderungen (zweite Sitzung, `canvas_updated_by = "user"`) zeigen den
 Dialog weiterhin korrekt.
 
+## Dritter False-Positive: Nanosekunden- vs. Mikrosekunden-Praezision (Fix umgesetzt)
+
+**Symptom (berichtet, nur bei Remote-Server; lokal nur gelegentlich):** Der Nutzer
+editiert in einem einzigen Fenster den Canvas; jeder Autosave liess faelschlich den
+Konflikt-Dialog aufpoppen.
+
+**Ursache (Praezisions-Mismatch, serverseitig):** Java `clock.instant()` liefert
+Nanosekunden-Praezision (9 Nachkommastellen), H2 `TIMESTAMP WITH TIME ZONE` speichert
+aber nur **Mikrosekunden** (6 Stellen) und **rundet auf die naechste Mikrosekunde**.
+Beispiel aus dem Log eines False-409:
+
+- Client-Base: `2026-11-28T09:58:03.029494574Z` (aus der PUT-Antwort, volle Nano-Praezision)
+- H2-Ruecklesewert:  `2026-11-28T09:58:03.029495Z`   (gerundet)
+
+Der Konflikt-Check `conversation.canvasUpdatedAt.isAfter(base)` sieht dann den eigenen,
+gerade gespeicherten Stand als "neuer" als das zurueckgesendete Base (eine Mikrosekunde
+spaeter) → `409` → Dialog. Da jeder Autosave den Timestamp neu setzt und der Client den
+Base immer aus der vorherigen PUT-Antwort (Nano) nimmt, wiederholt sich der Mismatch bei
+jedem Schreibvorgang. Lokal trafen die Zeitwerte oft so, dass sie abrundeten und das
+gleiche Ergebnis lieferten; remote (andere Uhrzeit/Precision im Betrieb) schlug es zu.
+
+**Fix (serverseitig, `ConversationService.updateCanvas`):** Der Canvas-Zeitstempel wird
+beim Schreiben auf Mikrosekunden gekuerzt
+(`clock.instant().truncatedTo(ChronoUnit.MICROS)`). Damit ist der Wert, den der Client
+als Base zurueckbekommt, **identisch** mit dem, was H2 speichert; der Round-Trip ist
+verlustfrei und der False-409 verschwindet. Keine Browser-Zeit ist beteiligt — alle
+Werte kommen vom Server.
+
 ## Nicht umgesetzte / optionale Ergaenzungen
 
 - **Fix C (Server):** `canvas_updated_at` nur noch bumpen, wenn sich der Markdown
   tatsaechlich geaendert hat (`changed`). Reduziert unnoetige Konflikt-Fenster, loest
-  aber den In-Flight-Race nicht allein (eine echte Aenderung bump weiterhin). Mittlere
-  Prioritaet, wenn gewuenscht.
-- **Fix B (Robustheit):** Der `===`-String-Vergleich ist mit voller `ISO_INSTANT`-Praezision
-  konsistent (beide Werte durchlaufen denselben Server-Round-Trip), daher aktuell kein Bug.
-  Falls gewuenscht: auf `Instant.parse`-Vergleich umstellen. Niedrige Prioritaet.
+  aber den Praezisions-Race nicht allein. Mittlere Prioritaet, wenn gewuenscht.
+
