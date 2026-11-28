@@ -3,6 +3,7 @@ package net.stoerr.minichatgpt.service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -273,7 +274,13 @@ public class ConversationService {
                 && conversation.getCanvasUpdatedAt().isAfter(baseCanvasUpdatedAt)) {
             throw new CanvasConflictException(conversation);
         }
-        Instant now = clock.instant();
+        // Truncate to microseconds: H2 TIMESTAMP WITH TIME ZONE stores only 6 fractional digits
+        // (it rounds to the nearest microsecond). If we keep Java Instant's nanosecond precision in
+        // memory but the value read back from H2 after a save is rounded, a later conflict check
+        // (stored.isAfter(base)) can see the same write as "newer" than the base the client returned,
+        // producing a false 409 — every autosave then conflicts. Truncating here makes the value we
+        // hand back to the client (via the PUT response) identical to what H2 stores.
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         String newMarkdown = markdown == null ? "" : markdown;
         boolean changed = !Objects.equals(conversation.getCanvasMarkdown(), newMarkdown);
         conversation.setCanvasMarkdown(newMarkdown);
