@@ -25,7 +25,11 @@ spaeter wiederfinden moechten.
 - Im Chatfenster siehst du Nachrichten in chronologischer Reihenfolge.
 - Du kannst neue Nachrichten senden und bestehende Verlaeufe weiterfuehren.
 - Eine fruehere Nutzernachricht kann per Bleistift-Icon (✎) bearbeitet und mit "Send" erneut
-  eingereicht werden; das erzeugt einen neuen Zweig (Branch) in der Konversation.
+  eingereicht werden; das erzeugt einen neuen Zweig (Branch) in der Konversation. Auch ein
+  Assistenten-Beitrag kann so bearbeitet werden: Die Antwort wird dann vom vorausgehenden
+  Nutzerbeitrag aus neu generiert.
+- Mit dem "Export"-Button (Header) wird die ganze Konversation als validen OpenAI-Chat-Completion-
+  Request (JSON) heruntergeladen: Modell, Nachrichtenverlauf und die Konversations-Einstellungen.
 - Bei jedem Assistenten-Beitrag gibt es ein Kopieren-Icon (📋); nach dem Kopieren in die Zwischenablage
   zeigt der Button kurzzeitig ein gruenes Haekchen (✓) als Rueckmeldung (bei Fehler ein rotes Kreuz ✗).
 - Assistenten-Beitraege werden als Markdown gerendert; Zitate (Zeilen, die mit "> " beginnen) werden

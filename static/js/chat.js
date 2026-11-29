@@ -407,19 +407,20 @@ function updateEditNotice() {
   const target = context.messageId
     ? state.currentMessages.find((msg) => msg.id === context.messageId)
     : state.currentMessages[context.messageIndex];
-  if (!target || target.role !== "user") {
+  if (!target || (target.role !== "user" && target.role !== "assistant")) {
     clearEditingContext();
     return;
   }
   const timestamp = target.created_at ? new Date(target.created_at).toLocaleString() : "previous message";
-  selectors.editNoticeText.textContent = `Editing message from ${timestamp}. Submit to create a new branch.`;
+  selectors.editNoticeText.textContent =
+    `Editing ${target.role === "assistant" ? "assistant " : ""}message from ${timestamp}. Submit to create a new branch.`;
   selectors.editNotice.classList.remove("d-none");
 }
 
 function beginEditingMessage(messageIndex) {
   if (!state.conversationId) return;
   const target = state.currentMessages[messageIndex];
-  if (!target || target.role !== "user") return;
+  if (!target || (target.role !== "user" && target.role !== "assistant")) return;
   state.editingContext = {
     conversationId: state.conversationId,
     messageIndex,
@@ -1277,6 +1278,13 @@ export function renderMessages(messages = [], options = {}) {
       copyBtn.title = "Copy to clipboard";
       copyBtn.addEventListener("click", () => copyMessageToClipboard(content, copyBtn));
       meta.appendChild(copyBtn);
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn-link btn-sm p-0 ms-2 edit-message-btn";
+      editBtn.innerHTML = "&#9998;";
+      editBtn.title = "Edit this message";
+      editBtn.addEventListener("click", () => beginEditingMessage(index));
+      meta.appendChild(editBtn);
     }
 
     // Read-aloud ("Vorlesen") button on both user and assistant messages.
@@ -1519,6 +1527,31 @@ async function duplicateConversation() {
     logEvent(`Conversation duplicated as "${detail.title}"`, "success");
   } catch (error) {
     alertAndLogError(error, "Failed to duplicate conversation");
+  }
+}
+
+export async function exportConversation() {
+  if (!state.conversationId) {
+    alert("Select a conversation first.");
+    return;
+  }
+  try {
+    const body = await apiRequest(`/conversations/${state.conversationId}/export`, {
+      method: "GET",
+    });
+    const filename = `conversation-${state.conversationId}.openai.json`;
+    const blob = new Blob([JSON.stringify(body, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    logEvent("Conversation exported as OpenAI chat completion JSON", "success");
+  } catch (error) {
+    alertAndLogError(error, "Failed to export conversation");
   }
 }
 
@@ -1829,6 +1862,7 @@ export function registerChatEvents() {
   selectors.compactBtn.addEventListener("click", compactConversation);
   selectors.duplicateBtn?.addEventListener("click", duplicateConversation);
   selectors.moveConversationBtn?.addEventListener("click", moveConversationToProject);
+  selectors.exportConversationBtn?.addEventListener("click", exportConversation);
   selectors.moveConversationForm?.addEventListener("submit", submitMoveConversation);
   selectors.searchToolToggle?.addEventListener("change", (event) => {
     setSearchAgentEnabled(event.target.checked);

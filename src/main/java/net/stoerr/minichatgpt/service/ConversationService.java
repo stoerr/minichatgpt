@@ -583,8 +583,8 @@ public class ConversationService {
             }
             target = activeMessages.get(editFromIndex);
         }
-        if (!"user".equals(target.getRole())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only user messages can be edited");
+        if (!"user".equals(target.getRole()) && !"assistant".equals(target.getRole())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only user or assistant messages can be edited");
         }
         return target;
     }
