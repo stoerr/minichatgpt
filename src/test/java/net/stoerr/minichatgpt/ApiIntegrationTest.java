@@ -35,7 +35,6 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -47,7 +46,6 @@ import org.springframework.ai.chat.prompt.Prompt;
         "minichatgpt.openai.api-key=test-key"
 })
 @AutoConfigureMockMvc
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 @Import(ApiIntegrationTest.TestAiConfiguration.class)
 class ApiIntegrationTest {
 
@@ -65,6 +63,24 @@ class ApiIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    /**
+     * Reset the shared in-memory DB between tests instead of rebuilding the whole Spring
+     * context (previously {@code @DirtiesContext} after each method, which was very slow).
+     * Keeps only the seeded default project.
+     */
+    @org.junit.jupiter.api.BeforeEach
+    void resetDatabase() {
+        jdbcTemplate.execute("SET REFERENTIAL_INTEGRITY FALSE");
+        for (String table : List.of("canvas_versions", "messages", "conversations", "agents",
+                "memories", "document_chunks", "documents", "kb_files", "projects")) {
+            jdbcTemplate.execute("TRUNCATE TABLE " + table);
+        }
+        jdbcTemplate.execute(
+                "merge into projects (id, name, description, notes, system_prompt, created_at, updated_at) "
+                        + "key(id) values ('default', 'Default', '', '', '', current_timestamp(), current_timestamp())");
+        jdbcTemplate.execute("SET REFERENTIAL_INTEGRITY TRUE");
+    }
 
     @Test
     void requiresAppToken() throws Exception {
