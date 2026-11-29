@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 import net.stoerr.minichatgpt.dto.CanvasStateDto;
 import net.stoerr.minichatgpt.dto.CanvasVersionDto;
 import net.stoerr.minichatgpt.dto.CanvasDocumentLoadRequestDto;
@@ -29,6 +30,7 @@ import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.DocumentEntity;
 import net.stoerr.minichatgpt.service.CanvasConflictException;
 import net.stoerr.minichatgpt.service.ConversationService;
+import net.stoerr.minichatgpt.service.ConversationExportService;
 import net.stoerr.minichatgpt.service.ConversationSummaryService;
 import net.stoerr.minichatgpt.service.ConversationView;
 import net.stoerr.minichatgpt.service.DocumentService;
@@ -61,6 +63,7 @@ public class ConversationController {
     private final DocumentService documentService;
     private final DocumentMapper documentMapper;
     private final MiniChatGptProperties properties;
+    private final ConversationExportService conversationExportService;
 
     public ConversationController(
             ConversationService conversationService,
@@ -70,7 +73,8 @@ public class ConversationController {
             ApiTimeMapper timeMapper,
             DocumentService documentService,
             DocumentMapper documentMapper,
-            MiniChatGptProperties properties
+            MiniChatGptProperties properties,
+            ConversationExportService conversationExportService
     ) {
         this.conversationService = conversationService;
         this.conversationMapper = conversationMapper;
@@ -80,6 +84,7 @@ public class ConversationController {
         this.documentService = documentService;
         this.documentMapper = documentMapper;
         this.properties = properties;
+        this.conversationExportService = conversationExportService;
     }
 
     @GetMapping("/api/conversations")
@@ -241,6 +246,11 @@ public class ConversationController {
     public ResponseEntity<Void> deleteConversation(@PathVariable String conversationId) {
         conversationService.deleteConversation(conversationId);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/api/conversations/{conversationId}/export")
+    public Map<String, Object> exportConversation(@PathVariable String conversationId) {
+        return conversationExportService.exportChatCompletion(conversationId);
     }
 
     @PostMapping("/api/conversations/{conversationId}/interrupt")

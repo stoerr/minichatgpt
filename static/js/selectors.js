@@ -78,6 +78,7 @@ export const selectors = {
   compactBtn: document.getElementById("compactBtn"),
   duplicateBtn: document.getElementById("duplicateBtn"),
   moveConversationBtn: document.getElementById("moveConversationBtn"),
+  exportConversationBtn: document.getElementById("exportConversationBtn"),
   talkModeBtn: document.getElementById("talkModeBtn"),
   ttsToggle: document.getElementById("ttsToggle"),
   searchToolToggle: document.getElementById("searchToolToggle"),

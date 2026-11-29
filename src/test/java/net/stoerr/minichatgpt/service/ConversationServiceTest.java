@@ -92,17 +92,30 @@ class ConversationServiceTest {
     }
 
     @Test
-    void findEditableMessageRejectsAssistantMessages() {
+    void findEditableMessageAllowsAssistantMessages() {
         ConversationEntity conversation = conversation("conversation-1", 1L);
         MessageEntity user = message(1L, conversation, null, 2L, "user", "Question");
         MessageEntity assistant = message(2L, conversation, 1L, null, "assistant", "Answer");
         when(conversationRepository.findWithProjectById(conversation.getId())).thenReturn(Optional.of(conversation));
         when(messageRepository.findByConversation_IdOrderByIdAsc(conversation.getId())).thenReturn(List.of(user, assistant));
 
-        assertThatThrownBy(() -> conversationService.findEditableMessage(conversation.getId(), 1, null))
+        MessageEntity editable = conversationService.findEditableMessage(conversation.getId(), 1, null);
+        assertThat(editable.getId()).isEqualTo(2L);
+    }
+
+    @Test
+    void findEditableMessageRejectsOtherRoles() {
+        ConversationEntity conversation = conversation("conversation-1", 1L);
+        MessageEntity user = message(1L, conversation, null, 2L, "user", "Question");
+        MessageEntity assistant = message(2L, conversation, 1L, 3L, "assistant", "Answer");
+        MessageEntity tool = message(3L, conversation, 2L, null, "tool", "Tool result");
+        when(conversationRepository.findWithProjectById(conversation.getId())).thenReturn(Optional.of(conversation));
+        when(messageRepository.findByConversation_IdOrderByIdAsc(conversation.getId())).thenReturn(List.of(user, assistant, tool));
+
+        assertThatThrownBy(() -> conversationService.findEditableMessage(conversation.getId(), 2, null))
                 .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
                     assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(exception.getReason()).isEqualTo("Only user messages can be edited");
+                    assertThat(exception.getReason()).isEqualTo("Only user or assistant messages can be edited");
                 });
     }
 
