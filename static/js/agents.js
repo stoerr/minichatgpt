@@ -61,7 +61,9 @@ async function loadAgents(projectId) {
     // Append a timestamp so the browser never serves a stale GET that
     // predates the V9 enabled column (H2 with ddl-auto:none means there's
     // no fallback if the column truly doesn't exist yet).
-    agentDefinitions = await apiRequest(`/projects/${encodeURIComponent(projectId)}/agents?t=${Date.now()}`);
+    agentDefinitions = await apiRequest(
+      `/projects/${encodeURIComponent(projectId)}/agents?t=${Date.now()}`,
+    );
     for (const def of agentDefinitions) {
       // Preserve any in-progress pending/chat state for agents we already
       // know about; only init state for newly added agents.
@@ -105,17 +107,31 @@ export function refreshAgentsBar() {
 function renderAgentsBar() {
   // In the chat view the agents live inline in the conversation header, right
   // after the project label; in the project view they sit under the project
-  // header. Populate whichever container is currently on screen.
-  const bar = window.getComputedStyle(selectors.conversationHeader).display !== "none"
-    ? selectors.agentsBar
-    : selectors.agentsBarProject;
-  if (!bar) return;
+  // header. Populate whichever container matches the view we are in.
+  const inProjectView = !!state.activeProjectId;
+  const nextBar = inProjectView
+    ? selectors.agentsBarProject
+    : selectors.agentsBar;
+  if (!nextBar) return;
 
   const hasConversation = !!state.conversationId;
   const projectId = activeProjectId();
 
   disposeActivePopover();
 
+  // Only one agents bar is ever shown: always clear and hide the one not on
+  // screen, otherwise switching between the project view and a conversation
+  // leaves the other bar populated and (both bars visible) duplicates the bar
+  // until a reload.
+  const bars = [selectors.agentsBar, selectors.agentsBarProject];
+  for (const b of bars) {
+    if (b && b !== nextBar) {
+      b.innerHTML = "";
+      b.classList.add("d-none");
+    }
+  }
+
+  const bar = nextBar;
   bar.innerHTML = "";
   bar.classList.remove("d-none");
 
@@ -136,7 +152,8 @@ function renderAgentsBar() {
 
     const providerSelect = document.createElement("select");
     providerSelect.className = "form-select form-select-sm agents-bar-provider";
-    providerSelect.title = "Chat provider for this conversation (default = global setting)";
+    providerSelect.title =
+      "Chat provider for this conversation (default = global setting)";
     const options = [
       { value: "", label: "Default" },
       { value: "openai", label: "OpenAI" },
@@ -221,14 +238,25 @@ function renderAgentsBar() {
 
 function renderMarkdownToElement(text) {
   const div = document.createElement("div");
-  const hasMarked = (typeof window.marked === "function") || (window.marked && typeof window.marked.parse === "function");
-  const hasPurify = window.DOMPurify && (typeof window.DOMPurify.sanitize === "function" || (window.DOMPurify.default && typeof window.DOMPurify.default.sanitize === "function"));
+  const hasMarked =
+    typeof window.marked === "function" ||
+    (window.marked && typeof window.marked.parse === "function");
+  const hasPurify =
+    window.DOMPurify &&
+    (typeof window.DOMPurify.sanitize === "function" ||
+      (window.DOMPurify.default &&
+        typeof window.DOMPurify.default.sanitize === "function"));
 
   if (hasMarked) {
     try {
-      const rawHtml = typeof window.marked === "function" ? window.marked(text || "") : window.marked.parse(text || "");
+      const rawHtml =
+        typeof window.marked === "function"
+          ? window.marked(text || "")
+          : window.marked.parse(text || "");
       if (hasPurify) {
-        const purify = window.DOMPurify.sanitize ? window.DOMPurify : window.DOMPurify.default;
+        const purify = window.DOMPurify.sanitize
+          ? window.DOMPurify
+          : window.DOMPurify.default;
         div.innerHTML = purify.sanitize(rawHtml);
       } else {
         div.innerHTML = rawHtml;
@@ -288,7 +316,9 @@ function showAgentChat(def, btn) {
   // Custom header: agent label on the left, a close ("×") button on the right.
   // Built into the rendered header (not the title option) so the close button
   // is the actual DOM node and its click handler stays wired.
-  const header = activePopover._getTipElement?.()?.querySelector?.(".popover-header");
+  const header = activePopover
+    ._getTipElement?.()
+    ?.querySelector?.(".popover-header");
   if (header) {
     header.classList.add("agent-chat-title");
     header.replaceChildren();
@@ -325,7 +355,8 @@ function showAgentChat(def, btn) {
 
   // Close on click outside; keep the chat so it can be viewed again.
   popoverClickHandler = (e) => {
-    const insideElement = btn.contains(e.target) ||
+    const insideElement =
+      btn.contains(e.target) ||
       (e.target && e.target.closest && e.target.closest(".popover"));
     if (insideElement) return;
     // A click that synchronously re-renders the thread (e.g. the "run" button)
@@ -334,8 +365,13 @@ function showAgentChat(def, btn) {
     const tip = activePopover?._getTipElement?.();
     if (tip) {
       const r = tip.getBoundingClientRect();
-      if (e.clientX >= r.left && e.clientX <= r.right &&
-          e.clientY >= r.top && e.clientY <= r.bottom) return;
+      if (
+        e.clientX >= r.left &&
+        e.clientX <= r.right &&
+        e.clientY >= r.top &&
+        e.clientY <= r.bottom
+      )
+        return;
     }
     disposeActivePopover();
   };
@@ -429,11 +465,15 @@ function updateAgentButton(def) {
   } else if (s.pending) {
     // Keep the agent's "active" highlight while it is running, so the state is
     // visible even though the button is disabled.
-    btn.className = (agentHasTip(def) ? "btn btn-sm btn-warning fw-bold" : "btn btn-sm btn-outline-secondary");
+    btn.className = agentHasTip(def)
+      ? "btn btn-sm btn-warning fw-bold"
+      : "btn btn-sm btn-outline-secondary";
     btn.disabled = true;
     btn.title = `${def.name}: analyzing…`;
   } else if (agentHasChat(def)) {
-    btn.className = (agentHasTip(def) ? "btn btn-sm btn-warning fw-bold" : "btn btn-sm btn-outline-secondary");
+    btn.className = agentHasTip(def)
+      ? "btn btn-sm btn-warning fw-bold"
+      : "btn btn-sm btn-outline-secondary";
     btn.title = `${def.name}: click to chat`;
   } else {
     btn.className = "btn btn-sm btn-outline-secondary";
@@ -447,7 +487,9 @@ function refreshAgentChat(def) {
     // If the popover isn't open (or we can't identify its agent) there is
     // nothing to refresh in place.
   }
-  const thread = activePopover?._getTipElement()?.querySelector?.(".agent-chat-thread");
+  const thread = activePopover
+    ?._getTipElement()
+    ?.querySelector?.(".agent-chat-thread");
   if (!thread) return;
   renderAgentChatInto(def, thread);
 }
@@ -460,7 +502,8 @@ function renderAgentChatInto(def, thread) {
   if (!chat.length && !s.pending) {
     const hint = document.createElement("div");
     hint.className = "agent-chat-empty text-muted small";
-    hint.textContent = "No analysis yet. Ask a question below to talk to this agent.";
+    hint.textContent =
+      "No analysis yet. Ask a question below to talk to this agent.";
     thread.appendChild(hint);
     return;
   }
@@ -498,7 +541,8 @@ function renderAgentChatMessage(def, m, index) {
     runBtn.type = "button";
     runBtn.className = "btn btn-sm btn-outline-secondary agent-chat-rerun";
     runBtn.textContent = "↻ run";
-    runBtn.title = "Regenerate the answer from this question (discards later messages)";
+    runBtn.title =
+      "Regenerate the answer from this question (discards later messages)";
     runBtn.addEventListener("click", () => rerunAgentFrom(def, index));
     box.appendChild(ta);
     box.appendChild(runBtn);
@@ -532,7 +576,13 @@ async function submitAgentInput(def, ta) {
 async function rerunAgentFrom(def, userIndex) {
   const s = agentState[def.id];
   if (s.pending) return;
-  if (!s.chat || userIndex < 0 || userIndex >= s.chat.length || s.chat[userIndex].role !== "user") return;
+  if (
+    !s.chat ||
+    userIndex < 0 ||
+    userIndex >= s.chat.length ||
+    s.chat[userIndex].role !== "user"
+  )
+    return;
   // Keep the messages up to and including this user message; drop its answer
   // and everything after it.
   s.chat = s.chat.slice(0, userIndex + 1);
@@ -557,7 +607,10 @@ async function runAgentChat(def) {
     const response = await apiRequest("/agent", {
       method: "POST",
       body: JSON.stringify({
-        messages: (s.chat || []).map((m) => ({ role: m.role, content: m.content || "" })),
+        messages: (s.chat || []).map((m) => ({
+          role: m.role,
+          content: m.content || "",
+        })),
         system_prompt: def.system_prompt,
         project_system_prompt: project?.system_prompt || "",
         canvas_markdown: state.canvasEnabled ? state.canvasMarkdown || "" : "",
@@ -586,7 +639,9 @@ export async function notifyAgentsOfNewMessages(messages) {
   }));
 
   await Promise.all(
-    agentDefinitions.filter((def) => def.enabled).map((def) => runAgent(def, messageFilter))
+    agentDefinitions
+      .filter((def) => def.enabled)
+      .map((def) => runAgent(def, messageFilter)),
   );
 }
 
@@ -635,7 +690,8 @@ async function runAgent(def, messages, opts = {}) {
     });
 
     const reply = (response.reply || "").trim();
-    s.chat = reply && reply !== "OK" ? [{ role: "assistant", content: reply }] : [];
+    s.chat =
+      reply && reply !== "OK" ? [{ role: "assistant", content: reply }] : [];
     if (opts.openAfter && agentButtons[def.id]) {
       // Open the chat right away so the user can read the result and follow up.
       showAgentChat(def, agentButtons[def.id]);
@@ -678,7 +734,9 @@ async function openAgentEditor() {
   // Recompute textarea heights now that the dialog is laid out (autosize ran
   // while it was still hidden, where scrollHeight is 0).
   requestAnimationFrame(() => {
-    modal.querySelectorAll(".agent-prompt").forEach((ta) => reapplyAutosize(ta));
+    modal
+      .querySelectorAll(".agent-prompt")
+      .forEach((ta) => reapplyAutosize(ta));
   });
   // Open the dialog at its top: reset the scrollable body and make sure the
   // header is visible (an unanchored native <dialog> keeps the previous
@@ -751,7 +809,9 @@ function createEditorModal(projectId) {
       try {
         // Read-only: repopulate the window from the server defaults. Nothing is
         // written to the database — persistence only happens on "Save & Close".
-        const defaults = await apiRequest(`/projects/${encodeURIComponent(projectId)}/agents/defaults`);
+        const defaults = await apiRequest(
+          `/projects/${encodeURIComponent(projectId)}/agents/defaults`,
+        );
         populateAgentTable(dialog, defaults);
       } catch (error) {
         logError("Failed to load default agents", error);
@@ -767,7 +827,9 @@ function createEditorModal(projectId) {
   masterAgentEnabled.addEventListener("click", () => {
     // Toggle all row checkboxes: if every agent is on, turn all off; otherwise
     // turn all on. Window-only — persistence waits for "Save & Close".
-    const boxes = Array.from(dialog.querySelectorAll("#agentTableBody .agent-enabled"));
+    const boxes = Array.from(
+      dialog.querySelectorAll("#agentTableBody .agent-enabled"),
+    );
     const allOn = boxes.length > 0 && boxes.every((cb) => cb.checked);
     toggleAllEnabledCheckboxes(dialog, !allOn);
     updateMasterAgentEnabled(dialog);
@@ -792,7 +854,9 @@ function toggleAllEnabledCheckboxes(dialog, checked) {
 function updateMasterAgentEnabled(dialog) {
   const master = dialog.querySelector("#masterAgentEnabled");
   if (!master) return;
-  const boxes = Array.from(dialog.querySelectorAll("#agentTableBody .agent-enabled"));
+  const boxes = Array.from(
+    dialog.querySelectorAll("#agentTableBody .agent-enabled"),
+  );
   const checked = boxes.filter((cb) => cb.checked).length;
   master.checked = boxes.length > 0 && checked === boxes.length;
   master.indeterminate = checked > 0 && checked < boxes.length;
@@ -805,7 +869,9 @@ function appendAgentRow(dialog, tbody, def, isNew) {
   // New rows get a unique id that is not in `agentDefinitions`, so saveAgents
   // treats them as creates (POST) rather than updates (PUT).
   const row = document.createElement("tr");
-  row.dataset.agentId = isNew ? "agent-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) : def.id;
+  row.dataset.agentId = isNew
+    ? "agent-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8)
+    : def.id;
   row.innerHTML = `
     <td>
       <input type="checkbox" class="form-check-input agent-enabled" ${def.enabled ? "checked" : ""} title="Enable agent">
@@ -832,8 +898,9 @@ function appendAgentRow(dialog, tbody, def, isNew) {
     updateMasterAgentEnabled(dialog);
   });
 
-  row.querySelector(".generate-icon-btn").addEventListener("click", (e) =>
-    generateAgentIcon(e.currentTarget, row));
+  row
+    .querySelector(".generate-icon-btn")
+    .addEventListener("click", (e) => generateAgentIcon(e.currentTarget, row));
 
   row.querySelector(".agent-enabled").addEventListener("change", () => {
     updateMasterAgentEnabled(dialog);
@@ -874,7 +941,9 @@ async function generateAgentIcon(btn, row) {
     const response = await apiRequest("/agent", {
       method: "POST",
       body: JSON.stringify({
-        messages: [{ role: "user", content: nameInput.value.trim() || "Agent" }],
+        messages: [
+          { role: "user", content: nameInput.value.trim() || "Agent" },
+        ],
         system_prompt:
           "Suggest 25 distinct emoji or symbol characters that could represent this agent's purpose " +
           "or personality (for example 🧐, 💡, ⚠️, 🔧, 🗣️, ⁉️, 🎯, 🧠). Reply with exactly 25 characters, " +
@@ -986,7 +1055,13 @@ function populateAgentTable(dialog, agents = agentDefinitions) {
 
 function addAgentRow(dialog) {
   const tbody = dialog.querySelector("#agentTableBody");
-  const def = { id: "", icon: "🔧", name: "", system_prompt: "", enabled: false };
+  const def = {
+    id: "",
+    icon: "🔧",
+    name: "",
+    system_prompt: "",
+    enabled: false,
+  };
   appendAgentRow(dialog, tbody, def, true);
   updateMasterAgentEnabled(dialog);
 }
@@ -1019,7 +1094,9 @@ async function saveAgents(dialog, projectId) {
 
     for (const id of currentIds) {
       if (!newIds.has(id)) {
-        await apiRequest(`${base}/${encodeURIComponent(id)}`, { method: "DELETE" });
+        await apiRequest(`${base}/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+        });
       }
     }
 
