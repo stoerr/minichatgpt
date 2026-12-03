@@ -2,6 +2,8 @@ package net.stoerr.minichatgpt.ai;
 
 import io.micrometer.observation.ObservationRegistry;
 import net.stoerr.minichatgpt.config.MiniChatGptProperties;
+import net.stoerr.minichatgpt.service.ModelLoggingService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.api.OpenAiApi;
@@ -9,6 +11,7 @@ import org.springframework.ai.retry.RetryUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -22,10 +25,17 @@ public class ChatCompletionClientFactory {
 
     private final MiniChatGptProperties properties;
     private final ObservationRegistry observationRegistry;
+    private final RestClient.Builder restClientBuilder;
+    private final ObjectMapper objectMapper;
+    private final ModelLoggingService modelLoggingService;
 
-    public ChatCompletionClientFactory(MiniChatGptProperties properties, ObservationRegistry observationRegistry) {
+    public ChatCompletionClientFactory(MiniChatGptProperties properties, ObservationRegistry observationRegistry,
+            RestClient.Builder restClientBuilder, ObjectMapper objectMapper, ModelLoggingService modelLoggingService) {
         this.properties = properties;
         this.observationRegistry = observationRegistry;
+        this.restClientBuilder = restClientBuilder;
+        this.objectMapper = objectMapper;
+        this.modelLoggingService = modelLoggingService;
     }
 
     /**
@@ -49,6 +59,15 @@ public class ChatCompletionClientFactory {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "API key for provider " + (anthropic ? "anthropic" : "openai")
                             + " is not configured in minichatgpt.conf");
+        }
+
+        // OpenAI models that need reasoning (function tools + reasoning effort) require the Responses
+        // API; Anthropic's compatible endpoint only supports chat completions.
+        if (!anthropic && openAi.useResponsesApi()) {
+            String baseUrl = StringUtils.hasText(openAi.getBaseUrl()) ? openAi.getBaseUrl() : "https://api.openai.com";
+            RestClient client = restClientBuilder.clone().baseUrl(baseUrl)
+                    .defaultHeaders(headers -> headers.setBearerAuth(apiKey)).build();
+            return new OpenAiResponsesChatClient(client, objectMapper, modelLoggingService, model, reasoningEffort);
         }
 
         OpenAiApi.Builder apiBuilder = OpenAiApi.builder().apiKey(apiKey);

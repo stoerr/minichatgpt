@@ -81,6 +81,14 @@ public class ChatService {
         ConversationEntity conversation = chatContext.conversation();
         ProjectEntity project = chatContext.project();
 
+        if ("assistant".equals(chatContext.editTargetRole())) {
+            // Editing an assistant message: replace it with the edited text (kept as an assistant
+            // message) and preserve the rest of the conversation instead of regenerating or cutting off.
+            conversationService.editAssistantMessage(
+                    conversation.getId(), request.editFromIndex(), request.editMessageId(), request.message());
+            return buildResponse(conversation.getId(), request.message(), null, new ToolExecutionService.CanvasUpdateState());
+        }
+
         MessageEntity userMessage = conversationService.appendMessage(
                 conversation,
                 "user",
@@ -165,7 +173,8 @@ public class ChatService {
                     request.memoryWriteEnabled() == null ? conversation.isMemoryWriteEnabled() : request.memoryWriteEnabled()
             );
         }
-        return new ChatContext(conversation, project, resolveParentId(request, conversation));
+        return new ChatContext(conversation, project, resolveParentId(request, conversation),
+                resolveEditTargetRole(request, conversation));
     }
 
     private ConversationEntity resolveConversation(ChatRequestDto request, String conversationId) {
@@ -198,6 +207,18 @@ public class ChatService {
             return null;
         }
         return activeMessages.get(activeMessages.size() - 1).getId();
+    }
+
+    /**
+     * Role of the message being edited, if this request is an edit. Used so an edited assistant
+     * message stays an assistant message instead of being turned into a user message.
+     */
+    private String resolveEditTargetRole(ChatRequestDto request, ConversationEntity conversation) {
+        if (request.editFromIndex() == null && request.editMessageId() == null) {
+            return null;
+        }
+        MessageEntity target = conversationService.findEditableMessage(conversation.getId(), request.editFromIndex(), request.editMessageId());
+        return target.getRole();
     }
 
     /**
@@ -234,5 +255,5 @@ public class ChatService {
         );
     }
 
-    private record ChatContext(ConversationEntity conversation, ProjectEntity project, Long parentId) { }
+    private record ChatContext(ConversationEntity conversation, ProjectEntity project, Long parentId, String editTargetRole) { }
 }

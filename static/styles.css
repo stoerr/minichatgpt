@@ -977,6 +977,15 @@ main.container-fluid {
 }
 .agent-chat-title-text {
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.agent-chat-rerun-all {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  margin-left: auto;
 }
 .agent-chat-close {
   margin: 0;
@@ -987,8 +996,50 @@ main.container-fluid {
   flex-direction: column;
   gap: 0.6rem;
 }
+
+/* When the agent dialog is shown as a near-full-screen modal, lay the popover
+   out as a flex column so the header stays fixed and only the message thread
+   (.agent-chat fills the body) scrolls. The .agent-chat body takes all the
+   height JS gave the popover minus the header. */
+.agent-chat-modal {
+  display: flex;
+  flex-direction: column;
+  z-index: 1080;
+  /* Hard CSS cap so no Popper timing can push the dialog past the bottom of
+     the viewport; the message thread scrolls within this limit. */
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+}
+.agent-chat-modal .popover-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.agent-chat-modal .agent-chat {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Darkened backdrop behind the modal dialog so the rest of the page reads as
+   inactive while the agent dialog is open. */
+.agent-chat-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 1040;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+.agent-chat-backdrop.show {
+  opacity: 1;
+  pointer-events: auto;
+}
 .agent-chat-thread {
-  max-height: calc(100vh - 11rem);
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -1481,7 +1532,6 @@ main.container-fluid {
   display: flex;
   gap: 0.25rem;
   align-items: center;
-  padding-top: 0.35rem;
   flex-wrap: wrap;
 }
 

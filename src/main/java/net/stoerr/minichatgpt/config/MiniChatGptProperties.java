@@ -340,21 +340,32 @@ public class MiniChatGptProperties {
         }
 
         public boolean useResponsesApi() {
-            boolean astra = "gpt-6-astra".equals(chatModel) || chatModel.startsWith("gpt-6-astra-");
-            if (astra && "none".equalsIgnoreCase(reasoningEffort.trim())) {
-                throw new IllegalArgumentException("gpt-6-astra does not support reasoning_effort=none; use low, medium, high, xhigh or max");
+            boolean reasoning = isReasoningModel(chatModel);
+            if (reasoning && "none".equalsIgnoreCase(reasoningEffort.trim())) {
+                throw new IllegalArgumentException(chatModel + " does not support reasoning_effort=none; use low, medium, high, xhigh or max");
             }
             return switch (chatApi.trim().toLowerCase(Locale.ROOT)) {
-                case "auto" -> astra;
+                case "auto" -> reasoning;
                 case "responses" -> true;
                 case "chat-completions" -> {
-                    if (astra) {
-                        throw new IllegalArgumentException("gpt-6-astra requires chat_api=responses (or auto) for application tools");
+                    if (reasoning) {
+                        throw new IllegalArgumentException(chatModel + " requires chat_api=responses (or auto) for application tools");
                     }
                     yield false;
                 }
                 default -> throw new IllegalArgumentException("chat_api must be auto, responses or chat-completions");
             };
+        }
+
+        /**
+         * Whether the model is a reasoning-capable model that needs the Responses API for function
+         * tools with a reasoning effort. Covers the o1/o3/o4 families and gpt-5.2+/gpt-6.x models
+         * (including solver variants like gpt-6.2-sol-healthcare and gpt-6-astra*).
+         */
+        private boolean isReasoningModel(String model) {
+            String name = model.trim().toLowerCase(Locale.ROOT);
+            return name.startsWith("o1") || name.startsWith("o3") || name.startsWith("o4")
+                    || name.startsWith("gpt-5.2") || name.startsWith("gpt-6") || name.startsWith("gpt-6.");
         }
 
         public void setReasoningEffort(String reasoningEffort) {
