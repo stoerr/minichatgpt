@@ -644,6 +644,36 @@ public class ConversationService {
         return conversationRepository.save(conversation);
     }
 
+    /**
+     * Edits an assistant message by appending a new assistant message (the edited text) branching
+     * from the message preceding the target, then reattaching the target's following messages
+     * (its active child chain) to the new node so the rest of the conversation is preserved
+     * instead of being cut off. Returns the new edited message.
+     */
+    @Transactional
+    public MessageEntity editAssistantMessage(String conversationId, Integer editFromIndex, Long editMessageId, String newContent) {
+        MessageEntity target = findEditableMessage(conversationId, editFromIndex, editMessageId);
+        if (!"assistant".equals(target.getRole())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only assistant messages can be edited this way");
+        }
+        MessageEntity edited = appendMessage(
+                target.getConversation(),
+                "assistant",
+                newContent,
+                target.getParentId(),
+                true,
+                target.getMetadata(),
+                List.of(),
+                null,
+                null
+        );
+        if (target.getActiveChildId() != null) {
+            edited.setActiveChildId(target.getActiveChildId());
+            messageRepository.save(edited);
+        }
+        return edited;
+    }
+
     public record BranchInfo(int branchIndex, int branchCount, Long branchPrevId, Long branchNextId) { }
 
     @Transactional(readOnly = true)

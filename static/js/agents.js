@@ -18,6 +18,7 @@ let activeBtn = null;
 let popoverClickHandler = null;
 let popoverEscHandler = null;
 let popoverListenerTimer = null;
+let popoverResizeHandler = null;
 
 // The project whose agents should be shown/edited: the active conversation's
 // project, falling back to the selected project. Agents are per-project, so
@@ -273,6 +274,10 @@ function renderMarkdownToElement(text) {
 function disposeActivePopover() {
   clearTimeout(popoverListenerTimer);
   popoverListenerTimer = null;
+  if (popoverResizeHandler) {
+    window.removeEventListener("resize", popoverResizeHandler);
+    popoverResizeHandler = null;
+  }
   if (popoverClickHandler) {
     document.removeEventListener("click", popoverClickHandler);
     popoverClickHandler = null;
@@ -286,6 +291,7 @@ function disposeActivePopover() {
     activePopover = null;
     activeBtn = null;
   }
+  removeAgentBackdrop();
 }
 
 // Open (or toggle) the agent-chat popover for the given agent. The popover is
@@ -309,7 +315,7 @@ function showAgentChat(def, btn) {
     content: chatEl,
     trigger: "manual",
     animation: false,
-    placement: "top",
+    placement: "bottom",
     html: true,
   });
   activePopover.show();
@@ -325,6 +331,16 @@ function showAgentChat(def, btn) {
     const titleSpan = document.createElement("span");
     titleSpan.className = "agent-chat-title-text";
     titleSpan.textContent = `${def.icon} ${def.name}`;
+    // Re-run the whole agent: regenerate the answer for the current chat
+    // thread (dropping the previous assistant reply), keeping the thread open.
+    const rerunBtn = document.createElement("button");
+    rerunBtn.type = "button";
+    rerunBtn.className = "btn btn-sm btn-outline-secondary agent-chat-rerun-all";
+    rerunBtn.textContent = "↻ rerun";
+    rerunBtn.title = "Re-run this agent with the current conversation context";
+    rerunBtn.addEventListener("click", () => {
+      rerunAgent(def);
+    });
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "btn-close agent-chat-close";
@@ -332,25 +348,36 @@ function showAgentChat(def, btn) {
     closeBtn.title = "Close (Esc)";
     closeBtn.addEventListener("click", () => disposeActivePopover());
     header.appendChild(titleSpan);
+    header.appendChild(rerunBtn);
     header.appendChild(closeBtn);
   }
 
   // The result window is much wider than Bootstrap's default popover (4x,
   // clamped to the viewport by CSS). For leftmost agent buttons that can push
   // it past the right edge of the screen, so shift it left to keep it visible.
-  // A tall popover ("full screen height") can likewise overflow the top of the
-  // viewport, so shift it down to stay on screen.
-  if (typeof activePopover._getTipElement === "function") {
-    const tipEl = activePopover._getTipElement();
-    const rect = tipEl.getBoundingClientRect();
-    const overflowRight = rect.right - (window.innerWidth - 8);
-    if (overflowRight > 0) {
-      tipEl.style.left = `${Math.max(8, rect.left - overflowRight)}px`;
-    }
-    const overflowTop = 8 - rect.top;
-    if (overflowTop > 0) {
-      tipEl.style.top = `${rect.top + overflowTop}px`;
-    }
+  // A tall popover can likewise overflow the top/bottom of the viewport, so
+  // clamp it fully inside the window (top, height, left and width).
+  clampPopoverToViewport(activePopover);
+  // Bootstrap/Popper positions the popover when the content settles (fonts
+  // load, images render), and again on the shown event, so clamp again after
+  // opening and whenever the viewport is resized. Repeated clamps are
+  // idempotent (they just re-pin the same full-viewport geometry).
+  const tipElForShown = activePopover?._getTipElement?.();
+  tipElForShown?.addEventListener?.(
+    "shown.bs.popover",
+    () => {
+      if (activePopover) clampPopoverToViewport(activePopover);
+    },
+    { once: true },
+  );
+  window.setTimeout(() => {
+    if (activePopover) clampPopoverToViewport(activePopover);
+  }, 50);
+  if (!popoverResizeHandler) {
+    popoverResizeHandler = () => {
+      if (activePopover) clampPopoverToViewport(activePopover);
+    };
+    window.addEventListener("resize", popoverResizeHandler);
   }
 
   // Close on click outside; keep the chat so it can be viewed again.
@@ -389,6 +416,63 @@ function showAgentChat(def, btn) {
     popoverListenerTimer = null;
     document.addEventListener("click", popoverClickHandler);
   }, 0);
+}
+
+// Keep the currently open popover fully inside the viewport so it never runs
+// off the top, bottom, left or right edge of the screen. The popover is
+// position:absolute, so we clamp its bounding rect against the window. Only the
+// message thread scrolls (it is a capped flex child), so we set a hard
+// max-height here but do NOT make the whole popover scroll — that would drag
+// Make the currently open agent popover behave like a near-full-screen modal:
+// it fills most of the viewport and is centered, and a darkened backdrop is
+// shown behind it to signal that the rest of the page is not interactive now.
+// Only the message thread scrolls (it is a capped flex child), so the header
+// and composing input stay fixed.
+function clampPopoverToViewport(popover) {
+  if (typeof popover._getTipElement !== "function") return;
+  const tipEl = popover._getTipElement();
+  if (!tipEl) return;
+  const MARGIN = 8;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  // Fill the viewport except for a margin on every side.
+  const width = Math.max(vw - 2 * MARGIN, 2 * MARGIN);
+  const height = Math.max(vh - 2 * MARGIN, 2 * MARGIN);
+
+  tipEl.classList.add("agent-chat-modal");
+  tipEl.style.position = "fixed";
+  tipEl.style.top = `${MARGIN}px`;
+  tipEl.style.left = `${MARGIN}px`;
+  tipEl.style.width = `${width}px`;
+  tipEl.style.maxWidth = `${width}px`;
+  tipEl.style.height = `${height}px`;
+  tipEl.style.maxHeight = `${height}px`;
+
+  showAgentBackdrop();
+}
+
+// A single dark overlay behind the agent dialog, kept in the DOM for the
+// lifetime of the dialog so it dims the rest of the page (modal feel).
+let agentBackdropEl = null;
+
+function showAgentBackdrop() {
+  if (!agentBackdropEl) {
+    agentBackdropEl = document.createElement("div");
+    agentBackdropEl.className = "agent-chat-backdrop";
+    document.body.appendChild(agentBackdropEl);
+  }
+  // Re-trigger the fade by forcing a reflow between adding and removing the
+  // visible class.
+  agentBackdropEl.classList.remove("show");
+  void agentBackdropEl.offsetWidth;
+  agentBackdropEl.classList.add("show");
+}
+
+function removeAgentBackdrop() {
+  if (agentBackdropEl) {
+    agentBackdropEl.remove();
+    agentBackdropEl = null;
+  }
 }
 
 // True if the agent has a chat thread with at least one message.
@@ -588,6 +672,65 @@ async function rerunAgentFrom(def, userIndex) {
   s.chat = s.chat.slice(0, userIndex + 1);
   refreshAgentChat(def);
   await runAgentChat(def);
+}
+
+// Re-run the whole agent from the chat popover's title bar. The in-dialog chat
+// (edits made to questions etc.) is discarded and the agent re-analyzes the
+// full conversation from scratch — the original request is sent to the model
+// again — replacing the displayed result in place while keeping the popover open.
+async function rerunAgent(def) {
+  const s = agentState[def.id];
+  if (s.pending || !state.conversationId) return;
+  s.pending = true;
+  updateAgentButton(def);
+  refreshAgentChat(def);
+
+  // Fetch the current conversation so we have the full message history. Only
+  // user and assistant messages are sent, exactly like a manual agent run.
+  let messages = [];
+  try {
+    const convo = await apiRequest(`/conversations/${state.conversationId}`);
+    messages = (convo.messages || [])
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .map((m) => ({ role: m.role || "user", content: m.content || "" }));
+  } catch (error) {
+    logError(`Failed to load conversation for ${def.name}`, error);
+    s.pending = false;
+    updateAgentButton(def);
+    return;
+  }
+
+  if (messages.length === 0) {
+    s.pending = false;
+    updateAgentButton(def);
+    return;
+  }
+
+  const project =
+    getProjectById(state.conversationProjectId) ||
+    getProjectById(state.selectedProjectId);
+
+  try {
+    const response = await apiRequest("/agent", {
+      method: "POST",
+      body: JSON.stringify({
+        messages,
+        system_prompt: def.system_prompt,
+        project_system_prompt: project?.system_prompt || "",
+        canvas_markdown: state.canvasEnabled ? state.canvasMarkdown || "" : "",
+      }),
+    });
+    const reply = (response.reply || "").trim();
+    s.chat =
+      reply && reply !== "OK" ? [{ role: "assistant", content: reply }] : [];
+  } catch (error) {
+    logError(`Agent ${def.name} failed`, error);
+    s.chat = [];
+  } finally {
+    s.pending = false;
+    updateAgentButton(def);
+    refreshAgentChat(def);
+  }
 }
 
 // Run the agent using the current chat thread as context and append its reply

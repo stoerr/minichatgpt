@@ -160,6 +160,45 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void editAssistantMessageKeepsRoleAndPreservesFollowingMessages() throws Exception {
+        MvcResult createResult = mockMvc.perform(post("/api/chat")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"Hello\"}"))
+                .andReturn();
+        JsonNode created = objectMapper.readTree(createResult.getResponse().getContentAsByteArray());
+        String conversationId = created.path("conversation_id").asText();
+        String firstAssistantId = created.path("messages").get(1).path("id").asText();
+
+        mockMvc.perform(post("/api/chat")
+                .header("X-APP-TOKEN", "test-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"conversation_id\":\"" + conversationId + "\",\"message\":\"Second\"}"))
+                .andReturn();
+
+        MvcResult editResult = mockMvc.perform(post("/api/chat")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"conversation_id\":\"" + conversationId
+                                + "\",\"edit_message_id\":\"" + firstAssistantId
+                                + "\",\"message\":\"edited assistant text\"}"))
+                .andReturn();
+        assertThat(editResult.getResponse().getStatus()).isEqualTo(200);
+
+        JsonNode edited = objectMapper.readTree(editResult.getResponse().getContentAsByteArray());
+        assertThat(edited.path("messages")).hasSize(4);
+        assertThat(edited.path("messages").get(0).path("role").asText()).isEqualTo("user");
+        assertThat(edited.path("messages").get(0).path("content").asText()).isEqualTo("Hello");
+        assertThat(edited.path("messages").get(1).path("role").asText()).isEqualTo("assistant");
+        assertThat(edited.path("messages").get(1).path("content").asText()).isEqualTo("edited assistant text");
+        // The rest of the conversation is preserved after the edited assistant message.
+        assertThat(edited.path("messages").get(2).path("role").asText()).isEqualTo("user");
+        assertThat(edited.path("messages").get(2).path("content").asText()).isEqualTo("Second");
+        assertThat(edited.path("messages").get(3).path("role").asText()).isEqualTo("assistant");
+        assertThat(edited.path("messages").get(3).path("content").asText()).isEqualTo("echo: Second");
+    }
+
+    @Test
     void canvasSaveWithStaleBaseReturnsConflictWithLatestCanvas() throws Exception {
         String conversationId = createConversation("canvas conflict");
 

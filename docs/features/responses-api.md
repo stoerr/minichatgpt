@@ -22,13 +22,18 @@ reasoning_effort = high
 
 | Value | Behavior |
 | --- | --- |
-| `auto` (default) | Responses for `gpt-6-astra` and names starting with `gpt-6-astra-`; Chat Completions for other models. |
+| `auto` (default) | Responses for reasoning-capable models (o1/o3/o4 families, `gpt-5.2*` and `gpt-6*` incl. solver variants like `gpt-6.2-sol-healthcare` and `gpt-6-astra*`); Chat Completions for other models (e.g. `gpt-4o-mini`). |
 | `responses` | Explicitly select Responses, including for other compatible models or proxy aliases. |
-| `chat-completions` | Keep the existing Spring AI chat client. Rejected for Astra because application tools require Responses. |
+| `chat-completions` | Keep the existing Spring AI chat client. Rejected for reasoning-capable models because application tools require Responses. |
 
-Astra does not support reasoning effort `none`; that configuration is rejected
-at startup. Leaving effort empty omits the option and uses the API default.
-The Responses request uses `reasoning.effort`, not `reasoning_effort`.
+Reasoning-capable models do not support reasoning effort `none`; that
+configuration is rejected at startup. Leaving effort empty omits the option and
+uses the API default. The Responses request uses `reasoning.effort`, not
+`reasoning_effort`.
+
+The Responses route applies both to the server-default chat client and to the
+per-request OpenAI provider override (browser/conversation settings); Anthropic
+always stays on chat completions.
 
 The adapter uses Spring RestClient and the existing Spring AI annotated tools;
 no additional SDK dependency is required. It sends requests to `/v1/responses`

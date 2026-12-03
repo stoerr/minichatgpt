@@ -171,4 +171,33 @@ class MiniChatGptPropertiesTest {
         settings.setChatApi("typo");
         assertThatThrownBy(settings::useResponsesApi).hasMessageContaining("chat_api must be");
     }
+
+    @Test
+    void autoRoutesAllReasoningModelsToResponses() {
+        var settings = new MiniChatGptProperties.OpenAi();
+        for (String model : new String[] { "gpt-6-astra", "gpt-6-astra-2026-09-01",
+                "gpt-6.2-sol-healthcare", "gpt-6-sol", "gpt-5.2-x", "o1", "o1-preview", "o3-mini", "o4-mini" }) {
+            settings.setChatModel(model);
+            settings.setChatApi("auto");
+            assertThat(settings.useResponsesApi())
+                    .as("model %s should be routed to Responses in auto mode", model)
+                    .isTrue();
+        }
+        for (String model : new String[] { "gpt-4o-mini", "gpt-4o", "gpt-5.1", "another-model" }) {
+            settings.setChatModel(model);
+            settings.setChatApi("auto");
+            assertThat(settings.useResponsesApi())
+                    .as("model %s should stay on chat-completions in auto mode", model)
+                    .isFalse();
+        }
+    }
+
+    @Test
+    void rejectsChatCompletionsForAnyReasoningModel() {
+        var settings = new MiniChatGptProperties.OpenAi();
+        settings.setChatModel("gpt-6.2-sol-healthcare");
+        settings.setChatApi("chat-completions");
+        assertThatThrownBy(settings::useResponsesApi)
+                .hasMessageContaining("requires chat_api=responses");
+    }
 }
