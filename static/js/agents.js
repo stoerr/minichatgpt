@@ -435,9 +435,8 @@ function clampPopoverToViewport(popover) {
   const MARGIN = 8;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  // Fill the viewport except for a margin on every side.
+  // Width: fill the viewport minus margin on left/right.
   const width = Math.max(vw - 2 * MARGIN, 2 * MARGIN);
-  const height = Math.max(vh - 2 * MARGIN, 2 * MARGIN);
 
   tipEl.classList.add("agent-chat-modal");
   tipEl.style.position = "fixed";
@@ -445,8 +444,10 @@ function clampPopoverToViewport(popover) {
   tipEl.style.left = `${MARGIN}px`;
   tipEl.style.width = `${width}px`;
   tipEl.style.maxWidth = `${width}px`;
-  tipEl.style.height = `${height}px`;
-  tipEl.style.maxHeight = `${height}px`;
+  // Don't set height/maxHeight here — let the CSS max-height constrain it.
+  // This ensures the header + body + input all fit within the viewport.
+  delete tipEl.style.height;
+  delete tipEl.style.maxHeight;
 
   showAgentBackdrop();
 }
