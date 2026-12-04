@@ -995,6 +995,8 @@ main.container-fluid {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
+  overflow: hidden !important;
+  min-height: 0;
 }
 
 /* When the agent dialog is shown as a near-full-screen modal, lay the popover
@@ -1005,12 +1007,16 @@ main.container-fluid {
   display: flex;
   flex-direction: column;
   z-index: 1080;
-  /* Hard CSS cap so no Popper timing can push the dialog past the bottom of
-     the viewport; the message thread scrolls within this limit. */
+  /* Full viewport minus top/bottom margin. The popover's own padding is
+     reset below so this max-height is also the total box height. */
   max-height: calc(100vh - 16px);
+  max-width: calc(100vw - 16px);
   overflow: hidden;
 }
+/* Remove Bootstrap's default popover padding so the max-height constraint
+   covers the entire dialog box without overflow. */
 .agent-chat-modal .popover-body {
+  padding: 0.6rem 1rem;
   display: flex;
   flex-direction: column;
   min-height: 0;
