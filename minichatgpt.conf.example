@@ -13,7 +13,7 @@ max_file_bytes = 10485760
 
 [openai]
 api_key =
-model = gpt-5.5
+model = gpt-6.2-sol
 reasoning_effort = high
 # auto uses Responses for gpt-6-astra; responses opts other models in explicitly
 chat_api = auto
@@ -25,7 +25,7 @@ tts_model = gpt-4o-mini-tts
 tts_voice = alloy
 tts_format = wav
 
-summarizer_model = gpt-4o-mini
+summarizer_model = gpt-6-luna
 summarizer_tier = flex
 
 # ---- Optional: JSON logging of model interactions (default: off) ----
