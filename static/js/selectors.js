@@ -145,6 +145,7 @@ export const selectors = {
   searchInput: document.getElementById("searchInput"),
   searchSubmitBtn: document.getElementById("searchSubmitBtn"),
   searchProjectSelect: document.getElementById("searchProjectSelect"),
+  searchSortSelect: document.getElementById("searchSortSelect"),
   searchResults: document.getElementById("searchResults"),
   memoriesScopeSelect: document.getElementById("memoriesScopeSelect"),
   newMemoryBtn: document.getElementById("newMemoryBtn"),

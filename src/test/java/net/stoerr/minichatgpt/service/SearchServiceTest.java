@@ -38,7 +38,9 @@ class SearchServiceTest {
         MessageSearchProjection hit = projection(
                 "msg-1", "user", "Hello, I love Volltextsuche in MiniChatGPT!",
                 OffsetDateTime.parse("2026-01-01T00:00:00Z"),
-                "conversation-1", "My chat", OffsetDateTime.parse("2026-01-02T00:00:00Z"),
+                "conversation-1", "My chat",
+                OffsetDateTime.parse("2025-12-31T00:00:00Z"),
+                OffsetDateTime.parse("2026-01-02T00:00:00Z"), 1234,
                 "project-1", "Work"
         );
         // The query should be trimmed, inner whitespace collapsed, and LIKE wildcards escaped.
@@ -98,7 +100,8 @@ class SearchServiceTest {
 
     private MessageSearchProjection projection(
             String messageId, String role, String content, OffsetDateTime createdAt,
-            String conversationId, String conversationTitle, OffsetDateTime conversationUpdatedAt,
+            String conversationId, String conversationTitle, OffsetDateTime conversationCreatedAt,
+            OffsetDateTime conversationUpdatedAt, long conversationSize,
             String projectId, String projectName
     ) {
         return new MessageSearchProjection() {
@@ -108,7 +111,9 @@ class SearchServiceTest {
             @Override public OffsetDateTime getCreatedAt() { return createdAt; }
             @Override public String getConversationId() { return conversationId; }
             @Override public String getConversationTitle() { return conversationTitle; }
+            @Override public OffsetDateTime getConversationCreatedAt() { return conversationCreatedAt; }
             @Override public OffsetDateTime getConversationUpdatedAt() { return conversationUpdatedAt; }
+            @Override public Number getConversationSize() { return conversationSize; }
             @Override public String getProjectId() { return projectId; }
             @Override public String getProjectName() { return projectName; }
         };

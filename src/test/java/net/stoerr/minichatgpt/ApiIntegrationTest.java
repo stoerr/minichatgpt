@@ -265,6 +265,9 @@ class ApiIntegrationTest {
                 assertThat(hit.path("content").asText()).contains("Haftnotiz");
                 assertThat(hit.path("project_name").asText()).isNotEmpty();
                 assertThat(hit.path("conversation_title").asText()).isNotEmpty();
+                assertThat(hit.path("conversation_created_at").asText()).isNotBlank();
+                assertThat(hit.path("conversation_updated_at").asText()).isNotBlank();
+                assertThat(hit.path("conversation_size").asLong()).isPositive();
             }
         }
         assertThat(found).as("search hit for the created conversation").isTrue();

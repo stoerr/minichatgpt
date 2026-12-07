@@ -9,7 +9,9 @@ package net.stoerr.minichatgpt.dto;
  * @param createdAt          message timestamp (ISO-8601)
  * @param conversationId     id of the conversation containing the message
  * @param conversationTitle  title of the conversation
+ * @param conversationCreatedAt creation timestamp of the conversation (ISO-8601)
  * @param conversationUpdatedAt timestamp of the last conversation update (ISO-8601)
+ * @param conversationSize   total size (characters) of the conversation including its canvas
  * @param projectId          id of the owning project
  * @param projectName        name of the owning project
  */
@@ -20,7 +22,9 @@ public record SearchResultDto(
         String createdAt,
         String conversationId,
         String conversationTitle,
+        String conversationCreatedAt,
         String conversationUpdatedAt,
+        long conversationSize,
         String projectId,
         String projectName
 ) { }
