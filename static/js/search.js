@@ -22,11 +22,17 @@ function populateProjectSelect() {
   const current = selectors.searchProjectSelect.value;
   const options = [`<option value="">All projects</option>`];
   for (const project of state.projects) {
-    options.push(`<option value="${escapeHtml(project.id)}">${escapeHtml(project.name)}</option>`);
+    options.push(
+      `<option value="${escapeHtml(project.id)}">${escapeHtml(project.name)}</option>`,
+    );
   }
   selectors.searchProjectSelect.innerHTML = options.join("");
   // Restore the previously selected project if it still exists.
-  if ([...selectors.searchProjectSelect.options].some((option) => option.value === current)) {
+  if (
+    [...selectors.searchProjectSelect.options].some(
+      (option) => option.value === current,
+    )
+  ) {
     selectors.searchProjectSelect.value = current;
   }
 }
@@ -46,6 +52,40 @@ function groupByConversation(results) {
     groups.get(hit.conversation_id).hits.push(hit);
   }
   return [...groups.values()];
+}
+
+/**
+ * Sort conversation groups client-side according to the selected sort option.
+ * Each group carries the conversation-level metadata on its first hit, so the
+ * group sorts by conversation creation/update time, total size (incl. canvas),
+ * title, or remains in search-relevance (first-hit) order when "unsorted".
+ */
+function sortGroups(groups, sort) {
+  if (!sort || sort === "unsorted") {
+    return groups;
+  }
+  const [field, order] = sort.split("_");
+  const direction = order === "asc" ? 1 : -1;
+  const valueOf = (group) => {
+    switch (field) {
+      case "modified":
+        return Date.parse(group.hit.conversation_updated_at || "");
+      case "created":
+        return Date.parse(group.hit.conversation_created_at || "");
+      case "size":
+        return group.hit.conversation_size ?? 0;
+      case "name":
+        return (group.hit.conversation_title || "").toLowerCase();
+      default:
+        return 0;
+    }
+  };
+  return [...groups].sort((a, b) => {
+    const va = valueOf(a);
+    const vb = valueOf(b);
+    if (va === vb) return 0;
+    return va > vb ? direction : -direction;
+  });
 }
 
 /**
@@ -81,13 +121,17 @@ function hitLink(hit, query, term) {
   // Plain left-click navigates in the current tab (SPA) without leaving history;
   // ctrl/cmd/middle-click keeps the browser default and opens a new tab.
   link.addEventListener("click", async (event) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
+      return;
     event.preventDefault();
     const modal = getSearchModal();
     modal?.hide();
     try {
       await selectConversation(hit.conversation_id, { push: true });
-      scrollToMessageById(hit.message_id, { highlight: true, highlightTerm: term });
+      scrollToMessageById(hit.message_id, {
+        highlight: true,
+        highlightTerm: term,
+      });
     } catch (error) {
       alertAndLogError(error, "Failed to open conversation from search");
     }
@@ -104,10 +148,12 @@ function renderResults(query, results) {
 
   const list = document.createElement("div");
   list.className = "list-group search-results";
-  const groups = groupByConversation(results);
+  const sort = selectors.searchSortSelect?.value;
+  const groups = sortGroups(groupByConversation(results), sort);
   for (const group of groups) {
     const heading = document.createElement("div");
-    heading.className = "search-group-header d-flex justify-content-between align-items-center";
+    heading.className =
+      "search-group-header d-flex justify-content-between align-items-center";
     heading.innerHTML = `
       <div class="search-group-title">
         <strong>${escapeHtml(group.hit.conversation_title || "Untitled")}</strong>
@@ -130,7 +176,9 @@ function renderResults(query, results) {
       let expanded = false;
       toggleBtn.addEventListener("click", () => {
         expanded = !expanded;
-        hitsContainer.querySelectorAll(".search-result-item.additional").forEach((el) => el.remove());
+        hitsContainer
+          .querySelectorAll(".search-result-item.additional")
+          .forEach((el) => el.remove());
         if (expanded) {
           for (const hit of remaining) {
             const extra = hitLink(hit, query, query);
@@ -159,9 +207,13 @@ function snippetHtml(content, query) {
   if (index >= 0) {
     const start = Math.max(0, index - Math.floor(windowSize / 3));
     const end = Math.min(plain.length, start + windowSize);
-    snippet = (start > 0 ? "…" : "") + plain.slice(start, end) + (end < plain.length ? "…" : "");
+    snippet =
+      (start > 0 ? "…" : "") +
+      plain.slice(start, end) +
+      (end < plain.length ? "…" : "");
   } else {
-    snippet = plain.slice(0, windowSize) + (plain.length > windowSize ? "…" : "");
+    snippet =
+      plain.slice(0, windowSize) + (plain.length > windowSize ? "…" : "");
   }
   return escapeHtml(snippet);
 }
@@ -183,7 +235,9 @@ async function runSearch() {
     if (requestId !== searchRequestId) {
       return;
     }
-    logEvent(`Search: “${query}”${projectId ? ` in ${projectId}` : " (all projects)"} → ${results.length} hits`);
+    logEvent(
+      `Search: “${query}”${projectId ? ` in ${projectId}` : " (all projects)"} → ${results.length} hits`,
+    );
     renderResults(query, results);
   } catch (error) {
     if (requestId !== searchRequestId) {
@@ -200,6 +254,7 @@ export function registerSearchEvents() {
     modal?.show();
   });
   selectors.searchSubmitBtn?.addEventListener("click", runSearch);
+  selectors.searchSortSelect?.addEventListener("change", runSearch);
   selectors.searchInput?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();

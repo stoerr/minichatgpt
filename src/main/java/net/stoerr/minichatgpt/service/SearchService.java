@@ -64,7 +64,9 @@ public class SearchService {
                 timeMapper.format(row.getCreatedAt() == null ? null : row.getCreatedAt().toInstant()),
                 row.getConversationId(),
                 row.getConversationTitle(),
+                timeMapper.format(row.getConversationCreatedAt() == null ? null : row.getConversationCreatedAt().toInstant()),
                 timeMapper.format(row.getConversationUpdatedAt() == null ? null : row.getConversationUpdatedAt().toInstant()),
+                row.getConversationSize() == null ? 0L : row.getConversationSize().longValue(),
                 row.getProjectId(),
                 row.getProjectName()
         );

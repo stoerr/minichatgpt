@@ -20,7 +20,12 @@ public interface MessageSearchProjection {
 
     String getConversationTitle();
 
+    OffsetDateTime getConversationCreatedAt();
+
     OffsetDateTime getConversationUpdatedAt();
+
+    /** Total size (in characters) of the conversation, including its canvas. */
+    Number getConversationSize();
 
     String getProjectId();
 

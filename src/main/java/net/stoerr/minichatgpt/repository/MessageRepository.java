@@ -31,7 +31,10 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
                    m.created_at as createdAt,
                    c.id as conversationId,
                    c.title as conversationTitle,
+                   c.created_at as conversationCreatedAt,
                    c.updated_at as conversationUpdatedAt,
+                   (select coalesce(sum(length(cast(m2.content as varchar))), 0) + length(c.canvas_markdown)
+                    from messages m2 where m2.conversation_id = c.id) as conversationSize,
                    p.id as projectId,
                    p.name as projectName
             from messages m
