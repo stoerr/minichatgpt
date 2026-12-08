@@ -57,7 +57,7 @@ class PromptAssemblyServiceTest {
         assertThat(prompt.get(1)).isInstanceOf(SystemMessage.class);
         assertThat(prompt.get(1).getText()).isEqualTo("Speech system");
         assertThat(prompt.get(2)).isInstanceOf(SystemMessage.class);
-        assertThat(prompt.get(2).getText()).contains("tool_one()");
+        assertThat(prompt.get(2).getText()).contains("Always prefer tool results over speculation.");
         assertThat(prompt.get(3)).isInstanceOf(SystemMessage.class);
         assertThat(prompt.get(3).getText()).contains("## Canvas");
         assertThat(prompt.get(4)).isInstanceOf(UserMessage.class);
