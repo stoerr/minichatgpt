@@ -25,7 +25,7 @@ public class ProjectEntity {
     @Column(nullable = false, length = 4000)
     private String notes = "";
 
-    @Column(name = "system_prompt", nullable = false, length = 99999)
+    @Column(name = "system_prompt", nullable = false, length = 249987)
     private String systemPrompt = "";
 
     @Column(name = "created_at", nullable = false)
