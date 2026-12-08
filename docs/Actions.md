@@ -7,24 +7,22 @@ Diese Datei dokumentiert alle Actions bzw. Function-Tools, die dem Modell aktuel
 Wenn mindestens ein Tool registriert ist, wird dem Modell dieses System-Prompt-Fragment vorangestellt:
 
 ```text
-You have access to additional tools via function calls. Call the relevant tool(s) before responding whenever they could improve accuracy:
-- ...
-Always prefer tool results over speculation.
+You have access to additional tools via function calls. Call the relevant tool(s) before responding whenever they could improve accuracy. Always prefer tool results over speculation.
 ```
 
 Location:
 
-- `PromptAssemblyService.java:36`
+- `PromptAssemblyService.java:39`
 
 Bei vorhandenem Canvas kommt zusaetzlich dieses Prompt-Fragment dazu:
 
 ```text
-Canvas (markdown). You can reference this document and update it via update_canvas if allowed. Do not repeat the canvas content unless the user asks for it:
+Canvas (markdown). You can reference this document and update it if allowed. Do not repeat the canvas content unless the user asks for it:
 ```
 
 Location:
 
-- `PromptAssemblyService.java:43`
+- `PromptAssemblyService.java:46`
 
 ## Verfuegbare Actions
 

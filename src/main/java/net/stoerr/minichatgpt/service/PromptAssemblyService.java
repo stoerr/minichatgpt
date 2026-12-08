@@ -36,16 +36,14 @@ public class PromptAssemblyService {
         }
         if (!toolInstructions.isEmpty()) {
             prompt.add(new SystemMessage(
-                    "You have access to additional tools via function calls. Call the relevant tool(s) before responding whenever they could improve accuracy:\n- "
-                            + String.join("\n- ", toolInstructions)
-                            + "\nAlways prefer tool results over speculation."
+                    "You have access to additional tools via function calls. Call the relevant tool(s) before responding whenever they could improve accuracy. Always prefer tool results over speculation."
             ));
         }
         if (conversation.getCanvasMarkdown() != null
                 && !conversation.getCanvasMarkdown().isBlank()
                 && !Boolean.FALSE.equals(request.canvasEnabled())) {
             prompt.add(new SystemMessage(
-                    "Canvas (markdown). You can reference this document and update it via update_canvas if allowed. Do not repeat the canvas content unless the user asks for it:\n\n"
+                    "Canvas (markdown). You can reference this document and update it if allowed. Do not repeat the canvas content unless the user asks for it:\n\n"
                             + conversation.getCanvasMarkdown()
                 ));
         }
