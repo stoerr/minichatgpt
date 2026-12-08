@@ -24,7 +24,7 @@ public class PromptAssemblyService {
             ConversationEntity conversation,
             List<MessageEntity> history,
             ChatRequestDto request,
-            List<String> toolInstructions,
+            List<Object> tools,
             String temporaryMemorySystemMessage
     ) {
         List<Message> prompt = new ArrayList<>();
@@ -34,7 +34,7 @@ public class PromptAssemblyService {
         if (request.speechSystemPrompt() != null && !request.speechSystemPrompt().isBlank()) {
             prompt.add(new SystemMessage(request.speechSystemPrompt()));
         }
-        if (!toolInstructions.isEmpty()) {
+        if (!tools.isEmpty()) {
             prompt.add(new SystemMessage(
                     "You have access to additional tools via function calls. Call the relevant tool(s) before responding whenever they could improve accuracy. Always prefer tool results over speculation."
             ));
