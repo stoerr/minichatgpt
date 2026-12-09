@@ -217,6 +217,9 @@ spaeter wiederfinden moechten.
   sie direkt, ohne als ungespeichert zu markieren); ein "Clear history"-Button leert die Versionsliste.
   Jeder Eintrag kann ein Textlabel erhalten: Doppelklick auf das Label oeffnet ein Eingabefeld, Enter speichert,
   Esc (oder Verlassen des Feldes) verwirft die Aenderung. Ein leeres Label entfernt die Beschriftung.
+- Beim Oeffnen einer Konversation werden Canvas-Historie-Eintraege aelter als `CANVAS_HISTORY_PURGE_AFTER_DAYS`
+  (Standard 30 Tage) geloescht, aber nur, wenn die Konversation mehr als `CANVAS_HISTORY_PURGE_MIN_ENTRIES`
+  (Standard 50) Eintraege hat. Der neueste Eintrag bleibt immer erhalten; gelabelte Eintraege werden ebenfalls geloescht.
   Eine neue Version wird bei eigenen Bearbeitungen erzeugt, sobald die letzte Aenderung min. 20 s
   zurueckliegt (KI-Aenderungen erzeugen immer eine neue Version).
 - Arbeitet dasselbe Chat/Canvas in mehreren Sitzungen, werden fremde Aenderungen beim Speichern nicht

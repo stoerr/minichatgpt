@@ -40,6 +40,9 @@ minichatgpt:
     agent: ${LOG_JSON_AGENT:false}
     search: ${LOG_JSON_SEARCH:false}
     embedding: ${LOG_JSON_EMBEDDING:false}
+  canvas-history:
+    purge-after-days: ${CANVAS_HISTORY_PURGE_AFTER_DAYS:30}
+    purge-min-entries: ${CANVAS_HISTORY_PURGE_MIN_ENTRIES:50}
   auth:
     token: ${APP_TOKEN:}
   sync:

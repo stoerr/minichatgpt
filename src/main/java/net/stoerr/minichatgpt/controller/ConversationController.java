@@ -99,6 +99,7 @@ public class ConversationController {
 
     @GetMapping("/api/conversations/{conversationId}")
     public ConversationDetailDto conversationDetail(@PathVariable String conversationId) {
+        conversationService.purgeExpiredCanvasVersions(conversationId);
         return detail(conversationId);
     }
 
