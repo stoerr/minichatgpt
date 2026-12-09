@@ -1,7 +1,10 @@
 package net.stoerr.minichatgpt.service;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import net.stoerr.minichatgpt.ai.OpenAiResponsesChatClient;
 import net.stoerr.minichatgpt.dto.ChatRequestDto;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MessageEntity;
@@ -72,6 +75,14 @@ public class PromptAssemblyService {
         return history.size();
     }
 
+    private Map<String, Object> assistantProperties(MessageEntity message) {
+        Map<String, Object> properties = new HashMap<>(JsonSupport.asMap(message.getMetadata()));
+        if (message.getReasoningItems() != null && !message.getReasoningItems().isBlank()) {
+            properties.put(OpenAiResponsesChatClient.REPLAY_OUTPUT_ITEMS, message.getReasoningItems());
+        }
+        return properties;
+    }
+
     private Message toMessage(MessageEntity message) {
         return switch (message.getRole()) {
             case "system" -> new SystemMessage(message.getContent());
@@ -81,7 +92,7 @@ public class PromptAssemblyService {
                     .build();
             case "assistant" -> AssistantMessage.builder()
                     .content(message.getContent())
-                    .properties(JsonSupport.asMap(message.getMetadata()))
+                    .properties(assistantProperties(message))
                     .toolCalls(message.getToolCalls().stream()
                             .map(tool -> new AssistantMessage.ToolCall(
                                     tool.id(),

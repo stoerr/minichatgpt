@@ -6,6 +6,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 import java.util.List;
+import java.util.Map;
 import net.stoerr.minichatgpt.config.MiniChatGptProperties;
 import net.stoerr.minichatgpt.service.JsonSupport;
 import net.stoerr.minichatgpt.service.ModelLoggingService;
@@ -90,6 +91,42 @@ class OpenAiResponsesChatClientTest {
         var result = ToolResponseMessage.builder()
                 .responses(List.of(new ToolResponseMessage.ToolResponse("old_call", "count", "old result"))).build();
         assertThat(client.generateReply(new Prompt(List.of(assistant, result, new UserMessage("Continue"))), null)
+                .text()).isEqualTo("All done.");
+        server.verify();
+    }
+
+    @Test
+    void returnsReasoningAndMessageItemsForReplay() {
+        var client = client("");
+        server.expect(requestTo("https://example.test/v1/responses"))
+                .andRespond(withSuccess(reasoningAnswerResponse("rs_1", "enc_1"), MediaType.APPLICATION_JSON));
+        var result = client.generateReply(new Prompt(List.of(new UserMessage("Hi"))), null);
+        assertThat(result.text()).isEqualTo("All done.");
+        assertThat(result.replayItems()).hasSize(2);
+        assertThat(result.replayItems().get(0).path("type").asText()).isEqualTo("reasoning");
+        assertThat(result.replayItems().get(0).path("encrypted_content").asText()).isEqualTo("enc_1");
+        assertThat(result.replayItems().get(1).path("type").asText()).isEqualTo("message");
+        server.verify();
+    }
+
+    @Test
+    void replaysStoredReasoningItemsBeforeAssistantText() {
+        var client = client("");
+        server.expect(requestTo("https://example.test/v1/responses"))
+                .andExpect(jsonPath("$.input[0].type").value("reasoning"))
+                .andExpect(jsonPath("$.input[0].encrypted_content").value("enc_1"))
+                .andExpect(jsonPath("$.input[1].type").value("message"))
+                .andExpect(jsonPath("$.input[1].content[0].text").value("Earlier answer"))
+                .andExpect(jsonPath("$.input[2].role").value("user"))
+                .andRespond(withSuccess(answerResponse(), MediaType.APPLICATION_JSON));
+        var mapper = JsonSupport.mapper();
+        var reasoning = mapper.createObjectNode().put("type", "reasoning").put("encrypted_content", "enc_1");
+        var message = mapper.createObjectNode().put("type", "message").put("role", "assistant");
+        message.putArray("content").addObject().put("type", "output_text").put("text", "Earlier answer");
+        var replay = JsonSupport.write(List.of(reasoning, message));
+        var assistant = AssistantMessage.builder().content("Earlier answer")
+                .properties(Map.of(OpenAiResponsesChatClient.REPLAY_OUTPUT_ITEMS, replay)).build();
+        assertThat(client.generateReply(new Prompt(List.of(assistant, new UserMessage("Continue"))), null)
                 .text()).isEqualTo("All done.");
         server.verify();
     }
@@ -219,6 +256,15 @@ class OpenAiResponsesChatClientTest {
                 {"status":"completed","output":[
                   {"type":"function_call","call_id":"%s","name":"count","arguments":"{}"}]}
                 """.formatted(id);
+    }
+
+    private String reasoningAnswerResponse(String id, String encrypted) {
+        return """
+                {"status":"completed","output":[
+                  {"type":"reasoning","id":"%s","encrypted_content":"%s","summary":[]},
+                  {"type":"message","role":"assistant","content":[
+                    {"type":"output_text","text":"All done."}]}]}
+                """.formatted(id, encrypted);
     }
 
     private String answerResponse() {

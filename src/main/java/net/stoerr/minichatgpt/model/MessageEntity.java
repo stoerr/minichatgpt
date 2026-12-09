@@ -46,6 +46,10 @@ public class MessageEntity {
     @Column(name = "metadata", nullable = false, columnDefinition = "clob")
     private MessageMetadata metadata = MessageMetadata.empty();
 
+    /** Raw Responses API output items of the final generation round (JSON array), replayed to keep reasoning state. */
+    @Column(name = "reasoning_items", columnDefinition = "clob")
+    private String reasoningItems;
+
     @Convert(converter = ToolCallSpecListConverter.class)
     @Column(name = "tool_calls", columnDefinition = "clob")
     private List<ToolCallSpec> toolCalls = List.of();
@@ -73,6 +77,8 @@ public class MessageEntity {
     public void setContent(String content) { this.content = content; }
     public MessageMetadata getMetadata() { return metadata; }
     public void setMetadata(MessageMetadata metadata) { this.metadata = metadata == null ? MessageMetadata.empty() : metadata; }
+    public String getReasoningItems() { return reasoningItems; }
+    public void setReasoningItems(String reasoningItems) { this.reasoningItems = reasoningItems; }
     public List<ToolCallSpec> getToolCalls() { return toolCalls; }
     public void setToolCalls(List<ToolCallSpec> toolCalls) { this.toolCalls = toolCalls == null ? List.of() : toolCalls; }
     public String getToolCallId() { return toolCallId; }
