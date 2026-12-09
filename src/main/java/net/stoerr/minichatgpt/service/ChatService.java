@@ -139,7 +139,7 @@ public class ChatService {
         modelLoggingService.write("chat-reply-" + conversation.getId() + ".txt", reply);
 
         MessageMetadata metadata = new MessageMetadata(searchRuns);
-        conversationService.appendMessage(
+        MessageEntity assistantMessage = conversationService.appendMessage(
                 conversationService.getConversationOrThrow(conversation.getId()),
                 "assistant",
                 reply,
@@ -150,6 +150,8 @@ public class ChatService {
                 null,
                 null
         );
+
+        conversationService.attachReplayItems(assistantMessage, generation.replayItems());
 
         return buildResponse(conversation.getId(), reply, generation.usage(), canvasUpdateState);
     }

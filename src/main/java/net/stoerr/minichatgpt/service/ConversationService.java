@@ -17,6 +17,7 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import com.fasterxml.jackson.databind.JsonNode;
 import net.stoerr.minichatgpt.model.CanvasVersionEntity;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MemoryScope;
@@ -160,6 +161,7 @@ public class ConversationService {
             duplicateMessage.setRole(sourceMessage.getRole());
             duplicateMessage.setContent(sourceMessage.getContent());
             duplicateMessage.setMetadata(sourceMessage.getMetadata());
+            duplicateMessage.setReasoningItems(sourceMessage.getReasoningItems());
             duplicateMessage.setToolCalls(sourceMessage.getToolCalls());
             duplicateMessage.setToolCallId(sourceMessage.getToolCallId());
             duplicateMessage.setToolName(sourceMessage.getToolName());
@@ -680,6 +682,16 @@ public class ConversationService {
             messageRepository.save(edited);
         }
         return edited;
+    }
+
+    /** Stores the replayable output items of a generated assistant message; no-op when there are none. */
+    @Transactional
+    public void attachReplayItems(MessageEntity message, List<JsonNode> replayItems) {
+        if (replayItems == null || replayItems.isEmpty()) {
+            return;
+        }
+        message.setReasoningItems(JsonSupport.write(replayItems));
+        messageRepository.save(message);
     }
 
     public record BranchInfo(int branchIndex, int branchCount, Long branchPrevId, Long branchNextId) { }
