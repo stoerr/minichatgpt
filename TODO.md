@@ -4,7 +4,7 @@
   - Already requested (`reasoning.encrypted_content`) and kept within a tool loop (`OpenAiResponsesChatClient`)
   - Missing: persist encrypted reasoning items and send them back in later user turns
 
-- [ ] Maximieren-Button an einzelnen Messages
+- [x] Maximieren-Button an einzelnen Messages
   - User message: maximize opens a textarea (full-screen editor)
   - Assistant message: normal markdown rendering; double click enters edit mode (edit as usual)
 
