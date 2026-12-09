@@ -210,6 +210,8 @@ spaeter wiederfinden moechten.
   "Restore"-Button angezeigt. "Restore" speichert zunaechst den aktuellen Arbeitsstand implizit als neue
   Version (so geht nichts verloren) und setzt den Canvas dann auf die gewaehlte Version zurueck (und speichert
   sie direkt, ohne als ungespeichert zu markieren); ein "Clear history"-Button leert die Versionsliste.
+  Jeder Eintrag kann ein Textlabel erhalten: Doppelklick auf das Label oeffnet ein Eingabefeld, Enter speichert,
+  Esc (oder Verlassen des Feldes) verwirft die Aenderung. Ein leeres Label entfernt die Beschriftung.
   Eine neue Version wird bei eigenen Bearbeitungen erzeugt, sobald die letzte Aenderung min. 20 s
   zurueckliegt (KI-Aenderungen erzeugen immer eine neue Version).
 - Arbeitet dasselbe Chat/Canvas in mehreren Sitzungen, werden fremde Aenderungen beim Speichern nicht
