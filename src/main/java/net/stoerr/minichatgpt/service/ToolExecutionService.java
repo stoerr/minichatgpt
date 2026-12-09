@@ -120,7 +120,8 @@ public class ToolExecutionService {
             this.searchRuns = searchRuns;
         }
 
-        @Tool(name = "ask_search_agent", description = "Run a live web search for current information and return the answer.")
+        @Tool(name = "ask_search_agent", description = "Is able to perform a live web search for current information and return the answer. " +
+                "Start several agents in parallel for unrelated tasks.")
         public String ask_search_agent(
                 @ToolParam(description = "Detailed task and constraints for the search agent.") String searchTask
         ) {
