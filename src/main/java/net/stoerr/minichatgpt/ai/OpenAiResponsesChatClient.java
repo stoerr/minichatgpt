@@ -32,6 +32,12 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
     /** Tools that are read-only and safe to run concurrently with their siblings within a single round. */
     private static final java.util.Set<String> PARALLEL_SAFE_TOOLS = java.util.Set.of(
             "ask_search_agent", "search_documentstore", "search_memory", "current_datetime");
+    /** OpenAI-hosted sandboxed Python execution; the model writes and runs code itself. */
+    static final ProgrammaticToolCallingTool PROGRAMMATIC_TOOL_CALLING = new ProgrammaticToolCallingTool("programmatic_tool_calling");
+    private static final List<String> DIRECT_AND_PROGRAMMATIC = List.of("direct", "programmatic");
+    static final HostedShellTool HOSTED_SHELL = new HostedShellTool("shell", new ShellEnvironment("container_auto"));
+    static final CodeInterpreterTool CODE_INTERPRETER = new CodeInterpreterTool("code_interpreter",
+            new CodeInterpreterContainer("auto"));
     private final RestClient client;
     private final ObjectMapper mapper;
     private final ModelLoggingService logging;
@@ -50,7 +56,7 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
     @Override
     public GenerationResult generateReply(Prompt prompt, List<Object> toolObjects) {
         Map<String, ToolCallback> callbacks = new LinkedHashMap<>();
-        List<FunctionTool> tools = new ArrayList<>();
+        List<Object> tools = new ArrayList<>();
         if (toolObjects != null && !toolObjects.isEmpty()) {
             for (ToolCallback callback : ToolCallbacks.from(toolObjects.toArray())) {
                 var definition = callback.getToolDefinition();
@@ -59,11 +65,16 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
                 }
                 try {
                     tools.add(new FunctionTool("function", definition.name(), definition.description(),
-                            mapper.readTree(definition.inputSchema()), false));
+                            mapper.readTree(definition.inputSchema()), false, DIRECT_AND_PROGRAMMATIC));
                 } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
                     throw new IllegalArgumentException("Invalid schema for tool " + definition.name(), exception);
                 }
             }
+        }
+        tools.add(CODE_INTERPRETER);
+        tools.add(HOSTED_SHELL);
+        if (!callbacks.isEmpty()) {
+            tools.add(0, PROGRAMMATIC_TOOL_CALLING);
         }
         List<JsonNode> input = promptInput(prompt);
         String logKey = "responses-" + UUID.randomUUID();
@@ -84,11 +95,13 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
             }
             List<JsonNode> calls = new ArrayList<>();
             StringBuilder answer = new StringBuilder();
+            boolean programRan = false;
             for (JsonNode item : output) {
                 // Preserve all output items, including opaque/encrypted reasoning, for the next tool round.
                 input.add(item);
                 switch (item.path("type").asText()) {
                     case "function_call" -> calls.add(item);
+                    case "program", "program_output" -> programRan = true;
                     case "message" -> {
                         for (JsonNode content : item.path("content")) {
                             if ("output_text".equals(content.path("type").asText())) {
@@ -102,10 +115,14 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
                 }
             }
             if (calls.isEmpty()) {
-                if (answer.isEmpty()) {
+                if (!answer.isEmpty()) {
+                    return new GenerationResult(answer.toString(), TokenUsage.fromResponsesUsage(response.path("usage")));
+                }
+                // Programmatic tool calls ran server-side without a client-visible function call; let the model continue.
+                if (!programRan) {
                     throw new IllegalStateException("OpenAI Responses returned neither text nor function calls");
                 }
-                return new GenerationResult(answer.toString(), TokenUsage.fromResponsesUsage(response.path("usage")));
+                continue;
             }
             if (round == MAX_TOOL_ROUNDS) {
                 throw new IllegalStateException("OpenAI Responses exceeded " + MAX_TOOL_ROUNDS + " tool rounds");
@@ -155,8 +172,10 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
                 boolean parallel = PARALLEL_SAFE_TOOLS.contains(call.path("name").asText());
                 String result = parallel ? results.get(call.path("call_id").asText())
                         : callbacks.get(call.path("name").asText()).call(call.path("arguments").asText());
+                // Echo the caller unchanged so the service resumes the program that issued a programmatic call.
+                JsonNode caller = call.path("caller");
                 input.add(mapper.valueToTree(new FunctionOutput("function_call_output",
-                        call.path("call_id").asText(), result == null ? "" : result)));
+                        call.path("call_id").asText(), result == null ? "" : result, caller.isMissingNode() ? null : caller)));
             }
         }
         throw new IllegalStateException("Unreachable tool loop state");
@@ -167,7 +186,7 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
         for (var message : prompt.getInstructions()) {
             if (message instanceof ToolResponseMessage toolMessage) {
                 for (var response : toolMessage.getResponses()) {
-                    input.add(mapper.valueToTree(new FunctionOutput("function_call_output", response.id(), response.responseData())));
+                    input.add(mapper.valueToTree(new FunctionOutput("function_call_output", response.id(), response.responseData(), null)));
                 }
             } else {
                 if (StringUtils.hasText(message.getText())) {
@@ -184,11 +203,19 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record ResponseRequest(String model, List<JsonNode> input, List<FunctionTool> tools,
+    record ResponseRequest(String model, List<JsonNode> input, List<Object> tools,
             Reasoning reasoning, boolean store, List<String> include) { }
     record Reasoning(String effort) { }
-    record FunctionTool(String type, String name, String description, JsonNode parameters, boolean strict) { }
+    record CodeInterpreterTool(String type, CodeInterpreterContainer container) { }
+    record CodeInterpreterContainer(String type) { }
+    record HostedShellTool(String type, ShellEnvironment environment) { }
+    record ShellEnvironment(String type) { }
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record FunctionTool(String type, String name, String description, JsonNode parameters, boolean strict,
+            @JsonProperty("allowed_callers") List<String> allowedCallers) { }
+    record ProgrammaticToolCallingTool(String type) { }
     record InputMessage(String role, String content) { }
     record FunctionCall(String type, @JsonProperty("call_id") String callId, String name, String arguments) { }
-    record FunctionOutput(String type, @JsonProperty("call_id") String callId, String output) { }
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record FunctionOutput(String type, @JsonProperty("call_id") String callId, String output, JsonNode caller) { }
 }
