@@ -27,8 +27,10 @@ public class SpringAiTitleGenerator implements TitleGenerator {
     public String generateTitle(String userMessage, String assistantReply) {
         try {
             String content = chatClient.prompt()
-                    .system("Print a title for the chat that easily identifies the intention visible in this chat. "
-                            + "Return only the title, at most 6 words, without quotes or trailing punctuation.")
+                    .system("Print a very short title for the chat that easily identifies the intention visible in this chat. "
+                            + "The title should have at most 30 characters if possible, and does not need to be correct language use. "
+                            + "It should be in the same language as the chat, though. "
+                            + "Return only the title, without quotes or trailing punctuation.")
                     .user("User message:\n" + excerpt(userMessage) + "\n\nAssistant reply:\n" + excerpt(assistantReply))
                     .options(OpenAiChatOptions.builder().model(model).build())
                     .call()
