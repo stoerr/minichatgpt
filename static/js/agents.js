@@ -1050,14 +1050,16 @@ function appendAgentRow(dialog, tbody, def, isNew) {
     updateMasterAgentEnabled(dialog);
   });
 
-  autosizeTextarea(row.querySelector(".agent-prompt"));
+  autosizeTextarea(row.querySelector(".agent-prompt"), 10, 2);
 
   tbody.appendChild(row);
 }
 
-// Grow a textarea to fit its content, up to `maxLines` lines (then scroll).
-function autosizeTextarea(ta, maxLines = 10) {
+// Grow a textarea to fit its content, between `minLines` and `maxLines` lines
+// (then scroll).
+function autosizeTextarea(ta, maxLines = 10, minLines = 1) {
   ta.dataset.maxLines = String(maxLines);
+  ta.dataset.minLines = String(minLines);
   const apply = () => reapplyAutosize(ta);
   ta.addEventListener("input", apply);
   apply();
@@ -1065,10 +1067,19 @@ function autosizeTextarea(ta, maxLines = 10) {
 
 // Single autosize pass, reusable for re-running once the element is visible.
 function reapplyAutosize(ta, maxLines = Number(ta.dataset.maxLines) || 10) {
+  const minLines = Number(ta.dataset.minLines) || 1;
   ta.style.height = "auto";
-  const lineHeight = parseFloat(getComputedStyle(ta).lineHeight) || 18;
+  const style = getComputedStyle(ta);
+  const lineHeight = parseFloat(style.lineHeight) || 18;
+  const chrome =
+    parseFloat(style.paddingTop) +
+    parseFloat(style.paddingBottom) +
+    parseFloat(style.borderTopWidth) +
+    parseFloat(style.borderBottomWidth);
   const cap = maxLines * lineHeight;
-  ta.style.height = Math.min(ta.scrollHeight, cap) + "px";
+  const floor = minLines * lineHeight + (chrome || 0);
+  const wanted = Math.max(ta.scrollHeight, floor);
+  ta.style.height = Math.min(wanted, cap + (chrome || 0)) + "px";
   ta.style.overflowY = ta.scrollHeight > cap ? "auto" : "hidden";
 }
 
