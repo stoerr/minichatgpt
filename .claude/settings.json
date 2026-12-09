@@ -3,8 +3,6 @@
     "allow": [
       "Bash(cat:*)",
       "Bash(wc:*)",
-      "Bash(uv run pytest:*)",
-      "Bash(uv run python:*)",
       "Bash(jar tf *)",
       "mcp__filesystem__read_multiple_files",
       "mcp__filesystem__list_directory",
