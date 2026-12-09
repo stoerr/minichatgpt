@@ -402,6 +402,14 @@ public class ConversationService {
         return updateCanvasForceNewVersion(conversationId, versionEntity.getCanvasMarkdown(), updatedBy);
     }
 
+    /** Sets or clears (null/blank) the user label of a recorded canvas version. */
+    @Transactional
+    public CanvasVersionEntity updateCanvasVersionLabel(String conversationId, int version, String label) {
+        CanvasVersionEntity entity = getCanvasVersionOrThrow(conversationId, version);
+        entity.setLabel(label == null || label.isBlank() ? null : label.trim());
+        return canvasVersionRepository.save(entity);
+    }
+
     @Transactional
     public void clearCanvasHistory(String conversationId) {
         getConversationOrThrow(conversationId);
