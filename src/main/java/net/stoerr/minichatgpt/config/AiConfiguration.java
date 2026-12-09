@@ -5,7 +5,7 @@ import io.micrometer.observation.ObservationRegistry;
 import net.stoerr.minichatgpt.ai.ChatClientFacade;
 import net.stoerr.minichatgpt.ai.DocumentSummarizer;
 import net.stoerr.minichatgpt.ai.EmbeddingService;
-import net.stoerr.minichatgpt.ai.OpenAiSearchAgentClient;
+import net.stoerr.minichatgpt.ai.OpenAiResponsesSearchAgentClient;
 import net.stoerr.minichatgpt.ai.OpenAiResponsesChatClient;
 import net.stoerr.minichatgpt.ai.OpenAiSpeechTranscriptionService;
 import net.stoerr.minichatgpt.ai.OpenAiTextToSpeechService;
@@ -40,7 +40,7 @@ import org.springframework.web.client.RestClient;
 @Configuration
 public class AiConfiguration {
 
-    /** OpenAI aux API for embeddings and web search — always OpenAI, independent of the chat provider. */
+    /** OpenAI aux API for embeddings — always OpenAI, independent of the chat provider. */
     @Bean
     OpenAiApi openAiApi(MiniChatGptProperties properties) {
         MiniChatGptProperties.OpenAi openAi = properties.getOpenai();
@@ -96,10 +96,7 @@ public class AiConfiguration {
     ChatClientFacade chatClientFacade(OpenAiChatModel openAiChatModel, MiniChatGptProperties properties,
             RestClient.Builder restClientBuilder, ObjectMapper objectMapper, ModelLoggingService logging) {
         if (properties.chatUseResponsesApi()) {
-            String baseUrl = StringUtils.hasText(properties.getOpenai().getBaseUrl()) ? properties.getOpenai().getBaseUrl() : "https://api.openai.com";
-            RestClient client = restClientBuilder.clone().baseUrl(baseUrl)
-                    .defaultHeaders(headers -> headers.setBearerAuth(properties.getOpenai().getApiKey())).build();
-            return new OpenAiResponsesChatClient(client, objectMapper, logging,
+            return new OpenAiResponsesChatClient(openAiResponsesRestClient(restClientBuilder, properties), objectMapper, logging,
                     properties.getOpenai().getChatModel(), properties.getOpenai().getReasoningEffort());
         }
         return new SpringAiChatClient(openAiChatModel, properties.chatModel(), properties.chatReasoningEffort());
@@ -150,8 +147,16 @@ public class AiConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(SearchAgentClient.class)
-    SearchAgentClient searchAgentClient(OpenAiApi openAiApi, MiniChatGptProperties properties, ModelLoggingService modelLoggingService) {
-        return new OpenAiSearchAgentClient(openAiApi, properties.getOpenai().getSearchModel(), modelLoggingService);
+    SearchAgentClient searchAgentClient(RestClient.Builder restClientBuilder, ObjectMapper objectMapper,
+            MiniChatGptProperties properties, ModelLoggingService modelLoggingService) {
+        return new OpenAiResponsesSearchAgentClient(openAiResponsesRestClient(restClientBuilder, properties), objectMapper,
+                modelLoggingService, properties.getOpenai().getSearchModel());
+    }
+
+    private RestClient openAiResponsesRestClient(RestClient.Builder restClientBuilder, MiniChatGptProperties properties) {
+        String baseUrl = StringUtils.hasText(properties.getOpenai().getBaseUrl()) ? properties.getOpenai().getBaseUrl() : "https://api.openai.com";
+        return restClientBuilder.clone().baseUrl(baseUrl)
+                .defaultHeaders(headers -> headers.setBearerAuth(properties.getOpenai().getApiKey())).build();
     }
 
     private void requireApiKey(MiniChatGptProperties.OpenAi openAi, String message) {

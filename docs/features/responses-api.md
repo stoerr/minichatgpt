@@ -58,8 +58,14 @@ Text refusals are returned as assistant text.
 
 Optional model logs contain each round's request and response when
 `MINICHATGPT_SERVER_MODEL_LOG_DIR` is configured. The frontend and public REST API
-are unchanged. Summarization, search subagents, other agent calls, speech and
+are unchanged. Summarization, other agent calls, speech and
 embeddings retain their existing clients and separate model settings.
+
+The search subagent (`ask_search_agent`) always uses the Responses API with the
+hosted `web_search` tool (`OpenAiResponsesSearchAgentClient`), independent of
+`chat_api`. `search_model` / `OPENAI_SEARCH_MODEL` (default `gpt-6-luna`) must be a
+normal Responses-capable model; Chat-Completions-only `*-search-preview` /
+`*-search-api` models do not work.
 
 Protocol tests use a mocked HTTP server; they do not call a paid model.
 
