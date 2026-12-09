@@ -4,7 +4,7 @@ import { modalRefs, selectors } from "./selectors.js";
 import { getProjectById, loadDocumentsForProject } from "./projects.js";
 import { state } from "./state.js";
 import { startDictationForTarget } from "./voice-controls.js";
-import { markdownToSafeHtml } from "./chat.js";
+import { markdownToSafeHtml, toggleReadAloud, continueReadAloudFromClick } from "./chat.js";
 import { setupMaximizeEditor } from "./maximize-editor.js";
 
 const CANVAS_ENABLED_KEY = "minichatgpt_canvas_enabled";
@@ -834,6 +834,22 @@ async function handleCanvasRedo() {
   await saveCanvasNow(redoValue);
 }
 
+const CANVAS_READ_ID = "canvas";
+
+function canvasReadAloudTarget() {
+  const view = () => selectors.canvasMarkdownView;
+  return {
+    getRoot: view,
+    getBody: view,
+    scroll: (node) => node?.scrollIntoView?.({ block: "center", behavior: "smooth" }),
+  };
+}
+
+function handleCanvasReadAloud() {
+  const text = state.canvasMarkdown || "";
+  toggleReadAloud(selectors.canvasReadBtn, CANVAS_READ_ID, text, canvasReadAloudTarget());
+}
+
 async function handleCanvasDictation() {
   if (!selectors.canvasEditor) {
     return;
@@ -1321,6 +1337,10 @@ export function initializeCanvasUi() {
   // The rendered markdown becomes an editable textarea only on double-click, so a
   // single click can be used to select/copy text without yanking the view into the
   // editor. (Single click or focusing the view does NOT enter edit mode.)
+  selectors.canvasReadBtn?.addEventListener("click", handleCanvasReadAloud);
+  selectors.canvasMarkdownView?.addEventListener("click", (event) =>
+    continueReadAloudFromClick(event, CANVAS_READ_ID, selectors.canvasMarkdownView)
+  );
   selectors.canvasMarkdownView?.addEventListener("dblclick", (event) => {
     const block = event.target?.closest?.("[data-srcline]");
     const line = block ? Number(block.getAttribute("data-srcline")) : NaN;

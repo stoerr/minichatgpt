@@ -22,6 +22,7 @@ export const selectors = {
   canvasDownloadBtn: document.getElementById("canvasDownloadBtn"),
   canvasPrintBtn: document.getElementById("canvasPrintBtn"),
   canvasHistoryBtn: document.getElementById("canvasHistoryBtn"),
+  canvasReadBtn: document.getElementById("canvasReadBtn"),
   canvasDictateBtn: document.getElementById("canvasDictateBtn"),
   maximizeCanvasBtn: document.getElementById("maximizeCanvasBtn"),
   canvasChatLayout: document.getElementById("canvasChatLayout"),
