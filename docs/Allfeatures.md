@@ -98,6 +98,10 @@ spaeter wiederfinden moechten.
   `#message-<id>`-Anker, den auch die globale Suche nutzt). Ein erneuter Klick stoppt das
   Vorlesen und entfernt die gelbe Markierung; der Vorlesen-Button existiert auch auf
   Nutzernachrichten.
+- Klick in den Text einer gerade vorgelesenen Nachricht setzt das Vorlesen beim angeklickten
+  Satz fort (nicht bei Textauswahl, Links oder Buttons). Auch der Canvas hat einen
+  Vorlesen-Button (Lautsprecher in der Canvas-Leiste) mit derselben Hervorhebung und demselben
+  Klick-zum-Fortsetzen im gerenderten Markdown.
 - Beim Vorlesen wird der sichtbare Text vorgelesen, die Markdown-Syntax selbst aber nicht
   ausgesprochen: `*`, `**`, `_`, `#`, `>`, Inline-Code, Links, Listenmarker und Tabellen-Syntax
   (Umgrenzungs-`|` und Trennzeilen) werden entfernt.

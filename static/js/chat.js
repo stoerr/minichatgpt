@@ -31,6 +31,9 @@ const readAloud = {
   sentenceMarks: [], // <mark> elements currently highlighted
   wrapperReading: false, // whole-body fallback highlight active
   button: null, // the Vorlesen button of the active session, if any
+  target: null, // {getRoot, getBody, scroll} of the active session (message or canvas)
+  segments: [], // speakable units of the active session
+  startFrom: null, // set by a click to make the running session jump to a segment
 };
 
 function updateFavoriteConversationUi() {
@@ -753,10 +756,23 @@ function readAloudVoice() {
 }
 
 function getReadAloudMessageEl() {
-  if (readAloud.messageId == null || !selectors.messageList) return null;
-  return selectors.messageList.querySelector(
-    `.chat-message#message-${CSS.escape(String(readAloud.messageId))}`
-  );
+  if (readAloud.messageId == null || !readAloud.target) return null;
+  return readAloud.target.getRoot();
+}
+
+function messageReadAloudTarget(messageId) {
+  const getRoot = () =>
+    selectors.messageList?.querySelector(
+      `.chat-message#message-${CSS.escape(String(messageId))}`
+    ) || null;
+  return {
+    getRoot,
+    getBody: () => getRoot()?.querySelector(".mt-1") || null,
+    scroll: () => {
+      const root = getRoot();
+      if (root) scrollToMessage(root, "smooth");
+    },
+  };
 }
 
 function clearReadAloudHighlight() {
@@ -820,12 +836,14 @@ function highlightReadAloudSentence(sentence) {
   clearReadAloudHighlight();
   const needle = (sentence || "").trim();
   if (!needle) return;
-  const body = el.querySelector(".mt-1");
+  const body = readAloud.target.getBody();
   if (!wrapReadAloudText(body, needle)) {
     el.classList.add("read-aloud-reading");
     readAloud.wrapperReading = true;
+    readAloud.target.scroll(null);
+  } else {
+    readAloud.target.scroll(readAloud.sentenceMarks[0] || null);
   }
-  scrollToMessage(el, "smooth");
 }
 
 function resetReadAloudButton() {
@@ -845,6 +863,9 @@ function stopReadAloud() {
   // still be found (getReadAloudMessageEl() needs a non-null messageId).
   clearReadAloudHighlight();
   readAloud.messageId = null;
+  readAloud.target = null;
+  readAloud.segments = [];
+  readAloud.startFrom = null;
   if (typeof speechSynthesis !== "undefined") {
     speechSynthesis.cancel();
   }
@@ -919,7 +940,7 @@ function segmentForReadAloud(text) {
   return segments;
 }
 
-function startReadAloud(messageId, text, button = null) {
+export function startReadAloud(messageId, text, button = null, target = null) {
   if (typeof speechSynthesis === "undefined") {
     logEvent("Read-aloud: Web Speech is not supported in this browser", "info");
     return;
@@ -931,6 +952,8 @@ function startReadAloud(messageId, text, button = null) {
   if (!segments.length) return;
 
   readAloud.messageId = messageId;
+  readAloud.target = target || messageReadAloudTarget(messageId);
+  readAloud.segments = segments;
   readAloud.sessionId = String(Date.now());
   const sessionId = readAloud.sessionId;
   readAloud.button = button;
@@ -942,6 +965,10 @@ function startReadAloud(messageId, text, button = null) {
 
   const speakIndex = (index) => {
     if (readAloud.sessionId !== sessionId) return;
+    if (readAloud.startFrom != null) {
+      index = readAloud.startFrom;
+      readAloud.startFrom = null;
+    }
     if (index >= segments.length) {
       stopReadAloud();
       return;
@@ -956,6 +983,8 @@ function startReadAloud(messageId, text, button = null) {
       if (readAloud.sessionId !== sessionId) return;
       readAloud.index = index;
       highlightReadAloudSentence(text);
+      const token = (readAloud.utteranceToken = (readAloud.utteranceToken || 0) + 1);
+      const utteranceStale = () => token !== readAloud.utteranceToken;
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = readAloudLang();
       const voice = readAloudVoice();
@@ -963,6 +992,7 @@ function startReadAloud(messageId, text, button = null) {
       utterance.rate = 1;
       utterance.pitch = 1;
       const next = () => {
+        if (readAloud.sessionId !== sessionId || utteranceStale()) return;
         // A short timed pause after this segment (a heading or a <br>) gives a natural
         // break; the session guard makes a stale timer harmless after a stop.
         const pauseAfter = segment.pauseAfter || 0;
@@ -988,12 +1018,52 @@ function startReadAloud(messageId, text, button = null) {
   speakIndex(0);
 }
 
-function toggleReadAloud(button, messageId, text) {
+export function toggleReadAloud(button, messageId, text, target = null) {
   if (readAloud.sessionId != null && readAloud.messageId === messageId) {
     stopReadAloud();
     return;
   }
-  startReadAloud(messageId, text, button);
+  startReadAloud(messageId, text, button, target);
+}
+
+// Click-to-continue: a click into the text of the message being read jumps the
+// reading to the sentence at the click position (ignored while selecting text or
+// when clicking links/buttons).
+export function continueReadAloudFromClick(event, messageId, bodyEl) {
+  if (readAloud.sessionId == null || readAloud.messageId !== messageId) return;
+  if (!bodyEl || event.target?.closest?.("a, button, input, textarea")) return;
+  const selection = window.getSelection?.();
+  if (selection && !selection.isCollapsed) return;
+  let node = null;
+  let offset = 0;
+  if (document.caretPositionFromPoint) {
+    const pos = document.caretPositionFromPoint(event.clientX, event.clientY);
+    if (pos) ({ offsetNode: node, offset } = pos);
+  } else if (document.caretRangeFromPoint) {
+    const range = document.caretRangeFromPoint(event.clientX, event.clientY);
+    if (range) ({ startContainer: node, startOffset: offset } = range);
+  }
+  if (!node || !bodyEl.contains(node)) return;
+  const pre = document.createRange();
+  pre.selectNodeContents(bodyEl);
+  pre.setEnd(node, offset);
+  const clickPos = pre.toString().length;
+  const full = bodyEl.textContent || "";
+  // Locate each segment in the rendered text (in order); the target is the last
+  // segment starting at or before the click.
+  let cursor = 0;
+  let target = 0;
+  readAloud.segments.forEach((segment, i) => {
+    const text = (segment.text || "").trim();
+    if (!text) return;
+    const at = full.indexOf(text, cursor);
+    if (at === -1) return;
+    cursor = at + text.length;
+    if (at <= clickPos) target = i;
+  });
+  readAloud.startFrom = target;
+  // Cancelling fires the current utterance's end/error, which then picks up startFrom.
+  speechSynthesis.cancel();
 }
 
 // Scrolls to (and highlights) the message referenced by a #message-<id> URL
@@ -1300,6 +1370,9 @@ export function renderMessages(messages = [], options = {}) {
 
     // Render Markdown (with a plain-text fallback) into the message body.
     body.innerHTML = markdownToSafeHtml(content);
+    body.addEventListener("click", (event) =>
+      continueReadAloudFromClick(event, msg.id, body)
+    );
 
     wrapper.appendChild(header);
     wrapper.appendChild(body);
