@@ -912,7 +912,7 @@ function createEditorModal(projectId) {
               </th>
               <th>Icon</th>
               <th>Name</th>
-              <th>System Prompt</th>
+              <th>Agent Prompt</th>
               <th class="agent-delete-cell"></th>
             </tr>
           </thead>
@@ -1030,7 +1030,7 @@ function appendAgentRow(dialog, tbody, def, isNew) {
       <input type="text" class="form-control form-control-sm agent-name" value="${escapeHtml(def.name)}" ${isNew ? 'placeholder="Agent name"' : ""}>
     </td>
     <td class="agent-prompt-cell">
-      <textarea class="form-control form-control-sm agent-prompt" rows="2" ${isNew ? 'placeholder="System prompt..."' : ""}>${escapeHtml(def.system_prompt)}</textarea>
+      <textarea class="form-control form-control-sm agent-prompt" rows="2" ${isNew ? 'placeholder="Agent prompt..."' : ""}>${escapeHtml(def.system_prompt)}</textarea>
     </td>
     <td>
       <button type="button" class="btn btn-sm btn-danger delete-btn">✕</button>

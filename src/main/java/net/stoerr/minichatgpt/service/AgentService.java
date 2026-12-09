@@ -56,7 +56,7 @@ public class AgentService {
                 "type", "agent",
                 "direction", "request",
                 "model", model,
-                "system_prompt", String.valueOf(systemPrompt),
+                "agent_prompt", String.valueOf(systemPrompt),
                 "messages", messages
         )));
         try {
@@ -82,19 +82,17 @@ public class AgentService {
     }
 
     /**
-     * Builds the agent prompt messages. The agent's specialized role prompt is the system message; the project
-     * system prompt and the conversation canvas are sent as user messages, before the conversation, so the agent
-     * receives the shared project context without it being treated as a system directive.
+     * Builds the agent prompt messages with a stable prefix for prompt caching: project system prompt and canvas
+     * (system messages) first, then the conversation, and finally the agent prompt as the last user message.
      */
     List<Message> buildSpringMessages(List<AgentMessageDto> messages, String systemPrompt, String projectSystemPrompt,
             String canvasMarkdown) {
         List<Message> springMessages = new ArrayList<>();
-        springMessages.add(new SystemMessage(systemPrompt));
         if (projectSystemPrompt != null && !projectSystemPrompt.isBlank()) {
-            springMessages.add(new UserMessage(projectSystemPrompt));
+            springMessages.add(new SystemMessage(projectSystemPrompt));
         }
         if (canvasMarkdown != null && !canvasMarkdown.isBlank()) {
-            springMessages.add(new UserMessage(
+            springMessages.add(new SystemMessage(
                     "Canvas (markdown). You can reference this document. Do not repeat the canvas content unless the user asks for it:\n\n"
                             + canvasMarkdown
             ));
@@ -107,6 +105,7 @@ public class AgentService {
                 springMessages.add(new AssistantMessage(msg.content()));
             }
         }
+        springMessages.add(new UserMessage(systemPrompt));
         return springMessages;
     }
 }

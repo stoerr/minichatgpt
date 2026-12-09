@@ -127,7 +127,7 @@ public class ChatService {
                 history.conversation(),
                 history.activeMessages(),
                 request,
-                toolContext.instructions(),
+                toolContext.toolObjects(),
                 memoryPrompt
         ));
         modelLoggingService.write("chat-prompt-" + conversation.getId() + ".txt", prompt.toString());

@@ -21,41 +21,35 @@ public class ToolExecutionService {
     private static final Logger log = LoggerFactory.getLogger(ToolExecutionService.class);
 
     public ToolContext createToolContext() {
-        return new ToolContext(new ArrayList<>(), new ArrayList<>());
+        return new ToolContext(new ArrayList<>());
     }
 
     public void registerCurrentDatetime(ToolContext context) {
         context.toolObjects().add(new CurrentDateTimeTools());
-        context.instructions().add("current_datetime(): fetch the current date and time in ISO 8601 format (system timezone).");
     }
 
     public void registerDocumentSearch(ToolContext context, DocumentSearchService searchService, String projectId) {
         context.toolObjects().add(new DocumentSearchTools(searchService, projectId));
-        context.instructions().add("search_documentstore(query, top_k?): retrieve supporting evidence from the project's uploaded documents before answering questions that refer to them.");
     }
 
     public void registerCanvasUpdate(ToolContext context, ConversationService conversationService, String conversationId, CanvasUpdateState state) {
         context.toolObjects().add(new CanvasTools(conversationService, conversationId, state));
-        context.instructions().add("update_canvas(markdown, summary?): update the shared markdown canvas if the user asks you to edit or restructure it.");
     }
 
     public void registerSearchAgent(ToolContext context, SearchAgentClient searchAgentClient, List<SearchToolRun> searchRuns) {
         context.toolObjects().add(new SearchAgentTools(searchAgentClient, searchRuns));
-        context.instructions().add("ask_search_agent(search_task): run a live web search. The search_task should be a clear instruction for the subagent, specifying the topic, required data points, constraints, and preferred source types.");
     }
 
     public void registerMemoryTools(ToolContext context, MemoryService memoryService, ConversationEntity conversation) {
         if (conversation.getMemoryScope() != null && conversation.getMemoryScope() != MemoryScope.NONE) {
             context.toolObjects().add(new MemorySearchTools(memoryService, conversation));
-            context.instructions().add("search_memory(query, top_k?): retrieve relevant remembered facts from the currently selected memory scope before answering personalized questions.");
         }
         if (conversation.isMemoryWriteEnabled()) {
             context.toolObjects().add(new MemoryWriteTools(memoryService, conversation));
-            context.instructions().add("save_memory(content, summary?): persist a stable fact or preference in the selected memory scope.");
         }
     }
 
-    public record ToolContext(List<Object> toolObjects, List<String> instructions) { }
+    public record ToolContext(List<Object> toolObjects) { }
 
     public static class CanvasUpdateState {
         private String updatedBy;
