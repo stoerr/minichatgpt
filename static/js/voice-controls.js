@@ -1295,8 +1295,12 @@ async function startTalkRecognition() {
     // Any result means speech activity (keeps green on and arms the end-timer).
     markTalkSpeechActive();
     if (finalText) {
-      talkPendingFinal = finalText;
-      // More speech may still be coming; only finalize after a real pause.
+      // resultIndex points to new results, not the entire utterance. Keep earlier
+      // finalized fragments, including across automatic recognition restarts.
+      talkPendingFinal = [talkPendingFinal, finalText].filter(Boolean).join(" ");
+    }
+    // Interim results also indicate ongoing speech: postpone sending pending text.
+    if (talkPendingFinal) {
       resetTalkFinalizeTimer();
     }
     updateTalkStatusUi();
