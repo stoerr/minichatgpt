@@ -17,9 +17,6 @@ markers:
   typescript:
     files: ["tsconfig.json"]
     weight: 110
-  python:
-    files: ["pyproject.toml", "setup.py", "requirements.txt", "Pipfile"]
-    weight: 100
   rust:
     files: ["Cargo.toml"]
     weight: 100
@@ -57,18 +54,6 @@ tools:
     inherits: javascript
     commands:
       typecheck: "npx tsc --noEmit"
-
-  python:
-    package_manager:
-      detect: ["poetry.lock:poetry", "Pipfile.lock:pipenv"]
-      default: "pip"
-    commands:
-      install: "${PM} install"
-      test: "pytest"
-      lint: "ruff check ."
-      format: "ruff format ."
-      build: "python -m build"
-      typecheck: "mypy ."
 
   rust:
     commands:
@@ -115,9 +100,9 @@ tools:
 
 # Environment variable overrides
 # Set these to override auto-detection:
-# CLAUDE_TOOLCHAIN=python
-# CLAUDE_CMD_TEST="pytest -v"
-# CLAUDE_CMD_LINT="flake8 ."
+# CLAUDE_TOOLCHAIN=java
+# CLAUDE_CMD_TEST="mvn test"
+# CLAUDE_CMD_LINT="mvn checkstyle:check"
 
 # =============================================================================
 # Infrastructure & DevOps CLI Tools

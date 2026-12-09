@@ -50,7 +50,6 @@ When given a testing task:
 ### Detect Framework
 Check for:
 - Jest/Vitest (package.json)
-- pytest (pyproject.toml)
 - cargo test (Cargo.toml)
 - go test (go.mod)
 
