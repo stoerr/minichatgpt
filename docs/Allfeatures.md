@@ -24,6 +24,10 @@ spaeter wiederfinden moechten.
 ## Chatten und Verlauf
 - Im Chatfenster siehst du Nachrichten in chronologischer Reihenfolge.
 - Du kannst neue Nachrichten senden und bestehende Verlaeufe weiterfuehren.
+- Jede Nachricht hat ein "⤢"-Icon (Maximieren): Es laedt die Nachricht in das Chat-Eingabefeld zum
+  Bearbeiten und oeffnet dieses als bildschirmfuellende Textarea (Absenden erzeugt wie beim
+  Bleistift-Icon einen neuen Zweig). Bei Assistenten-Nachrichten, die als Markdown gerendert werden,
+  wechselt ein Doppelklick in den Bearbeitungsmodus.
 - Eine fruehere Nutzernachricht kann per Bleistift-Icon (✎) bearbeitet und mit "Send" erneut
   eingereicht werden; das erzeugt einen neuen Zweig (Branch) in der Konversation. Auch ein
   Assistenten-Beitrag kann so bearbeitet werden: Der bearbeitete Text wird als Assistenten-Nachricht

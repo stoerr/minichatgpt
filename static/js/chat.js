@@ -20,6 +20,9 @@ import { readUrlState, updateUrl } from "./router.js";
 
 let conversationListRequestId = 0;
 
+// Opens the maximize overlay on the chat message input (set up in the chat init below).
+let openMessageInputMaximize = null;
+
 // State for the per-message "Vorlesen" (read-aloud) feature. Playback speaks the
 // message sentence by sentence via the browser's speechSynthesis and highlights
 // the sentence currently being read in yellow (`read-aloud-highlight`), scrolling
@@ -420,10 +423,11 @@ function updateEditNotice() {
   selectors.editNotice.classList.remove("d-none");
 }
 
+// Returns true when the edit context was set up (message loaded into the chat input).
 function beginEditingMessage(messageIndex) {
-  if (!state.conversationId) return;
+  if (!state.conversationId) return false;
   const target = state.currentMessages[messageIndex];
-  if (!target || (target.role !== "user" && target.role !== "assistant")) return;
+  if (!target || (target.role !== "user" && target.role !== "assistant")) return false;
   state.editingContext = {
     conversationId: state.conversationId,
     messageIndex,
@@ -440,6 +444,23 @@ function beginEditingMessage(messageIndex) {
     // selection can fail on some mobile keyboards; ignore
   }
   updateEditNotice();
+  return true;
+}
+
+// Per-message "⤢" button: loads the message into the chat input for editing and opens it maximized.
+function createMessageMaximizeButton(messageIndex) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn btn-link btn-sm p-0 ms-2 maximize-message-btn";
+  button.textContent = "⤢";
+  button.title = "Maximize this message";
+  button.setAttribute("aria-label", "Maximize this message");
+  button.addEventListener("click", () => {
+    if (beginEditingMessage(messageIndex)) {
+      openMessageInputMaximize?.();
+    }
+  });
+  return button;
 }
 
 async function copyMessageToClipboard(text, button) {
@@ -1357,6 +1378,8 @@ export function renderMessages(messages = [], options = {}) {
       meta.appendChild(editBtn);
     }
 
+    meta.appendChild(createMessageMaximizeButton(index));
+
     // Read-aloud ("Vorlesen") button on both user and assistant messages.
     if (msg.role === "assistant" || msg.role === "user") {
       const readBtn = document.createElement("button");
@@ -1373,6 +1396,10 @@ export function renderMessages(messages = [], options = {}) {
     body.addEventListener("click", (event) =>
       continueReadAloudFromClick(event, msg.id, body)
     );
+    // Assistant replies render as Markdown; double-click enters edit mode like the edit button.
+    if (msg.role === "assistant") {
+      body.addEventListener("dblclick", () => beginEditingMessage(index));
+    }
 
     wrapper.appendChild(header);
     wrapper.appendChild(body);
@@ -1916,9 +1943,10 @@ export function registerChatEvents() {
   selectors.messageInput.addEventListener("input", autoResizeMessageInput);
   window.addEventListener("resize", autoResizeMessageInput);
   autoResizeMessageInput();
-  setupMaximizeEditor(selectors.maximizeMessageInputBtn, selectors.messageInput, {
-    title: "Chat message",
-  });
+  openMessageInputMaximize =
+    setupMaximizeEditor(selectors.maximizeMessageInputBtn, selectors.messageInput, {
+      title: "Chat message",
+    })?.open ?? null;
   selectors.cancelEditBtn?.addEventListener("click", () => {
     clearEditingContext();
     selectors.messageInput.value = "";
