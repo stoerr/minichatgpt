@@ -15,7 +15,7 @@ public class MiniChatGptProperties {
 
     private static final String DEFAULT_CHAT_MODEL = "gpt-4o-mini";
     private static final String DEFAULT_SUMMARIZER_MODEL = "gpt-4o-mini";
-    private static final String DEFAULT_SEARCH_MODEL = "gpt-4o-search-preview";
+    private static final String DEFAULT_SEARCH_MODEL = "gpt-6-luna";
     private static final String DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small";
     private static final String DEFAULT_TRANSCRIPTION_MODEL = "gpt-4o-transcribe";
     private static final String DEFAULT_TTS_MODEL = "gpt-4o-mini-tts";

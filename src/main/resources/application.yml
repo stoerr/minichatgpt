@@ -53,7 +53,7 @@ minichatgpt:
     reasoning-effort: ${OPENAI_REASONING_EFFORT:}
     chat-api: ${OPENAI_CHAT_API:auto}
     summarizer-model: ${OPENAI_SUMMARIZER_MODEL:gpt-4o-mini}
-    search-model: ${OPENAI_SEARCH_MODEL:gpt-4o-search-preview}
+    search-model: ${OPENAI_SEARCH_MODEL:gpt-6-luna}
     embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
     transcription-model: ${OPENAI_TRANSCRIPTION_MODEL:gpt-4o-transcribe}
     tts-model: ${OPENAI_TTS_MODEL:gpt-4o-mini-tts}
