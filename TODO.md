@@ -16,6 +16,6 @@
   - Canvas history: each history entry gets a text label
   - Double click -> input field; Enter saves, Esc discards changes
 
-- [ ] Purge history
+- [x] Purge history
   - On opening a chat: delete its canvas history entries older than N days (configurable)
   - Only if the chat has more than M canvas history entries (configurable)

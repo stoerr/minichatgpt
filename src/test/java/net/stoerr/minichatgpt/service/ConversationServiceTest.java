@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import net.stoerr.minichatgpt.config.MiniChatGptProperties;
 import net.stoerr.minichatgpt.model.CanvasVersionEntity;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MemoryScope;
@@ -50,7 +51,7 @@ class ConversationServiceTest {
     @BeforeEach
     void setUp() {
         clock = Clock.systemUTC();
-        conversationService = new ConversationService(conversationRepository, messageRepository, projectService, canvasVersionRepository, clock);
+        conversationService = new ConversationService(conversationRepository, messageRepository, projectService, canvasVersionRepository, clock, new MiniChatGptProperties());
     }
 
     @Test
@@ -252,7 +253,7 @@ class ConversationServiceTest {
     }
 
     private ConversationService serviceWith(Clock testClock) {
-        return new ConversationService(conversationRepository, messageRepository, projectService, canvasVersionRepository, testClock);
+        return new ConversationService(conversationRepository, messageRepository, projectService, canvasVersionRepository, testClock, new MiniChatGptProperties());
     }
 
     private CanvasVersionEntity canvasVersion(int version, Instant createdAt) {
@@ -462,5 +463,59 @@ class ConversationServiceTest {
 
         verify(canvasVersionRepository, org.mockito.Mockito.never()).save(any(CanvasVersionEntity.class));
         assertThat(conversation.getCanvasMarkdown()).isEqualTo("v2");
+    }
+
+    @Test
+    void purgeKeepsEverythingWhileChatHasMinEntriesOrFewer() {
+        when(canvasVersionRepository.countByConversationId("conversation-1")).thenReturn(50L);
+        Instant now = Instant.parse("2026-12-10T00:00:00Z");
+
+        int purged = serviceWith(Clock.fixed(now, java.time.ZoneOffset.UTC), 50, 30).purgeExpiredCanvasVersions("conversation-1");
+
+        assertThat(purged).isZero();
+        verify(canvasVersionRepository, org.mockito.Mockito.never()).deleteAll(any());
+    }
+
+    @Test
+    void purgeDeletesOnlyExpiredEntriesAndKeepsNewest() {
+        Instant now = Instant.parse("2026-12-10T00:00:00Z");
+        when(canvasVersionRepository.countByConversationId("conversation-1")).thenReturn(5L);
+        when(canvasVersionRepository.findByConversationIdOrderByVersionDesc("conversation-1")).thenReturn(List.of(
+                canvasVersion(5, now.minus(java.time.Duration.ofDays(1))),
+                canvasVersion(4, now.minus(java.time.Duration.ofDays(40))),
+                canvasVersion(3, now.minus(java.time.Duration.ofDays(31))),
+                canvasVersion(2, now.minus(java.time.Duration.ofDays(29))),
+                canvasVersion(1, now.minus(java.time.Duration.ofDays(60)))));
+
+        int purged = serviceWith(Clock.fixed(now, java.time.ZoneOffset.UTC), 2, 30).purgeExpiredCanvasVersions("conversation-1");
+
+        assertThat(purged).isEqualTo(3);
+        ArgumentCaptor<List<CanvasVersionEntity>> deleted = ArgumentCaptor.forClass(List.class);
+        verify(canvasVersionRepository).deleteAll(deleted.capture());
+        assertThat(deleted.getValue()).extracting(CanvasVersionEntity::getVersion).containsExactly(4, 3, 1);
+    }
+
+    @Test
+    void purgeNeverDeletesNewestEntryEvenWhenExpired() {
+        Instant now = Instant.parse("2026-12-10T00:00:00Z");
+        when(canvasVersionRepository.countByConversationId("conversation-1")).thenReturn(3L);
+        when(canvasVersionRepository.findByConversationIdOrderByVersionDesc("conversation-1")).thenReturn(List.of(
+                canvasVersion(3, now.minus(java.time.Duration.ofDays(90))),
+                canvasVersion(2, now.minus(java.time.Duration.ofDays(91))),
+                canvasVersion(1, now.minus(java.time.Duration.ofDays(92)))));
+
+        int purged = serviceWith(Clock.fixed(now, java.time.ZoneOffset.UTC), 2, 30).purgeExpiredCanvasVersions("conversation-1");
+
+        assertThat(purged).isEqualTo(2);
+        ArgumentCaptor<List<CanvasVersionEntity>> deleted = ArgumentCaptor.forClass(List.class);
+        verify(canvasVersionRepository).deleteAll(deleted.capture());
+        assertThat(deleted.getValue()).extracting(CanvasVersionEntity::getVersion).containsExactly(2, 1);
+    }
+
+    private ConversationService serviceWith(Clock testClock, int purgeMinEntries, int purgeAfterDays) {
+        MiniChatGptProperties properties = new MiniChatGptProperties();
+        properties.getCanvasHistory().setPurgeMinEntries(purgeMinEntries);
+        properties.getCanvasHistory().setPurgeAfterDays(purgeAfterDays);
+        return new ConversationService(conversationRepository, messageRepository, projectService, canvasVersionRepository, testClock, properties);
     }
 }
