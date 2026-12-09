@@ -1,8 +1,8 @@
 # TODO
 
-- [ ] Support encrypted content for the reasoning API
-  - Already requested (`reasoning.encrypted_content`) and kept within a tool loop (`OpenAiResponsesChatClient`)
-  - Missing: persist encrypted reasoning items and send them back in later user turns
+- [x] Support encrypted content for the reasoning API
+  - Requested (`reasoning.encrypted_content`) and kept within a tool loop (`OpenAiResponsesChatClient`)
+  - Done: final-round output items (reasoning + message) persisted in `messages.reasoning_items` and replayed before the assistant text in later turns
 
 - [x] Maximieren-Button an einzelnen Messages
   - User message: maximize opens a textarea (full-screen editor)

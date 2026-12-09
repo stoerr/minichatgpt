@@ -56,6 +56,7 @@ erDiagram
         string role
         string content
         string metadata
+        string reasoning_items
         string tool_calls
         string tool_call_id
         string tool_name
