@@ -609,6 +609,47 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void canvasVersionLabelCanBeSetTrimmedAndCleared() throws Exception {
+        String conversationId = createConversation("canvas label");
+        ObjectNode save = objectMapper.createObjectNode().put("canvas_markdown", "labelled content");
+        mockMvc.perform(put("/api/conversations/{id}/canvas", conversationId)
+                .header("X-APP-TOKEN", "test-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(save)));
+
+        MvcResult list = mockMvc.perform(get("/api/conversations/{id}/canvas/versions", conversationId)
+                .header("X-APP-TOKEN", "test-token")).andReturn();
+        assertThat(list.getResponse().getStatus()).isEqualTo(200);
+        JsonNode firstVersion = objectMapper.readTree(list.getResponse().getContentAsByteArray()).get(0);
+        assertThat(firstVersion.path("label").isNull()).isTrue();
+        int version = firstVersion.path("version").asInt();
+
+        MvcResult set = mockMvc.perform(put("/api/conversations/{id}/canvas/versions/{v}/label", conversationId, version)
+                .header("X-APP-TOKEN", "test-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(objectMapper.createObjectNode().put("label", "  First draft  ")))).andReturn();
+        assertThat(set.getResponse().getStatus()).isEqualTo(200);
+        assertThat(objectMapper.readTree(set.getResponse().getContentAsByteArray()).path("label").asText()).isEqualTo("First draft");
+
+        MvcResult fetched = mockMvc.perform(get("/api/conversations/{id}/canvas/versions/{v}", conversationId, version)
+                .header("X-APP-TOKEN", "test-token")).andReturn();
+        assertThat(objectMapper.readTree(fetched.getResponse().getContentAsByteArray()).path("label").asText()).isEqualTo("First draft");
+
+        MvcResult tooLong = mockMvc.perform(put("/api/conversations/{id}/canvas/versions/{v}/label", conversationId, version)
+                .header("X-APP-TOKEN", "test-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(objectMapper.createObjectNode().put("label", "x".repeat(201))))).andReturn();
+        assertThat(tooLong.getResponse().getStatus()).isEqualTo(400);
+
+        MvcResult cleared = mockMvc.perform(put("/api/conversations/{id}/canvas/versions/{v}/label", conversationId, version)
+                .header("X-APP-TOKEN", "test-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(objectMapper.createObjectNode().put("label", "   ")))).andReturn();
+        assertThat(cleared.getResponse().getStatus()).isEqualTo(200);
+        assertThat(objectMapper.readTree(cleared.getResponse().getContentAsByteArray()).path("label").isNull()).isTrue();
+    }
+
+    @Test
     void canvasCanBeUploadedToAndLoadedFromProjectDocumentStore() throws Exception {
         MvcResult createConversation = mockMvc.perform(post("/api/chat")
                         .header("X-APP-TOKEN", "test-token")

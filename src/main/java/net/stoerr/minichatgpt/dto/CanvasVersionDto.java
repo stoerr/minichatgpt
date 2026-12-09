@@ -7,5 +7,6 @@ public record CanvasVersionDto(
         int version,
         String updatedBy,
         String updatedAt,
-        String canvasMarkdown
+        String canvasMarkdown,
+        String label
 ) { }

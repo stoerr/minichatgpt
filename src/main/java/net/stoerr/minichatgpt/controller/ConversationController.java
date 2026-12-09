@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import net.stoerr.minichatgpt.dto.CanvasStateDto;
 import net.stoerr.minichatgpt.dto.CanvasVersionDto;
+import net.stoerr.minichatgpt.dto.CanvasVersionLabelRequestDto;
 import net.stoerr.minichatgpt.dto.CanvasDocumentLoadRequestDto;
 import net.stoerr.minichatgpt.dto.CanvasDocumentUploadRequestDto;
 import net.stoerr.minichatgpt.dto.CanvasUpdateRequestDto;
@@ -182,6 +183,15 @@ public class ConversationController {
         return canvasState(conversationService.restoreCanvasVersion(conversationId, version));
     }
 
+    @PutMapping("/api/conversations/{conversationId}/canvas/versions/{version}/label")
+    public CanvasVersionDto updateCanvasVersionLabel(
+            @PathVariable String conversationId,
+            @PathVariable int version,
+            @Valid @RequestBody CanvasVersionLabelRequestDto payload
+    ) {
+        return canvasVersion(conversationService.updateCanvasVersionLabel(conversationId, version, payload.label()));
+    }
+
     @DeleteMapping("/api/conversations/{conversationId}/canvas/versions")
     public ResponseEntity<Void> clearCanvasHistory(@PathVariable String conversationId) {
         conversationService.clearCanvasHistory(conversationId);
@@ -297,7 +307,8 @@ public class ConversationController {
                 version.getVersion(),
                 version.getUpdatedBy(),
                 timeMapper.format(version.getCreatedAt()),
-                version.getCanvasMarkdown()
+                version.getCanvasMarkdown(),
+                version.getLabel()
         );
     }
 }

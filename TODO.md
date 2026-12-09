@@ -12,7 +12,7 @@
   - Inline edit: click name -> text input; Enter saves, Esc cancels
   - Replaces the existing rename dialog trigger (`renameProject` in `projects.js`)
 
-- [ ] Historie: Eingabe von Namen ermöglichen
+- [x] Historie: Eingabe von Namen ermöglichen
   - Canvas history: each history entry gets a text label
   - Double click -> input field; Enter saves, Esc discards changes
 
