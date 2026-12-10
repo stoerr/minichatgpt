@@ -26,21 +26,25 @@ export function setupMaximizeEditor(
   let overlayTextarea = null;
   let overlayView = null;
   let modeToggle = null;
+  // The overlay's own mode (rendered vs. edit). Independent of the source's mode after opening.
+  let overlayViewing = false;
 
   function syncSource() {
     textarea.value = overlayTextarea.value;
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
-  function applyMode() {
-    if (!dual) {
-      return;
-    }
-    const viewing = Boolean(viewMode());
+  function setOverlayViewing(viewing) {
+    overlayViewing = viewing;
     overlayTextarea.hidden = viewing;
     overlayView.hidden = !viewing;
-    // Refresh the rendered markdown whenever its mode becomes visible.
-    overlayView.innerHTML = renderView(overlayTextarea.value);
+    if (viewing) {
+      overlayView.innerHTML = renderView(overlayTextarea.value);
+      overlayView.focus();
+    } else {
+      overlayTextarea.focus();
+      overlayTextarea.setSelectionRange(overlayTextarea.value.length, overlayTextarea.value.length);
+    }
     if (modeToggle) {
       modeToggle.textContent = viewing ? "Edit" : "Markdown";
     }
@@ -74,21 +78,8 @@ export function setupMaximizeEditor(
       modeToggle.type = "button";
       modeToggle.className = "btn btn-outline-secondary";
       modeToggle.textContent = "Edit";
-      modeToggle.addEventListener("click", () => {
-        const viewing = Boolean(viewMode());
-        // Switch the *overlay* mode: from markdown to edit or back. The source canvas keeps
-        // its own mode unaffected, so it stays in markdown mode after the overlay closes.
-        overlayView.hidden = !viewing;
-        overlayTextarea.hidden = viewing;
-        if (viewing) {
-          overlayTextarea.focus();
-          overlayTextarea.setSelectionRange(overlayTextarea.value.length, overlayTextarea.value.length);
-        }
-        modeToggle.textContent = viewing ? "Markdown" : "Edit";
-        if (!viewing) {
-          overlayView.innerHTML = renderView(overlayTextarea.value);
-        }
-      });
+      // Switches only the overlay; the source keeps its own mode after the overlay closes.
+      modeToggle.addEventListener("click", () => setOverlayViewing(!overlayViewing));
       actions.append(modeToggle);
     }
     actions.append(closeBtn);
@@ -99,13 +90,7 @@ export function setupMaximizeEditor(
       overlayView = document.createElement("div");
       overlayView.className = "canvas-markdown-view prompt-maximize-view";
       overlayView.setAttribute("tabindex", "0");
-      overlayView.addEventListener("dblclick", () => {
-        overlayView.hidden = true;
-        overlayTextarea.hidden = false;
-        if (modeToggle) modeToggle.textContent = "Markdown";
-        overlayTextarea.focus();
-        overlayTextarea.setSelectionRange(overlayTextarea.value.length, overlayTextarea.value.length);
-      });
+      overlayView.addEventListener("dblclick", () => setOverlayViewing(false));
       overlay.append(overlayView);
     }
 
@@ -122,19 +107,15 @@ export function setupMaximizeEditor(
   function open() {
     ensureOverlay();
     overlayTextarea.value = textarea.value;
-    if (dual) {
-      overlayView.innerHTML = renderView(overlayTextarea.value);
-      applyMode();
-    }
     overlay.classList.remove("prompt-maximize-open");
     // force reflow so the opacity/scale transition actually plays on (re)open
     void overlay.offsetHeight;
     overlay.classList.add("prompt-maximize-open");
-    if (!overlayTextarea.hidden) {
+    if (dual) {
+      setOverlayViewing(Boolean(viewMode()));
+    } else {
       overlayTextarea.focus();
       overlayTextarea.setSelectionRange(overlayTextarea.value.length, overlayTextarea.value.length);
-    } else {
-      overlayView.focus();
     }
   }
 
