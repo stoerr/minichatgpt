@@ -86,9 +86,15 @@ function setChatThinking(isThinking) {
   }
 }
 
+// Entfernt Container-Direktiven (:::name{...} ... :::), der Inhalt bleibt erhalten.
+function stripDirectiveFences(content) {
+  return (content || "").replace(/^[ \t]*:::[\w-]*(\{[^}\n]*\})?[ \t]*$/gm, "");
+}
+
 // Render Markdown to sanitized HTML. Uses `marked` + DOMPurify when available,
 // otherwise a small fallback renderer; always falls back to escaped text.
 export function markdownToSafeHtml(content) {
+  content = stripDirectiveFences(content);
   const hasMarked =
     typeof window.marked === "function" ||
     (window.marked && typeof window.marked.parse === "function");
