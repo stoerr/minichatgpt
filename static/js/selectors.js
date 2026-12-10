@@ -111,6 +111,7 @@ export const selectors = {
   projectDescriptionInput: document.getElementById("projectDescriptionInput"),
   projectNotesInput: document.getElementById("projectNotesInput"),
   projectPromptInput: document.getElementById("projectPromptInput"),
+  projectPromptView: document.getElementById("projectPromptView"),
   maximizeProjectPromptBtn: document.getElementById("maximizeProjectPromptBtn"),
   projectViewHint: document.getElementById("projectViewHint"),
   projectHeaderTitle: document.getElementById("projectHeaderTitle"),
