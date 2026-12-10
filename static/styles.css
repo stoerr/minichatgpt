@@ -425,6 +425,16 @@ main.container-fluid {
 /* The editor also carries Bootstrap's .form-control (display:block), which would
    otherwise defeat the HTML `hidden` attribute. Force-hide toggled-off panes. */
 .canvas-editor[hidden],
+.prompt-markdown-view {
+  border: 1px solid var(--border, #dee2e6);
+  border-radius: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  max-height: 16rem;
+  overflow: auto;
+  cursor: text;
+  overflow-wrap: anywhere;
+}
+
 .canvas-markdown-view[hidden] {
   display: none !important;
 }
