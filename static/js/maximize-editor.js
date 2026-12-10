@@ -10,7 +10,7 @@
 export function setupMaximizeEditor(
   button,
   textarea,
-  { title = "Edit", viewMode = null, renderView = null } = {}
+  { title = "Edit", viewMode = null, renderView = null, onClose = null } = {}
 ) {
   if (!button || !textarea) {
     return null;
@@ -140,6 +140,7 @@ export function setupMaximizeEditor(
 
   function close() {
     overlay?.classList.remove("prompt-maximize-open");
+    onClose?.();
   }
 
   button.addEventListener("click", open);

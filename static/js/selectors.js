@@ -74,6 +74,7 @@ export const selectors = {
   projectHeader: document.getElementById("projectHeader"),
   conversationFooter: document.getElementById("conversationFooter"),
   renameBtn: document.getElementById("renameBtn"),
+  regenerateTitleBtn: document.getElementById("regenerateTitleBtn"),
   deleteBtn: document.getElementById("deleteBtn"),
   speechBtn: document.getElementById("speechBtn"),
   compactBtn: document.getElementById("compactBtn"),

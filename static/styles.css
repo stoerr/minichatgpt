@@ -833,6 +833,22 @@ main.container-fluid {
 }
 
 /* Flashes a message when it is reached via a search-result anchor. */
+#regenerateTitleBtn.is-regenerating {
+  display: inline-block;
+  animation: title-regenerate-spin 1s linear infinite;
+}
+
+.agent-icon-spin {
+  display: inline-block;
+  animation: title-regenerate-spin 1s linear infinite;
+}
+
+@keyframes title-regenerate-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @keyframes message-highlight-flash {
   0% { box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.85); background-color: rgba(13, 110, 253, 0.12); }
   100% { box-shadow: 0 0 0 3px rgba(13, 110, 253, 0); background-color: transparent; }
@@ -1015,6 +1031,9 @@ main.container-fluid {
 }
 /* Remove Bootstrap's default popover padding so the max-height constraint
    covers the entire dialog box without overflow. */
+.agent-chat-modal > .popover-arrow {
+  display: none;
+}
 .agent-chat-modal .popover-body {
   padding: 0.6rem 1rem;
   display: flex;
@@ -1568,6 +1587,9 @@ main.container-fluid {
   z-index: 1050;
   padding: 0;
   margin: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .agent-editor-modal::backdrop {
@@ -1577,7 +1599,9 @@ main.container-fluid {
 .agent-editor-modal .modal-content {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100vh;
 }
 
 .agent-editor-modal .modal-header {
@@ -1589,7 +1613,8 @@ main.container-fluid {
 }
 
 .agent-editor-modal .modal-body {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   padding: 1rem;
 }

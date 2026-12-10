@@ -22,6 +22,8 @@ let conversationListRequestId = 0;
 
 // Opens the maximize overlay on the chat message input (set up in the chat init below).
 let openMessageInputMaximize = null;
+// Message text loaded by a per-message "⤢" button; null unless the maximize overlay was opened that way.
+let maximizedMessageText = null;
 
 // State for the per-message "Vorlesen" (read-aloud) feature. Playback speaks the
 // message sentence by sentence via the browser's speechSynthesis and highlights
@@ -306,8 +308,9 @@ export async function sendChatMessage(message) {
       canvas_markdown: state.canvasMarkdown,
       canvas_enabled: state.canvasEnabled,
       canvas_ai_edit_enabled: state.canvasEnabled && state.canvasAiEditEnabled,
-      provider: state.chatProvider || "auto",
+      provider: state.conversationProvider || state.chatProvider || "auto",
     };
+    const pendingConversationProvider = state.conversationId ? "" : state.conversationProvider;
     const speechPrompt = getSpeechSystemPromptForRequest();
     if (speechPrompt) {
       body.speech_system_prompt = speechPrompt;
@@ -333,7 +336,17 @@ export async function sendChatMessage(message) {
     state.pendingSearchAgentEnabled = null;
     updateSearchAgentToggleUi();
     applyConversationMemorySettings(payload);
-    state.conversationProvider = payload.provider || "";
+    state.conversationProvider = payload.provider || pendingConversationProvider || "";
+    if (pendingConversationProvider && !payload.provider) {
+      try {
+        await apiRequest(`/conversations/${payload.conversation_id}/provider`, {
+          method: "POST",
+          body: JSON.stringify({ provider: pendingConversationProvider }),
+        });
+      } catch (error) {
+        logError("Failed to save chat provider", error);
+      }
+    }
     reloadAgentsForActiveProject();
     clearEditingContext();
     if (state.selectedProjectId !== payload.project_id) {
@@ -457,6 +470,7 @@ function createMessageMaximizeButton(messageIndex) {
   button.setAttribute("aria-label", "Maximize this message");
   button.addEventListener("click", () => {
     if (beginEditingMessage(messageIndex)) {
+      maximizedMessageText = selectors.messageInput.value;
       openMessageInputMaximize?.();
     }
   });
@@ -1580,6 +1594,62 @@ async function submitMessage() {
   }
 }
 
+// Double-click on the chat title turns it into an input in place: Enter saves, Esc or blur cancels.
+function startInlineConversationRename() {
+  const title = selectors.title;
+  if (!title || !state.conversationId || title.querySelector("input")) return;
+
+  const current = title.textContent || "";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "form-control form-control-sm";
+  input.value = current;
+  input.maxLength = 200;
+  input.setAttribute("aria-label", "Conversation title");
+  title.textContent = "";
+  title.appendChild(input);
+  input.focus();
+  input.select();
+
+  let finished = false;
+  const cancel = () => {
+    if (finished) return;
+    finished = true;
+    title.textContent = current;
+  };
+  const save = async () => {
+    if (finished) return;
+    const desired = input.value.trim();
+    if (!desired || desired === current) {
+      cancel();
+      return;
+    }
+    finished = true;
+    try {
+      await apiRequest(`/conversations/${state.conversationId}/rename`, {
+        method: "POST",
+        body: JSON.stringify({ title: desired }),
+      });
+      title.textContent = desired;
+      await loadConversations();
+    } catch (error) {
+      title.textContent = current;
+      alertAndLogError(error, "Failed to rename conversation");
+    }
+  };
+
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      save();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      cancel();
+    }
+  });
+  input.addEventListener("blur", cancel);
+}
+
 async function renameConversation() {
   if (!state.conversationId) {
     alert("Select a conversation first.");
@@ -1596,6 +1666,28 @@ async function renameConversation() {
     await loadConversations();
   } catch (error) {
     alertAndLogError(error, "Failed to rename conversation");
+  }
+}
+
+async function regenerateConversationTitle() {
+  if (!state.conversationId) {
+    alert("Select a conversation first.");
+    return;
+  }
+  const button = selectors.regenerateTitleBtn;
+  button?.classList.add("is-regenerating");
+  if (button) button.disabled = true;
+  try {
+    const payload = await apiRequest(`/conversations/${state.conversationId}/regenerate-title`, {
+      method: "POST",
+    });
+    selectors.title.textContent = payload.title;
+    await loadConversations();
+  } catch (error) {
+    alertAndLogError(error, "Failed to regenerate title");
+  } finally {
+    button?.classList.remove("is-regenerating");
+    if (button) button.disabled = false;
   }
 }
 
@@ -1662,6 +1754,7 @@ export function prepareNewConversation({ push = false } = {}) {
   }
   clearEditingContext();
   state.conversationId = null;
+  state.conversationProvider = "";
   state.conversationProjectId = state.selectedProjectId;
   state.conversationFavorite = false;
   state.pendingSearchAgentEnabled = state.searchAgentEnabled;
@@ -1946,6 +2039,15 @@ export function registerChatEvents() {
   openMessageInputMaximize =
     setupMaximizeEditor(selectors.maximizeMessageInputBtn, selectors.messageInput, {
       title: "Chat message",
+      onClose: () => {
+        // Closing an unchanged per-message maximize view must not leave edit mode active.
+        if (maximizedMessageText !== null && selectors.messageInput.value === maximizedMessageText) {
+          clearEditingContext();
+          selectors.messageInput.value = "";
+          autoResizeMessageInput();
+        }
+        maximizedMessageText = null;
+      },
     })?.open ?? null;
   selectors.cancelEditBtn?.addEventListener("click", () => {
     clearEditingContext();
@@ -1953,6 +2055,8 @@ export function registerChatEvents() {
     autoResizeMessageInput();
   });
   selectors.renameBtn.addEventListener("click", renameConversation);
+  selectors.regenerateTitleBtn?.addEventListener("click", regenerateConversationTitle);
+  selectors.title?.addEventListener("dblclick", startInlineConversationRename);
   selectors.favoriteConversationBtn?.addEventListener("click", () => {
     if (!state.conversationId) {
       return;

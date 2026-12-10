@@ -9,6 +9,7 @@ import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import net.stoerr.minichatgpt.ai.TitleGenerator;
 import net.stoerr.minichatgpt.dto.ChatRequestDto;
 import net.stoerr.minichatgpt.dto.ChatResponseDto;
+import net.stoerr.minichatgpt.dto.ConversationTitleDto;
 import net.stoerr.minichatgpt.dto.TokenUsage;
 import net.stoerr.minichatgpt.mapper.ApiTimeMapper;
 import net.stoerr.minichatgpt.mapper.ConversationMapper;
@@ -163,6 +164,37 @@ public class ChatService {
         }
 
         return buildResponse(conversation.getId(), reply, generation.usage(), canvasUpdateState);
+    }
+
+    /**
+     * Regenerates the AI title from the first user message and first assistant reply of the active path.
+     * Keeps the current title if generation yields nothing.
+     */
+    @Transactional
+    public ConversationTitleDto regenerateTitle(String conversationId) {
+        ConversationView view = conversationService.getConversationViewOrThrow(conversationId);
+        String currentTitle = view.conversation().getTitle();
+        String userMessage = null;
+        String reply = null;
+        for (MessageEntity message : view.activeMessages()) {
+            if (userMessage == null) {
+                if ("user".equals(message.getRole())) {
+                    userMessage = message.getContent();
+                }
+            } else if ("assistant".equals(message.getRole())) {
+                reply = message.getContent();
+                break;
+            }
+        }
+        if (userMessage == null) {
+            return new ConversationTitleDto(currentTitle);
+        }
+        String title = titleGenerator.generateTitle(userMessage, reply == null ? "" : reply);
+        if (title == null || title.isBlank()) {
+            return new ConversationTitleDto(currentTitle);
+        }
+        conversationService.renameConversation(conversationId, title);
+        return new ConversationTitleDto(title);
     }
 
     /**

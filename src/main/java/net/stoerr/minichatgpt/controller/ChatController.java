@@ -11,9 +11,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import net.stoerr.minichatgpt.dto.ChatRequestDto;
 import net.stoerr.minichatgpt.dto.ChatResponseDto;
+import net.stoerr.minichatgpt.dto.ConversationTitleDto;
 import net.stoerr.minichatgpt.service.ChatService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -49,6 +51,11 @@ public class ChatController {
      * Returns the {@link ChatResponseDto} directly when it is ready within {@link #KEEPALIVE_INTERVAL},
      * otherwise a {@link StreamingResponseBody} that sends keepalive whitespace before the JSON.
      */
+    @PostMapping("/api/conversations/{conversationId}/regenerate-title")
+    public ConversationTitleDto regenerateTitle(@PathVariable String conversationId) {
+        return chatService.regenerateTitle(conversationId);
+    }
+
     @PostMapping("/api/chat")
     public Object chat(@Valid @RequestBody ChatRequestDto request) {
         CompletableFuture<ChatResponseDto> reply =

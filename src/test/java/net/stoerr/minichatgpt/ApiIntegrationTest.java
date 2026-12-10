@@ -83,6 +83,8 @@ class ApiIntegrationTest {
         jdbcTemplate.execute("SET REFERENTIAL_INTEGRITY TRUE");
     }
 
+    private static final java.util.concurrent.atomic.AtomicReference<String> TEST_TITLE = new java.util.concurrent.atomic.AtomicReference<>();
+
     @Test
     void requiresAppToken() throws Exception {
         MvcResult result = mockMvc.perform(get("/api/conversations")).andReturn();
@@ -530,6 +532,36 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void regenerateTitleUsesTitleGeneratorAndKeepsTitleWhenItYieldsNothing() throws Exception {
+        MvcResult create = mockMvc.perform(post("/api/chat")
+                        .header("X-APP-TOKEN", "test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"Regenerate me\"}"))
+                .andReturn();
+        String conversationId = objectMapper.readTree(create.getResponse().getContentAsByteArray())
+                .path("conversation_id").asText();
+
+        try {
+            TEST_TITLE.set("KI Titel");
+            MvcResult regenerated = mockMvc.perform(post("/api/conversations/{id}/regenerate-title", conversationId)
+                            .header("X-APP-TOKEN", "test-token"))
+                    .andReturn();
+            assertThat(regenerated.getResponse().getStatus()).isEqualTo(200);
+            assertThat(objectMapper.readTree(regenerated.getResponse().getContentAsByteArray())
+                    .path("title").asText()).isEqualTo("KI Titel");
+
+            TEST_TITLE.set(null);
+            MvcResult kept = mockMvc.perform(post("/api/conversations/{id}/regenerate-title", conversationId)
+                            .header("X-APP-TOKEN", "test-token"))
+                    .andReturn();
+            assertThat(objectMapper.readTree(kept.getResponse().getContentAsByteArray())
+                    .path("title").asText()).isEqualTo("KI Titel");
+        } finally {
+            TEST_TITLE.set(null);
+        }
+    }
+
+    @Test
     void conversationsCanBeMarkedAsFavoriteAndListFavoritesFirst() throws Exception {
         MvcResult firstCreate = mockMvc.perform(post("/api/chat")
                         .header("X-APP-TOKEN", "test-token")
@@ -836,7 +868,7 @@ class ApiIntegrationTest {
         @Bean
         @Primary
         TitleGenerator testTitleGenerator() {
-            return (userMessage, assistantReply) -> null;
+            return (userMessage, assistantReply) -> TEST_TITLE.get();
         }
 
         @Bean
