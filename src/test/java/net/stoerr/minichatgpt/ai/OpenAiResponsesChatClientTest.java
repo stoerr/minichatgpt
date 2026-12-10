@@ -2,11 +2,15 @@ package net.stoerr.minichatgpt.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.stoerr.minichatgpt.config.MiniChatGptProperties;
 import net.stoerr.minichatgpt.service.JsonSupport;
 import net.stoerr.minichatgpt.service.ModelLoggingService;
@@ -209,8 +213,10 @@ class OpenAiResponsesChatClientTest {
 
     @Test
     void executesMultipleCallsWithinOneRoundInParallel() throws Exception {
+        // Parallelism is proven deterministically: the barrier only opens once all 3 calls are in flight at once.
+        assumeTrue(Runtime.getRuntime().availableProcessors() >= 3, "needs 3 threads for parallel execution");
         var client = client("low");
-        var slowTool = new SlowTool(150);
+        var slowTool = new SlowTool(new CyclicBarrier(3));
         server.expect(requestTo("https://example.test/v1/responses"))
                 .andRespond(withSuccess("""
                         {"status":"completed","output":[
@@ -221,19 +227,16 @@ class OpenAiResponsesChatClientTest {
         server.expect(requestTo("https://example.test/v1/responses"))
                 .andRespond(withSuccess(answerResponse(), MediaType.APPLICATION_JSON));
 
-        long start = System.nanoTime();
         assertThat(client.generateReply(new Prompt("Count"), List.of(slowTool)).text()).isEqualTo("All done.");
-        long elapsedMs = (System.nanoTime() - start) / 1_000_000;
-        // 3 sequential calls would take ~450ms; parallel should be well under that.
-        assertThat(elapsedMs).isLessThan(400);
-        assertThat(slowTool.calls).isEqualTo(3);
+        assertThat(slowTool.calls.get()).isEqualTo(3);
+        assertThat(slowTool.maxInFlight.get()).isEqualTo(3);
         server.verify();
     }
 
     @Test
     void executesStateChangingCallsWithinOneRoundSerially() {
         var client = client("low");
-        var slowTool = new SlowCanvasTool(120);
+        var slowTool = new SlowCanvasTool();
         server.expect(requestTo("https://example.test/v1/responses"))
                 .andRespond(withSuccess("""
                         {"status":"completed","output":[
@@ -244,12 +247,10 @@ class OpenAiResponsesChatClientTest {
         server.expect(requestTo("https://example.test/v1/responses"))
                 .andRespond(withSuccess(answerResponse(), MediaType.APPLICATION_JSON));
 
-        long start = System.nanoTime();
         assertThat(client.generateReply(new Prompt("Count"), List.of(slowTool)).text()).isEqualTo("All done.");
-        long elapsedMs = (System.nanoTime() - start) / 1_000_000;
-        // Mutating tools run serially: ~360ms, not collapsed to ~120ms.
-        assertThat(elapsedMs).isGreaterThanOrEqualTo(250);
-        assertThat(slowTool.calls).isEqualTo(3);
+        // Mutating tools run serially: never more than one call in flight at a time.
+        assertThat(slowTool.calls.get()).isEqualTo(3);
+        assertThat(slowTool.maxInFlight.get()).isEqualTo(1);
         server.verify();
     }
 
@@ -287,40 +288,41 @@ class OpenAiResponsesChatClientTest {
     }
 
     static class SlowTool {
-        final long sleepMs;
-        int calls;
+        final CyclicBarrier barrier;
+        final AtomicInteger calls = new AtomicInteger();
+        final AtomicInteger inFlight = new AtomicInteger();
+        final AtomicInteger maxInFlight = new AtomicInteger();
 
-        SlowTool(long sleepMs) {
-            this.sleepMs = sleepMs;
+        SlowTool(CyclicBarrier barrier) {
+            this.barrier = barrier;
         }
 
-        @Tool(name = "search_memory", description = "Sleep then return ok")
-        public String searchMemory() {
-            calls++;
+        @Tool(name = "search_memory", description = "Wait at barrier then return ok")
+        public String searchMemory() throws Exception {
+            calls.incrementAndGet();
+            maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
             try {
-                Thread.sleep(sleepMs);
-            } catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
+                barrier.await(5, TimeUnit.SECONDS);
+            } finally {
+                inFlight.decrementAndGet();
             }
             return "ok";
         }
     }
 
     static class SlowCanvasTool {
-        final long sleepMs;
-        int calls;
+        final AtomicInteger calls = new AtomicInteger();
+        final AtomicInteger inFlight = new AtomicInteger();
+        final AtomicInteger maxInFlight = new AtomicInteger();
 
-        SlowCanvasTool(long sleepMs) {
-            this.sleepMs = sleepMs;
-        }
-
-        @Tool(name = "update_canvas", description = "Sleep then mutate canvas")
-        public String updateCanvas() {
-            calls++;
+        @Tool(name = "update_canvas", description = "Mutate canvas and track concurrency")
+        public String updateCanvas() throws InterruptedException {
+            calls.incrementAndGet();
+            maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
             try {
-                Thread.sleep(sleepMs);
-            } catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
+                Thread.sleep(20);
+            } finally {
+                inFlight.decrementAndGet();
             }
             return "ok";
         }
