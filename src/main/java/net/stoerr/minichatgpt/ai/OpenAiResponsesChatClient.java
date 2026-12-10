@@ -40,7 +40,6 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
     /** OpenAI-hosted sandboxed Python execution; the model writes and runs code itself. */
     static final ProgrammaticToolCallingTool PROGRAMMATIC_TOOL_CALLING = new ProgrammaticToolCallingTool("programmatic_tool_calling");
     private static final List<String> DIRECT_AND_PROGRAMMATIC = List.of("direct", "programmatic");
-    static final HostedShellTool HOSTED_SHELL = new HostedShellTool("shell", new ShellEnvironment("container_auto"));
     static final CodeInterpreterTool CODE_INTERPRETER = new CodeInterpreterTool("code_interpreter",
             new CodeInterpreterContainer("auto"));
     private final RestClient client;
@@ -77,7 +76,6 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
             }
         }
         tools.add(CODE_INTERPRETER);
-        tools.add(HOSTED_SHELL);
         if (!callbacks.isEmpty()) {
             tools.add(0, PROGRAMMATIC_TOOL_CALLING);
         }
@@ -237,8 +235,6 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
     record Reasoning(String effort) { }
     record CodeInterpreterTool(String type, CodeInterpreterContainer container) { }
     record CodeInterpreterContainer(String type) { }
-    record HostedShellTool(String type, ShellEnvironment environment) { }
-    record ShellEnvironment(String type) { }
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record FunctionTool(String type, String name, String description, JsonNode parameters, boolean strict,
             @JsonProperty("allowed_callers") List<String> allowedCallers) { }
