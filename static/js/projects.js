@@ -496,7 +496,8 @@ export function renderProjectList(projects = []) {
     return;
   }
   projects.forEach((project) => {
-    const item = document.createElement("button");
+    const item = document.createElement("a");
+    item.href = `/project/${encodeURIComponent(project.id)}`;
     item.className = "list-group-item list-group-item-action";
     if (project.id === state.selectedProjectId) {
       item.classList.add("active");
@@ -508,7 +509,14 @@ export function renderProjectList(projects = []) {
       </div>
       <div class="text-muted small">${escapeHtml(project.description || "No description")}</div>
     `;
-    item.onclick = () => selectProject(project.id);
+    // Plain left-click navigates in place; modifier/middle clicks open the real link.
+    item.addEventListener("click", (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      event.preventDefault();
+      selectProject(project.id, { push: true });
+    });
     selectors.projectList.appendChild(item);
   });
 }
