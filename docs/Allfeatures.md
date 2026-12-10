@@ -12,6 +12,7 @@ spaeter wiederfinden moechten.
 ## Projekte und Konversationen
 - Du legst Projekte an, um Themenbereiche zu trennen.
 - In jedem Projekt kannst du mehrere Konversationen starten, um einzelne Chat-Verlaeufe zu verwalten.
+- Neue Konversationen erhalten nach der ersten Antwort einen KI-generierten Titel (Summarizer-Modell, aus erster Nutzernachricht und Antwort). Schlaegt die Generierung fehl, bleibt der lokale Titel aus den ersten 5 Woertern der Nachricht.
 - Du kannst Konversationen umbenennen, loeschen, verschieben oder verdichten (Compact).
 - Die Konversationen in der Seitenleiste sind echte Links (`/project/&lt;id&gt;/chat/&lt;id&gt;`): Ein normaler
   Klick navigiert wie bisher in der Seite, waehrend ein Klick mit Modifikator (Cmd/Ctrl/Shift) oder die
