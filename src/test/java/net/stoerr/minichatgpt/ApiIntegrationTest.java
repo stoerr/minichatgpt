@@ -17,6 +17,7 @@ import net.stoerr.minichatgpt.ai.EmbeddingService;
 import net.stoerr.minichatgpt.ai.GenerationResult;
 import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import net.stoerr.minichatgpt.ai.SpeechTranscriptionService;
+import net.stoerr.minichatgpt.ai.TitleGenerator;
 import net.stoerr.minichatgpt.ai.TextToSpeechService;
 import net.stoerr.minichatgpt.dto.TokenUsage;
 import net.stoerr.minichatgpt.model.MemoryEntity;
@@ -830,6 +831,12 @@ class ApiIntegrationTest {
         @Primary
         DocumentSummarizer testDocumentSummarizer() {
             return text -> "LLM:" + (text == null ? "" : text.substring(0, Math.min(20, text.length())).replace('\n', ' '));
+        }
+
+        @Bean
+        @Primary
+        TitleGenerator testTitleGenerator() {
+            return (userMessage, assistantReply) -> null;
         }
 
         @Bean

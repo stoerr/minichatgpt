@@ -47,7 +47,7 @@ public class OpenAiResponsesSearchAgentClient implements SearchAgentClient {
         if (normalized.isEmpty()) {
             return "";
         }
-        var request = new SearchRequest(model, INSTRUCTIONS, normalized, List.of(new WebSearchTool("web_search"), OpenAiResponsesChatClient.CODE_INTERPRETER, OpenAiResponsesChatClient.HOSTED_SHELL), false);
+        var request = new SearchRequest(model, INSTRUCTIONS, normalized, List.of(new WebSearchTool("web_search"), OpenAiResponsesChatClient.CODE_INTERPRETER), false);
         String logKey = "search-agent-" + LOG_SEQUENCE.incrementAndGet();
         logging.write(logKey + "-request.json", mapper.valueToTree(request).toString());
         logging.logJson(ModelLoggingService.Type.SEARCH, mapper.valueToTree(new SearchLog(model, normalized, "request", null, null)).toString());

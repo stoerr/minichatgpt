@@ -6,6 +6,7 @@ import java.util.List;
 import net.stoerr.minichatgpt.ai.ChatClientFacade;
 import net.stoerr.minichatgpt.ai.ChatCompletionClientFactory;
 import net.stoerr.minichatgpt.ai.SearchAgentClient;
+import net.stoerr.minichatgpt.ai.TitleGenerator;
 import net.stoerr.minichatgpt.dto.ChatRequestDto;
 import net.stoerr.minichatgpt.dto.ChatResponseDto;
 import net.stoerr.minichatgpt.dto.TokenUsage;
@@ -34,6 +35,7 @@ public class ChatService {
     private final DocumentSearchService documentSearchService;
     private final SearchAgentClient searchAgentClient;
     private final TitleGenerationService titleGenerationService;
+    private final TitleGenerator titleGenerator;
     private final MemoryService memoryService;
     private final PromptAssemblyService promptAssemblyService;
     private final ToolExecutionService toolExecutionService;
@@ -49,6 +51,7 @@ public class ChatService {
             DocumentSearchService documentSearchService,
             SearchAgentClient searchAgentClient,
             TitleGenerationService titleGenerationService,
+            TitleGenerator titleGenerator,
             MemoryService memoryService,
             PromptAssemblyService promptAssemblyService,
             ToolExecutionService toolExecutionService,
@@ -63,6 +66,7 @@ public class ChatService {
         this.documentSearchService = documentSearchService;
         this.searchAgentClient = searchAgentClient;
         this.titleGenerationService = titleGenerationService;
+        this.titleGenerator = titleGenerator;
         this.memoryService = memoryService;
         this.promptAssemblyService = promptAssemblyService;
         this.toolExecutionService = toolExecutionService;
@@ -77,6 +81,7 @@ public class ChatService {
         if ((request.editFromIndex() != null || request.editMessageId() != null) && conversationId == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot edit a message in a new conversation");
         }
+        boolean isNewConversation = conversationId == null || conversationId.isBlank();
         ChatContext chatContext = prepareChatContext(request);
         ConversationEntity conversation = chatContext.conversation();
         ProjectEntity project = chatContext.project();
@@ -153,7 +158,22 @@ public class ChatService {
 
         conversationService.attachReplayItems(assistantMessage, generation.replayItems());
 
+        if (isNewConversation) {
+            applyGeneratedTitle(conversation.getId(), request.message(), reply);
+        }
+
         return buildResponse(conversation.getId(), reply, generation.usage(), canvasUpdateState);
+    }
+
+    /**
+     * Replaces the local fallback title of a new conversation with an LLM-generated one.
+     * Keeps the fallback title if generation yields nothing.
+     */
+    private void applyGeneratedTitle(String conversationId, String userMessage, String reply) {
+        String title = titleGenerator.generateTitle(userMessage, reply);
+        if (title != null && !title.isBlank()) {
+            conversationService.renameConversation(conversationId, title);
+        }
     }
 
     private ChatContext prepareChatContext(ChatRequestDto request) {

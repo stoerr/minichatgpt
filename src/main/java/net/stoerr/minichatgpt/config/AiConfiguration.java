@@ -13,6 +13,8 @@ import net.stoerr.minichatgpt.ai.SearchAgentClient;
 import net.stoerr.minichatgpt.ai.SpringAiChatClient;
 import net.stoerr.minichatgpt.ai.SpringAiDocumentSummarizer;
 import net.stoerr.minichatgpt.ai.SpringAiEmbeddingService;
+import net.stoerr.minichatgpt.ai.SpringAiTitleGenerator;
+import net.stoerr.minichatgpt.ai.TitleGenerator;
 import net.stoerr.minichatgpt.ai.SpeechTranscriptionService;
 import net.stoerr.minichatgpt.ai.TextToSpeechService;
 import net.stoerr.minichatgpt.service.ModelLoggingService;
@@ -120,6 +122,12 @@ public class AiConfiguration {
     @ConditionalOnMissingBean(DocumentSummarizer.class)
     DocumentSummarizer documentSummarizer(OpenAiChatModel openAiChatModel, MiniChatGptProperties properties) {
         return new SpringAiDocumentSummarizer(openAiChatModel, properties.chatSummarizerModel());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(TitleGenerator.class)
+    TitleGenerator titleGenerator(OpenAiChatModel openAiChatModel, MiniChatGptProperties properties) {
+        return new SpringAiTitleGenerator(openAiChatModel, properties.chatSummarizerModel());
     }
 
     @Bean
