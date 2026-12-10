@@ -89,6 +89,23 @@ export function showProjectView(projectId) {
   loadDocumentsForProject(projectId);
 }
 
+async function saveProjectName(project, name) {
+  const updated = await apiRequest(`/projects/${project.id}`, {
+    method: "PUT",
+    body: JSON.stringify({ name, description: project.description, notes: project.notes, system_prompt: project.system_prompt }),
+  });
+  const index = state.projects.findIndex((proj) => proj.id === updated.id);
+  if (index >= 0) {
+    state.projects[index] = updated;
+  }
+  renderProjectList(state.projects);
+  updateSelectedProjectLabel();
+  updateConversationProjectLabel();
+  showProjectView(updated.id);
+  selectors.projectHeaderTitle.textContent = updated.name;
+  logEvent(`Project renamed to "${updated.name}".`, "success");
+}
+
 async function renameProject() {
   if (!state.activeProjectId) {
     alert("Select a project to rename first.");
@@ -107,23 +124,61 @@ async function renameProject() {
     return;
   }
   try {
-    const updated = await apiRequest(`/projects/${state.activeProjectId}`, {
-      method: "PUT",
-      body: JSON.stringify({ name, description: project.description, notes: project.notes, system_prompt: project.system_prompt }),
-    });
-    const index = state.projects.findIndex((proj) => proj.id === updated.id);
-    if (index >= 0) {
-      state.projects[index] = updated;
-    }
-    renderProjectList(state.projects);
-    updateSelectedProjectLabel();
-    updateConversationProjectLabel();
-    showProjectView(updated.id);
-    selectors.projectHeaderTitle.textContent = updated.name;
-    logEvent(`Project renamed to "${updated.name}".`, "success");
+    await saveProjectName(project, name);
   } catch (error) {
     alertAndLogError(error, "Failed to rename project");
   }
+}
+
+// Click on the project title turns it into an input in place: Enter saves, Esc or blur cancels.
+function startInlineProjectRename() {
+  const title = selectors.projectHeaderTitle;
+  const project = getProjectById(state.activeProjectId);
+  if (!title || !project || title.querySelector("input")) return;
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "form-control form-control-sm";
+  input.value = project.name;
+  input.maxLength = 200;
+  input.setAttribute("aria-label", "Project name");
+  title.textContent = "";
+  title.appendChild(input);
+  input.focus();
+  input.select();
+
+  let finished = false;
+  const cancel = () => {
+    if (finished) return;
+    finished = true;
+    title.textContent = project.name;
+  };
+  const save = async () => {
+    if (finished) return;
+    const name = input.value.trim();
+    if (!name || name === project.name) {
+      cancel();
+      return;
+    }
+    finished = true;
+    try {
+      await saveProjectName(project, name);
+    } catch (error) {
+      title.textContent = project.name;
+      alertAndLogError(error, "Failed to rename project");
+    }
+  };
+
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      save();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      cancel();
+    }
+  });
+  input.addEventListener("blur", cancel);
 }
 
 function populateProjectForm(project) {
@@ -607,6 +662,10 @@ export function registerProjectEvents() {
   selectors.projectForm?.addEventListener("submit", handleProjectFormSubmit);
   selectors.uploadDocumentBtn?.addEventListener("click", handleDocumentUpload);
   selectors.renameProjectBtn?.addEventListener("click", renameProject);
+  selectors.projectHeaderTitle?.addEventListener("click", startInlineProjectRename);
+  selectors.projectHeaderTitle?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") startInlineProjectRename();
+  });
   selectors.deleteProjectBtn?.addEventListener("click", deleteActiveProject);
   selectors.copyProjectIdBtn?.addEventListener("click", copyProjectId);
   selectors.closeProjectViewBtn?.addEventListener("click", () => {

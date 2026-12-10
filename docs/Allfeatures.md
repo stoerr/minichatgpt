@@ -24,6 +24,10 @@ spaeter wiederfinden moechten.
 ## Chatten und Verlauf
 - Im Chatfenster siehst du Nachrichten in chronologischer Reihenfolge.
 - Du kannst neue Nachrichten senden und bestehende Verlaeufe weiterfuehren.
+- Jede Nachricht hat ein "⤢"-Icon (Maximieren): Es laedt die Nachricht in das Chat-Eingabefeld zum
+  Bearbeiten und oeffnet dieses als bildschirmfuellende Textarea (Absenden erzeugt wie beim
+  Bleistift-Icon einen neuen Zweig). Bei Assistenten-Nachrichten, die als Markdown gerendert werden,
+  wechselt ein Doppelklick in den Bearbeitungsmodus.
 - Eine fruehere Nutzernachricht kann per Bleistift-Icon (✎) bearbeitet und mit "Send" erneut
   eingereicht werden; das erzeugt einen neuen Zweig (Branch) in der Konversation. Auch ein
   Assistenten-Beitrag kann so bearbeitet werden: Der bearbeitete Text wird als Assistenten-Nachricht
@@ -46,6 +50,7 @@ spaeter wiederfinden moechten.
 - Ein Such-Agent kann optional zugeschaltet werden (Schalter im Eingabebereich).
   Sein Ergebnis-Dialog rendert Frage und Antwort als Markdown (mit hervorgehobenen
   Code-Bloecken und Listen).
+- OpenAI-Responses-Reasoning bleibt ueber Nutzer-Turns erhalten: Die verschluesselten Reasoning-Items der letzten Antwortrunde werden gespeichert und vor der Assistenten-Antwort wieder in den Kontext gesendet (nur fuer neue Nachrichten; bearbeitete Antworten verwerfen sie).
 - Mehrere **read-only** Tool-Aufrufe innerhalb einer einzigen Modell-Runde werden parallel und threadsafe ausgefuehrt (z. B. mehrere gleichzeitige `ask_search_agent`-Websuchen): Die Aufrufe einer Runde entstehen atomar auf demselben Konversationsstand und sind daher unabhaengig voneinander. Ergebnisse werden in der urspruenglichen Aufruf-Reihenfolge zurueckgereiht, damit der Eingabestrom deterministisch bleibt; `search_tool_runs` wird threadsafe gesammelt. Zustandsaendernde Tools (`update_canvas`, `save_memory`) laufen weiterhin serial, damit ihre gemeinsamen Schreibzugriffe sich nie ueberlappen. Ueber Runden hinweg (Folge-Tools, die auf Vorergebnissen aufbauen) bleibt die Ausfuehrung weiterhin serial, da diese sich aufeinander beziehen. Nur der OpenAI-Responses-Pfad ist parallelisiert; der Spring-AI-Chat-Completions-Pfad bleibt faktisch serial.
 - Gesendet wird ueber den Send-Button oder per Umschalt+Enter; die Enter-Taste allein fuegt eine neue Zeile ein und sendet nicht.
 - Der Chat ist nicht horizontal verschiebbar: Die Nachrichten-Blöcke passen sich der Panel-Breite an; lange Code-Zeilen scrollen innerhalb des Blocks. Tabellen (auch in KI-Agenten-Popovers und der Suchagent-Antwort) werden auf die Seitenbreite begrenzt: Ihre Zellinhalte brechen um, sodass schmale Tabellen auf die verfuegbare Breite schrumpfen; nur falls der Inhalt nicht teilbar ist, scrollt die Tabelle horizontal innerhalb des Blocks.
@@ -210,6 +215,11 @@ spaeter wiederfinden moechten.
   "Restore"-Button angezeigt. "Restore" speichert zunaechst den aktuellen Arbeitsstand implizit als neue
   Version (so geht nichts verloren) und setzt den Canvas dann auf die gewaehlte Version zurueck (und speichert
   sie direkt, ohne als ungespeichert zu markieren); ein "Clear history"-Button leert die Versionsliste.
+  Jeder Eintrag kann ein Textlabel erhalten: Doppelklick auf das Label oeffnet ein Eingabefeld, Enter speichert,
+  Esc (oder Verlassen des Feldes) verwirft die Aenderung. Ein leeres Label entfernt die Beschriftung.
+- Beim Oeffnen einer Konversation werden Canvas-Historie-Eintraege aelter als `CANVAS_HISTORY_PURGE_AFTER_DAYS`
+  (Standard 30 Tage) geloescht, aber nur, wenn die Konversation mehr als `CANVAS_HISTORY_PURGE_MIN_ENTRIES`
+  (Standard 50) Eintraege hat. Der neueste Eintrag bleibt immer erhalten; gelabelte Eintraege werden ebenfalls geloescht.
   Eine neue Version wird bei eigenen Bearbeitungen erzeugt, sobald die letzte Aenderung min. 20 s
   zurueckliegt (KI-Aenderungen erzeugen immer eine neue Version).
 - Arbeitet dasselbe Chat/Canvas in mehreren Sitzungen, werden fremde Aenderungen beim Speichern nicht

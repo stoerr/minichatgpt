@@ -38,6 +38,16 @@ erDiagram
         timestamp updated_at
     }
 
+    CANVAS_VERSIONS {
+        bigint id PK
+        string conversation_id FK
+        int version
+        string canvas_markdown
+        string updated_by
+        timestamp created_at
+        string label "nullable, max 200, user-given"
+    }
+
     messages {
         bigint id PK
         string conversation_id FK
@@ -46,6 +56,7 @@ erDiagram
         string role
         string content
         string metadata
+        string reasoning_items
         string tool_calls
         string tool_call_id
         string tool_name

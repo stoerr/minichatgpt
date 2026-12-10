@@ -16,6 +16,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import net.stoerr.minichatgpt.dto.TokenUsage;
 import net.stoerr.minichatgpt.service.ModelLoggingService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -29,6 +31,9 @@ import org.springframework.web.client.RestClient;
 public class OpenAiResponsesChatClient implements ChatClientFacade {
 
     private static final int MAX_TOOL_ROUNDS = 16;
+    /** Assistant message property holding the JSON array of replayable Responses output items (reasoning state). */
+    public static final String REPLAY_OUTPUT_ITEMS = "responses_output_items";
+    private static final Logger LOG = LoggerFactory.getLogger(OpenAiResponsesChatClient.class);
     /** Tools that are read-only and safe to run concurrently with their siblings within a single round. */
     private static final java.util.Set<String> PARALLEL_SAFE_TOOLS = java.util.Set.of(
             "ask_search_agent", "search_documentstore", "search_memory", "current_datetime");
@@ -94,11 +99,13 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
                 throw new IllegalStateException("OpenAI Responses returned no output array");
             }
             List<JsonNode> calls = new ArrayList<>();
+            List<JsonNode> roundItems = new ArrayList<>();
             StringBuilder answer = new StringBuilder();
             boolean programRan = false;
             for (JsonNode item : output) {
                 // Preserve all output items, including opaque/encrypted reasoning, for the next tool round.
                 input.add(item);
+                roundItems.add(item);
                 switch (item.path("type").asText()) {
                     case "function_call" -> calls.add(item);
                     case "program", "program_output" -> programRan = true;
@@ -116,7 +123,10 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
             }
             if (calls.isEmpty()) {
                 if (!answer.isEmpty()) {
-                    return new GenerationResult(answer.toString(), TokenUsage.fromResponsesUsage(response.path("usage")));
+                    // Reasoning items must be replayed together with the message they belong to, so keep the final round.
+                    List<JsonNode> replay = roundItems.stream().anyMatch(item -> "reasoning".equals(item.path("type").asText()))
+                            ? roundItems : List.of();
+                    return new GenerationResult(answer.toString(), TokenUsage.fromResponsesUsage(response.path("usage")), replay);
                 }
                 // Programmatic tool calls ran server-side without a client-visible function call; let the model continue.
                 if (!programRan) {
@@ -189,7 +199,10 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
                     input.add(mapper.valueToTree(new FunctionOutput("function_call_output", response.id(), response.responseData(), null)));
                 }
             } else {
-                if (StringUtils.hasText(message.getText())) {
+                List<JsonNode> replay = message instanceof AssistantMessage assistant ? replayItems(assistant) : List.of();
+                if (!replay.isEmpty()) {
+                    input.addAll(replay);
+                } else if (StringUtils.hasText(message.getText())) {
                     input.add(mapper.valueToTree(new InputMessage(message.getMessageType().getValue(), message.getText())));
                 }
                 if (message instanceof AssistantMessage assistant) {
@@ -200,6 +213,22 @@ public class OpenAiResponsesChatClient implements ChatClientFacade {
             }
         }
         return input;
+    }
+
+    /** Stored output items of an earlier assistant turn; empty when none were kept or they cannot be read. */
+    private List<JsonNode> replayItems(AssistantMessage assistant) {
+        Object stored = assistant.getMetadata().get(REPLAY_OUTPUT_ITEMS);
+        if (!(stored instanceof String json) || !StringUtils.hasText(json)) {
+            return List.of();
+        }
+        try {
+            List<JsonNode> items = new ArrayList<>();
+            mapper.readTree(json).forEach(items::add);
+            return items;
+        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+            LOG.error("Ignoring unreadable stored reasoning items", exception);
+            return List.of();
+        }
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

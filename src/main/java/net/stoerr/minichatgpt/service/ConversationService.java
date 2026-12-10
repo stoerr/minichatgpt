@@ -17,6 +17,8 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import com.fasterxml.jackson.databind.JsonNode;
+import net.stoerr.minichatgpt.config.MiniChatGptProperties;
 import net.stoerr.minichatgpt.model.CanvasVersionEntity;
 import net.stoerr.minichatgpt.model.ConversationEntity;
 import net.stoerr.minichatgpt.model.MemoryScope;
@@ -41,6 +43,7 @@ public class ConversationService {
     private final ProjectService projectService;
     private final CanvasVersionRepository canvasVersionRepository;
     private final Clock clock;
+    private final MiniChatGptProperties properties;
 
     /**
      * A user (non-AI) canvas edit only becomes a version point once this much time has passed since
@@ -57,13 +60,35 @@ public class ConversationService {
             MessageRepository messageRepository,
             ProjectService projectService,
             CanvasVersionRepository canvasVersionRepository,
-            Clock clock
+            Clock clock,
+            MiniChatGptProperties properties
     ) {
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.projectService = projectService;
         this.canvasVersionRepository = canvasVersionRepository;
         this.clock = clock;
+        this.properties = properties;
+    }
+
+    /**
+     * Purges canvas history entries older than the configured retention, but only while the chat has more
+     * than the configured number of entries. The newest entry is always kept. Returns the number deleted.
+     */
+    @Transactional
+    public int purgeExpiredCanvasVersions(String conversationId) {
+        MiniChatGptProperties.CanvasHistory settings = properties.getCanvasHistory();
+        if (canvasVersionRepository.countByConversationId(conversationId) <= settings.getPurgeMinEntries()) {
+            return 0;
+        }
+        Instant cutoff = Instant.now(clock).minus(Duration.ofDays(settings.getPurgeAfterDays()));
+        List<CanvasVersionEntity> expired = canvasVersionRepository
+                .findByConversationIdOrderByVersionDesc(conversationId).stream()
+                .skip(1)
+                .filter(version -> version.getCreatedAt().isBefore(cutoff))
+                .toList();
+        canvasVersionRepository.deleteAll(expired);
+        return expired.size();
     }
 
     @Transactional(readOnly = true)
@@ -160,6 +185,7 @@ public class ConversationService {
             duplicateMessage.setRole(sourceMessage.getRole());
             duplicateMessage.setContent(sourceMessage.getContent());
             duplicateMessage.setMetadata(sourceMessage.getMetadata());
+            duplicateMessage.setReasoningItems(sourceMessage.getReasoningItems());
             duplicateMessage.setToolCalls(sourceMessage.getToolCalls());
             duplicateMessage.setToolCallId(sourceMessage.getToolCallId());
             duplicateMessage.setToolName(sourceMessage.getToolName());
@@ -400,6 +426,14 @@ public class ConversationService {
         }
         String updatedBy = versionEntity.getUpdatedBy().startsWith("ai:") ? "ai:restore" : "user";
         return updateCanvasForceNewVersion(conversationId, versionEntity.getCanvasMarkdown(), updatedBy);
+    }
+
+    /** Sets or clears (null/blank) the user label of a recorded canvas version. */
+    @Transactional
+    public CanvasVersionEntity updateCanvasVersionLabel(String conversationId, int version, String label) {
+        CanvasVersionEntity entity = getCanvasVersionOrThrow(conversationId, version);
+        entity.setLabel(label == null || label.isBlank() ? null : label.trim());
+        return canvasVersionRepository.save(entity);
     }
 
     @Transactional
@@ -672,6 +706,16 @@ public class ConversationService {
             messageRepository.save(edited);
         }
         return edited;
+    }
+
+    /** Stores the replayable output items of a generated assistant message; no-op when there are none. */
+    @Transactional
+    public void attachReplayItems(MessageEntity message, List<JsonNode> replayItems) {
+        if (replayItems == null || replayItems.isEmpty()) {
+            return;
+        }
+        message.setReasoningItems(JsonSupport.write(replayItems));
+        messageRepository.save(message);
     }
 
     public record BranchInfo(int branchIndex, int branchCount, Long branchPrevId, Long branchNextId) { }

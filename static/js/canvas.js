@@ -1069,7 +1069,13 @@ function renderCanvasHistory(versions) {
     restoreBtn.title = "Replace the current canvas with this version";
     actions.append(previewBtn, restoreBtn);
 
-    header.append(title, by, actions);
+    const labelEl = document.createElement("span");
+    labelEl.className = "small canvas-history-label";
+    labelEl.title = "Double-click to edit the label";
+    renderCanvasVersionLabel(labelEl, version.label);
+    labelEl.addEventListener("dblclick", () => startCanvasVersionLabelEdit(version, labelEl));
+
+    header.append(title, labelEl, by, actions);
     card.appendChild(header);
 
     const body = document.createElement("div");
@@ -1087,6 +1093,75 @@ function renderCanvasHistory(versions) {
 
     list.appendChild(card);
   });
+}
+
+function renderCanvasVersionLabel(labelEl, label) {
+  if (label) {
+    labelEl.textContent = label;
+    labelEl.classList.remove("text-muted", "fst-italic");
+  } else {
+    labelEl.textContent = "(double-click to label)";
+    labelEl.classList.add("text-muted", "fst-italic");
+  }
+}
+
+function startCanvasVersionLabelEdit(version, labelEl) {
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "form-control form-control-sm canvas-history-label-input";
+  input.maxLength = 200;
+  input.placeholder = "Label";
+  input.value = version.label || "";
+  labelEl.replaceWith(input);
+  input.focus();
+  input.select();
+
+  let saving = false;
+  let finished = false;
+  const finish = () => {
+    finished = true;
+    if (input.isConnected) {
+      input.replaceWith(labelEl);
+    }
+  };
+  const cancel = () => {
+    if (!saving && !finished) {
+      finish();
+    }
+  };
+  const save = async () => {
+    if (saving || finished) {
+      return;
+    }
+    const label = input.value.trim();
+    if (label === (version.label || "")) {
+      cancel();
+      return;
+    }
+    saving = true;
+    try {
+      const updated = await apiRequest(
+        `/conversations/${state.conversationId}/canvas/versions/${version.version}/label`,
+        { method: "PUT", body: JSON.stringify({ label }) }
+      );
+      version.label = updated.label || null;
+    } catch (error) {
+      alertAndLogError(error, "Failed to save canvas history label");
+    } finally {
+      renderCanvasVersionLabel(labelEl, version.label);
+      finish();
+    }
+  };
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      save();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      cancel();
+    }
+  });
+  input.addEventListener("blur", cancel);
 }
 
 async function restoreCanvasVersion(version) {

@@ -30,6 +30,7 @@ public class MiniChatGptProperties {
     private final OpenAi openai = new OpenAi();
     private final Anthropic anthropic = new Anthropic();
     private final Logging logging = new Logging();
+    private final CanvasHistory canvasHistory = new CanvasHistory();
     private String provider = "openai";
 
     public Server getServer() {
@@ -38,6 +39,10 @@ public class MiniChatGptProperties {
 
     public Logging getLogging() {
         return logging;
+    }
+
+    public CanvasHistory getCanvasHistory() {
+        return canvasHistory;
     }
 
     public Auth getAuth() {
@@ -217,6 +222,30 @@ public class MiniChatGptProperties {
      * Per-request-type booleans that, when {@code true}, write the request and response
      * payloads of that model call as a single JSON line to the application log.
      */
+    /** Retention of canvas history entries; expired entries are purged when a chat is opened. */
+    public static class CanvasHistory {
+        /** Entries older than this many days are purged. */
+        private int purgeAfterDays = 30;
+        /** Purging only happens while the chat has more than this many canvas history entries. */
+        private int purgeMinEntries = 50;
+
+        public int getPurgeAfterDays() {
+            return purgeAfterDays;
+        }
+
+        public void setPurgeAfterDays(int purgeAfterDays) {
+            this.purgeAfterDays = purgeAfterDays;
+        }
+
+        public int getPurgeMinEntries() {
+            return purgeMinEntries;
+        }
+
+        public void setPurgeMinEntries(int purgeMinEntries) {
+            this.purgeMinEntries = purgeMinEntries;
+        }
+    }
+
     public static class Logging {
         private boolean chat;
         private boolean agent;
