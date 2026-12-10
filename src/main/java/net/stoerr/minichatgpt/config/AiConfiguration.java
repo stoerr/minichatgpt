@@ -120,14 +120,26 @@ public class AiConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(DocumentSummarizer.class)
-    DocumentSummarizer documentSummarizer(OpenAiChatModel openAiChatModel, MiniChatGptProperties properties) {
-        return new SpringAiDocumentSummarizer(openAiChatModel, properties.chatSummarizerModel());
+    DocumentSummarizer documentSummarizer(@org.springframework.beans.factory.annotation.Qualifier("openAiChatApi") OpenAiApi openAiChatApi,
+            MiniChatGptProperties properties, ObservationRegistry observationRegistry) {
+        return new SpringAiDocumentSummarizer(plainChatModel(openAiChatApi, observationRegistry), properties.chatSummarizerModel());
     }
 
     @Bean
     @ConditionalOnMissingBean(TitleGenerator.class)
-    TitleGenerator titleGenerator(OpenAiChatModel openAiChatModel, MiniChatGptProperties properties) {
-        return new SpringAiTitleGenerator(openAiChatModel, properties.chatSummarizerModel());
+    TitleGenerator titleGenerator(@org.springframework.beans.factory.annotation.Qualifier("openAiChatApi") OpenAiApi openAiChatApi,
+            MiniChatGptProperties properties, ObservationRegistry observationRegistry) {
+        return new SpringAiTitleGenerator(plainChatModel(openAiChatApi, observationRegistry), properties.chatSummarizerModel());
+    }
+
+    /**
+     * Chat model for single-shot auxiliary calls (summaries, titles). Deliberately without the main chat model's
+     * tool defaults: OpenAI rejects {@code parallel_tool_calls} when no tools are sent.
+     */
+    private static OpenAiChatModel plainChatModel(OpenAiApi openAiChatApi, ObservationRegistry observationRegistry) {
+        return new OpenAiChatModel(openAiChatApi, OpenAiChatOptions.builder().build(),
+                org.springframework.ai.model.tool.ToolCallingManager.builder().build(),
+                org.springframework.ai.retry.RetryUtils.DEFAULT_RETRY_TEMPLATE, observationRegistry);
     }
 
     @Bean
