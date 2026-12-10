@@ -1573,7 +1573,7 @@ export async function selectConversation(conversationId, { push = false } = {}) 
     state.activeProjectId = null;
     selectors.title.textContent = convo.title;
     selectors.lastUpdated.textContent = `Updated ${new Date(convo.updated_at).toLocaleString()}`;
-    renderMessages(convo.messages, { scrollToStart: true });
+    renderMessages(convo.messages, { scrollToStart: true, scrollTargetRole: "user" });
     loadCanvasFromConversation(convo);
     updateConversationProjectLabel();
     await loadConversations();

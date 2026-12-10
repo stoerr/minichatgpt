@@ -678,7 +678,7 @@ export function registerProjectEvents() {
   setupPromptRenderedView();
   setupMaximizeEditor(selectors.maximizeProjectPromptBtn, selectors.projectPromptInput, {
     title: "Project system prompt",
-    viewMode: () => false,
+    viewMode: () => !selectors.projectPromptView.hidden,
     renderView: markdownToSafeHtml,
     onClose: renderProjectPromptView,
   });
@@ -708,9 +708,14 @@ function setupPromptRenderedView() {
   if (!view || !input || view.dataset.wired) return;
   view.dataset.wired = "1";
   view.addEventListener("dblclick", () => {
+    // keep the user's chosen size when switching
+    if (view.offsetHeight) input.style.height = `${view.offsetHeight}px`;
     view.hidden = true;
     input.hidden = false;
     input.focus();
   });
-  input.addEventListener("blur", renderProjectPromptView);
+  input.addEventListener("blur", () => {
+    if (input.offsetHeight) view.style.height = `${input.offsetHeight}px`;
+    renderProjectPromptView();
+  });
 }
