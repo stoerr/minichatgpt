@@ -115,7 +115,6 @@ function renderAgentsBar() {
     : selectors.agentsBar;
   if (!nextBar) return;
 
-  const hasConversation = !!state.conversationId;
   const projectId = activeProjectId();
 
   disposeActivePopover();
@@ -143,9 +142,10 @@ function renderAgentsBar() {
     return;
   }
 
-  // Per-conversation chat provider override (default = use the global setting).
-  // Only meaningful inside a conversation; sits directly after the project label.
-  if (hasConversation) {
+  // Chat provider override (default = use the global setting). Shown for existing
+  // conversations and for a new one (value applied and saved with its first message).
+  // Sits directly after the project label.
+  {
     const providerLabel = document.createElement("span");
     providerLabel.className = "agents-bar-label";
     providerLabel.textContent = "Provider";
@@ -153,8 +153,9 @@ function renderAgentsBar() {
 
     const providerSelect = document.createElement("select");
     providerSelect.className = "form-select form-select-sm agents-bar-provider";
-    providerSelect.title =
-      "Chat provider for this conversation (default = global setting)";
+    providerSelect.title = state.conversationId
+      ? "Chat provider for this conversation (default = global setting)"
+      : "Chat provider for the new conversation (default = global setting)";
     const options = [
       { value: "", label: "Default" },
       { value: "openai", label: "OpenAI" },
@@ -214,7 +215,7 @@ function renderAgentsBar() {
       btn.className = "btn btn-sm btn-outline-secondary";
       btn.disabled = true;
       btn.title = `${def.name}: analyzing…`;
-      btn.textContent = def.icon;
+      btn.replaceChildren(createSpinningAgentIcon(def));
     } else if (agentHasChat(def)) {
       // A chat exists. Only a substantial tip (>5 chars) is highlighted as
       // "active"; shorter replies keep a neutral look but still open the
@@ -317,6 +318,21 @@ function showAgentChat(def, btn) {
     animation: false,
     placement: "bottom",
     html: true,
+    // Popper rewrites position/transform on every update (scroll, resize,
+    // content change), which moved the popover off-viewport after our clamp.
+    // An afterWrite modifier re-pins it after each Popper write.
+    popperConfig: (defaultConfig) => ({
+      ...defaultConfig,
+      modifiers: [
+        ...(defaultConfig.modifiers || []),
+        {
+          name: "agentChatViewport",
+          enabled: true,
+          phase: "afterWrite",
+          fn: ({ state }) => pinAgentChatToViewport(state.elements.popper),
+        },
+      ],
+    }),
   });
   activePopover.show();
   // Custom header: agent label on the left, a close ("×") button on the right.
@@ -335,7 +351,8 @@ function showAgentChat(def, btn) {
     // thread (dropping the previous assistant reply), keeping the thread open.
     const rerunBtn = document.createElement("button");
     rerunBtn.type = "button";
-    rerunBtn.className = "btn btn-sm btn-outline-secondary agent-chat-rerun-all";
+    rerunBtn.className =
+      "btn btn-sm btn-outline-secondary agent-chat-rerun-all";
     rerunBtn.textContent = "↻ rerun";
     rerunBtn.title = "Re-run this agent with the current conversation context";
     rerunBtn.addEventListener("click", () => {
@@ -432,24 +449,32 @@ function clampPopoverToViewport(popover) {
   if (typeof popover._getTipElement !== "function") return;
   const tipEl = popover._getTipElement();
   if (!tipEl) return;
+  pinAgentChatToViewport(tipEl);
+  showAgentBackdrop();
+}
+
+// Fixed geometry for the agent-chat popover. Called after every Popper write
+// (see popperConfig in showAgentChat), so Popper's absolute position and
+// translate transform cannot push the dialog below the viewport.
+function pinAgentChatToViewport(tipEl) {
+  if (!tipEl) return;
   const MARGIN = 8;
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
   // Width: fill the viewport minus margin on left/right.
-  const width = Math.max(vw - 2 * MARGIN, 2 * MARGIN);
+  const width = Math.max(window.innerWidth - 2 * MARGIN, 2 * MARGIN);
 
   tipEl.classList.add("agent-chat-modal");
   tipEl.style.position = "fixed";
+  tipEl.style.inset = "auto";
+  tipEl.style.transform = "none";
+  tipEl.style.margin = "0";
   tipEl.style.top = `${MARGIN}px`;
   tipEl.style.left = `${MARGIN}px`;
   tipEl.style.width = `${width}px`;
   tipEl.style.maxWidth = `${width}px`;
   // Don't set height/maxHeight here — let the CSS max-height constrain it.
   // This ensures the header + body + input all fit within the viewport.
-  delete tipEl.style.height;
-  delete tipEl.style.maxHeight;
-
-  showAgentBackdrop();
+  tipEl.style.height = "";
+  tipEl.style.maxHeight = "";
 }
 
 // A single dark overlay behind the agent dialog, kept in the DOM for the
@@ -532,6 +557,14 @@ function buildAgentChatContent(def) {
 // Update just one agent button in place to reflect its current state, without
 // rebuilding the whole bar. Used while an agent runs so the open chat popover
 // (anchored to the button) survives the re-render instead of being disposed.
+// Icon span that rotates while the agent is computing.
+function createSpinningAgentIcon(def) {
+  const icon = document.createElement("span");
+  icon.className = "agent-icon-spin";
+  icon.textContent = def.icon;
+  return icon;
+}
+
 function updateAgentButton(def) {
   const btn = agentButtons[def.id];
   if (!btn) return;
@@ -555,6 +588,7 @@ function updateAgentButton(def) {
       : "btn btn-sm btn-outline-secondary";
     btn.disabled = true;
     btn.title = `${def.name}: analyzing…`;
+    btn.replaceChildren(createSpinningAgentIcon(def));
   } else if (agentHasChat(def)) {
     btn.className = agentHasTip(def)
       ? "btn btn-sm btn-warning fw-bold"
