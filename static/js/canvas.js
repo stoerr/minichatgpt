@@ -11,6 +11,7 @@ const CANVAS_ENABLED_KEY = "minichatgpt_canvas_enabled";
 const CANVAS_AI_EDIT_KEY = "minichatgpt_canvas_ai_edit";
 const CANVAS_WIDTH_KEY = "minichatgpt_canvas_width";
 const CANVAS_SAVE_DELAY_MS = 600;
+const CANVAS_MAX_LENGTH = 200000;
 
 let canvasDirty = false;
 // Height model: the canvas starts at 75% of the viewport on desktop, or one full
@@ -784,7 +785,10 @@ function scheduleCanvasSave() {
 
 function handleCanvasInput() {
   if (!selectors.canvasEditor) return;
-  state.canvasMarkdown = selectors.canvasEditor.value;
+  state.canvasMarkdown = selectors.canvasEditor.value.slice(0, CANVAS_MAX_LENGTH);
+  if (state.canvasMarkdown.length !== selectors.canvasEditor.value.length) {
+    selectors.canvasEditor.value = state.canvasMarkdown;
+  }
   state.canvasUndoMarkdown = null;
   state.canvasRedoMarkdown = null;
   updateUndoButton();

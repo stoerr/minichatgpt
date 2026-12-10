@@ -1860,3 +1860,15 @@ main.container-fluid {
 .agent-prompt-cell textarea {
   resize: none;
 }
+
+/* Search agent result dialog: 90% of the window */
+.search-agent-modal-dialog {
+  width: 90vw;
+  max-width: 90vw;
+  height: 90vh;
+  margin: 5vh auto;
+}
+
+.search-agent-modal-dialog .modal-content {
+  height: 100%;
+}
