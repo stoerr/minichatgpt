@@ -5,6 +5,7 @@ import { state } from "./state.js";
 import { escapeHtml, formatBytes, truncateContent } from "./utils.js";
 import { updateUrl } from "./router.js";
 import { setupMaximizeEditor } from "./maximize-editor.js";
+import { markdownToSafeHtml } from "./chat.js";
 import { refreshAgentsBar } from "./agents.js";
 
 let projectSelectionHandler = null;
@@ -186,6 +187,7 @@ function populateProjectForm(project) {
   selectors.projectDescriptionInput.value = project?.description || "";
   selectors.projectNotesInput.value = project?.notes || "";
   selectors.projectPromptInput.value = project?.system_prompt || "";
+  renderProjectPromptView();
   if (!project) {
     if (selectors.projectViewHint) {
       selectors.projectViewHint.textContent = "Select a project to edit its details.";
@@ -198,6 +200,7 @@ export function clearProjectForm() {
   selectors.projectDescriptionInput.value = "";
   selectors.projectNotesInput.value = "";
   selectors.projectPromptInput.value = "";
+  renderProjectPromptView();
   if (selectors.projectViewHint) {
     selectors.projectViewHint.textContent = "Select a project to edit its details.";
   }
@@ -672,7 +675,42 @@ export function registerProjectEvents() {
     state.activeProjectId = null;
     showConversationView();
   });
+  setupPromptRenderedView();
   setupMaximizeEditor(selectors.maximizeProjectPromptBtn, selectors.projectPromptInput, {
     title: "Project system prompt",
+    viewMode: () => false,
+    renderView: markdownToSafeHtml,
+    onClose: renderProjectPromptView,
   });
+}
+
+// System prompt shows as rendered markdown when it has content; double-click switches to the textarea,
+// blur switches back. An empty prompt always shows the textarea (its placeholder is the affordance).
+function renderProjectPromptView() {
+  const input = selectors.projectPromptInput;
+  const view = selectors.projectPromptView;
+  if (!input || !view) return;
+  const text = input.value;
+  if (!text.trim()) {
+    view.hidden = true;
+    view.innerHTML = "";
+    input.hidden = false;
+    return;
+  }
+  view.innerHTML = markdownToSafeHtml(text);
+  view.hidden = false;
+  input.hidden = true;
+}
+
+function setupPromptRenderedView() {
+  const view = selectors.projectPromptView;
+  const input = selectors.projectPromptInput;
+  if (!view || !input || view.dataset.wired) return;
+  view.dataset.wired = "1";
+  view.addEventListener("dblclick", () => {
+    view.hidden = true;
+    input.hidden = false;
+    input.focus();
+  });
+  input.addEventListener("blur", renderProjectPromptView);
 }
