@@ -388,6 +388,7 @@
                       class="form-control canvas-editor"
                       id="canvasEditor"
                       rows="18"
+                      maxlength="200000"
                       placeholder="Start your canvas here..."
                       aria-label="Edit canvas as Markdown"
                     ></textarea>
@@ -536,6 +537,7 @@
                       class="form-control"
                       id="projectDescriptionInput"
                       rows="3"
+                      maxlength="2000"
                       placeholder="How do you plan to use this project?"
                     ></textarea>
                   </div>
@@ -545,6 +547,7 @@
                       class="form-control"
                       id="projectNotesInput"
                       rows="10"
+                      maxlength="4000"
                       placeholder="Add notes for this project."
                     ></textarea>
                   </div>
@@ -563,6 +566,7 @@
                       class="form-control"
                       id="projectPromptInput"
                       rows="4"
+                      maxlength="10000"
                       placeholder="Set custom instructions for this project's conversations."
                     ></textarea>
                   </div>
@@ -728,6 +732,7 @@
                   class="form-control"
                   id="speechSystemPromptInput"
                   rows="4"
+                  maxlength="4000"
                   placeholder="Add extra guidance to apply whenever speech playback is active."
                 ></textarea>
                 <small class="text-muted"
@@ -1065,7 +1070,7 @@
     </div>
 
     <div class="modal fade" id="searchAgentModal" tabindex="-1" aria-labelledby="searchAgentModalLabel" aria-hidden="true">
-      <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable search-agent-modal-dialog">
         <div class="modal-content">
           <div class="modal-header">
             <h5 class="modal-title" id="searchAgentModalLabel">Search Agent Result</h5>

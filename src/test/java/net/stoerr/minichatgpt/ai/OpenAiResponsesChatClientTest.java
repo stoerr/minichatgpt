@@ -47,9 +47,11 @@ class OpenAiResponsesChatClientTest {
                 .andExpect(jsonPath("$.include[0]").value("reasoning.encrypted_content"))
                 .andExpect(jsonPath("$.input[0].role").value("system"))
                 .andExpect(jsonPath("$.input[1].role").value("user"))
-                .andExpect(jsonPath("$.tools[0].name").value("count"))
-                .andExpect(jsonPath("$.tools[0].strict").value(false))
-                .andExpect(jsonPath("$.tools[0].parameters.type").value("object"))
+                .andExpect(jsonPath("$.tools[0].type").value("programmatic_tool_calling"))
+                .andExpect(jsonPath("$.tools[1].name").value("count"))
+                .andExpect(jsonPath("$.tools[1].strict").value(false))
+                .andExpect(jsonPath("$.tools[1].allowed_callers[1]").value("programmatic"))
+                .andExpect(jsonPath("$.tools[1].parameters.type").value("object"))
                 .andRespond(withSuccess("""
                         {"status":"completed","output":[
                           {"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"opaque"},

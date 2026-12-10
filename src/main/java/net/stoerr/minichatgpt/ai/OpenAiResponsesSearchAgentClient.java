@@ -20,6 +20,7 @@ public class OpenAiResponsesSearchAgentClient implements SearchAgentClient {
             Output should be markdown.
             Prefer official documentation and reputable sources; if the required data is not findable, say so clearly and do not invent facts.
             When the task asks for data points, return them in a compact list.
+            Use the code interpreter to compute, convert, or aggregate numbers found during the search instead of estimating them.
             """;
     private static final AtomicLong LOG_SEQUENCE = new AtomicLong();
 
@@ -46,7 +47,7 @@ public class OpenAiResponsesSearchAgentClient implements SearchAgentClient {
         if (normalized.isEmpty()) {
             return "";
         }
-        var request = new SearchRequest(model, INSTRUCTIONS, normalized, List.of(new WebSearchTool("web_search")), false);
+        var request = new SearchRequest(model, INSTRUCTIONS, normalized, List.of(new WebSearchTool("web_search"), OpenAiResponsesChatClient.CODE_INTERPRETER, OpenAiResponsesChatClient.HOSTED_SHELL), false);
         String logKey = "search-agent-" + LOG_SEQUENCE.incrementAndGet();
         logging.write(logKey + "-request.json", mapper.valueToTree(request).toString());
         logging.logJson(ModelLoggingService.Type.SEARCH, mapper.valueToTree(new SearchLog(model, normalized, "request", null, null)).toString());
@@ -86,7 +87,7 @@ public class OpenAiResponsesSearchAgentClient implements SearchAgentClient {
         return text.toString().trim();
     }
 
-    record SearchRequest(String model, String instructions, String input, List<WebSearchTool> tools, boolean store) { }
+    record SearchRequest(String model, String instructions, String input, List<Object> tools, boolean store) { }
     record WebSearchTool(String type) { }
     record SearchLog(String model, String task, String direction, String status, String error) { }
     record SearchError(String model, String task, String errorType, String message) { }

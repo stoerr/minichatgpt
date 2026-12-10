@@ -1,4 +1,8 @@
 spring:
+  mvc:
+    async:
+      # Keepalive streaming of /api/chat replies (ChatController) outlives the 30s default.
+      request-timeout: 900000
   jackson:
     property-naming-strategy: SNAKE_CASE
   datasource:
