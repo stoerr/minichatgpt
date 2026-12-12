@@ -86,9 +86,11 @@ function setChatThinking(isThinking) {
   }
 }
 
-// Entfernt Container-Direktiven (:::name{...} ... :::), der Inhalt bleibt erhalten.
-function stripDirectiveFences(content) {
-  return (content || "").replace(/^[ \t]*:::[\w-]*(\{[^}\n]*\})?[ \t]*$/gm, "");
+// Entfernt Container-Direktiven (:::name{...} ... :::), auch wenn sie inline neben Text stehen; der Text bleibt erhalten.
+export function stripDirectiveFences(content) {
+  return (content || "")
+    .replace(/:::[\w-]+(\{[^}\n]*\})?/g, "")
+    .replace(/[ \t]*:::[ \t]*$/gm, "");
 }
 
 // Render Markdown to sanitized HTML. Uses `marked` + DOMPurify when available,

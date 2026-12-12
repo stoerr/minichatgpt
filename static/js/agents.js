@@ -3,6 +3,7 @@ import { state } from "./state.js";
 import { logError } from "./activity-log.js";
 import { selectors } from "./selectors.js";
 import { getProjectById } from "./projects.js";
+import { stripDirectiveFences } from "./chat.js";
 
 let agentDefinitions = [];
 const agentState = {};
@@ -239,6 +240,7 @@ function renderAgentsBar() {
 }
 
 function renderMarkdownToElement(text) {
+  text = stripDirectiveFences(text);
   const div = document.createElement("div");
   const hasMarked =
     typeof window.marked === "function" ||
