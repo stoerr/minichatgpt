@@ -4,17 +4,17 @@ import java.io.Serializable;
 import java.util.Objects;
 
 /**
- * Composite primary key for an agent, scoped to a project.
+ * Composite primary key for an advisor, scoped to a project.
  */
-public class AgentEntityId implements Serializable {
+public class AdvisorEntityId implements Serializable {
 
     private String projectId;
     private String id;
 
-    public AgentEntityId() {
+    public AdvisorEntityId() {
     }
 
-    public AgentEntityId(String projectId, String id) {
+    public AdvisorEntityId(String projectId, String id) {
         this.projectId = projectId;
         this.id = id;
     }
@@ -38,7 +38,7 @@ public class AgentEntityId implements Serializable {
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        if (!(o instanceof AgentEntityId that)) return false;
+        if (!(o instanceof AdvisorEntityId that)) return false;
         return Objects.equals(projectId, that.projectId) && Objects.equals(id, that.id);
     }
 

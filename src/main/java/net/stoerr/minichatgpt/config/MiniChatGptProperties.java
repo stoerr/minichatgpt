@@ -75,7 +75,7 @@ public class MiniChatGptProperties {
     }
 
     // ---- Active chat provider helpers ----
-    // The chat chain (main chat, summarizer, agent analysis) follows the selected provider;
+    // The chat chain (main chat, summarizer, advisor analysis) follows the selected provider;
     // embeddings, audio (STT/TTS) and web search always stay on OpenAI.
 
     public String chatApiKey() {
@@ -151,7 +151,7 @@ public class MiniChatGptProperties {
 
         Logging logging = getLogging();
         applyBool(config, "logging", "chat", logging::setChat);
-        applyBool(config, "logging", "agent", logging::setAgent);
+        applyBool(config, "logging", "advisor", logging::setAdvisor);
         applyBool(config, "logging", "search", logging::setSearch);
         applyBool(config, "logging", "embedding", logging::setEmbedding);
     }
@@ -248,7 +248,7 @@ public class MiniChatGptProperties {
 
     public static class Logging {
         private boolean chat;
-        private boolean agent;
+        private boolean advisor;
         private boolean search;
         private boolean embedding;
 
@@ -260,12 +260,12 @@ public class MiniChatGptProperties {
             this.chat = chat;
         }
 
-        public boolean isAgent() {
-            return agent;
+        public boolean isAdvisor() {
+            return advisor;
         }
 
-        public void setAgent(boolean agent) {
-            this.agent = agent;
+        public void setAdvisor(boolean advisor) {
+            this.advisor = advisor;
         }
 
         public boolean isSearch() {

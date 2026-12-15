@@ -73,7 +73,7 @@ class ApiIntegrationTest {
     @org.junit.jupiter.api.BeforeEach
     void resetDatabase() {
         jdbcTemplate.execute("SET REFERENTIAL_INTEGRITY FALSE");
-        for (String table : List.of("canvas_versions", "messages", "conversations", "agents",
+        for (String table : List.of("canvas_versions", "messages", "conversations", "advisors",
                 "memories", "document_chunks", "documents", "kb_files", "projects")) {
             jdbcTemplate.execute("TRUNCATE TABLE " + table);
         }
@@ -95,20 +95,20 @@ class ApiIntegrationTest {
     }
 
     @Test
-    void agentsDefaultToDisabledAndPersistEnabledFlag() throws Exception {
+    void advisorsDefaultToDisabledAndPersistEnabledFlag() throws Exception {
         // Defaults are seeded per project on first access and are all disabled.
-        MvcResult initial = mockMvc.perform(get("/api/projects/default/agents")
+        MvcResult initial = mockMvc.perform(get("/api/projects/default/advisors")
                         .header("X-APP-TOKEN", "test-token"))
                 .andReturn();
         assertThat(initial.getResponse().getStatus()).isEqualTo(200);
-        JsonNode agents = objectMapper.readTree(initial.getResponse().getContentAsByteArray());
-        assertThat(agents.size()).isGreaterThan(0);
-        for (JsonNode agent : agents) {
-            assertThat(agent.path("enabled").asBoolean()).isFalse();
+        JsonNode advisors = objectMapper.readTree(initial.getResponse().getContentAsByteArray());
+        assertThat(advisors.size()).isGreaterThan(0);
+        for (JsonNode advisor : advisors) {
+            assertThat(advisor.path("enabled").asBoolean()).isFalse();
         }
 
-        // Updating an agent with enabled=true persists the flag.
-        JsonNode critic = agents.get(0);
+        // Updating an advisor with enabled=true persists the flag.
+        JsonNode critic = advisors.get(0);
         String body = objectMapper.writeValueAsString(objectMapper.createObjectNode()
                 .put("id", critic.path("id").asText())
                 .put("icon", critic.path("icon").asText())
@@ -116,7 +116,7 @@ class ApiIntegrationTest {
                 .put("system_prompt", critic.path("system_prompt").asText())
                 .put("enabled", true));
 
-        MvcResult updated = mockMvc.perform(put("/api/projects/default/agents/" + critic.path("id").asText())
+        MvcResult updated = mockMvc.perform(put("/api/projects/default/advisors/" + critic.path("id").asText())
                         .header("X-APP-TOKEN", "test-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
@@ -125,15 +125,15 @@ class ApiIntegrationTest {
         assertThat(objectMapper.readTree(updated.getResponse().getContentAsByteArray()).path("enabled").asBoolean()).isTrue();
 
         // Reading back reflects the persisted flag.
-        MvcResult reloaded = mockMvc.perform(get("/api/projects/default/agents")
+        MvcResult reloaded = mockMvc.perform(get("/api/projects/default/advisors")
                         .header("X-APP-TOKEN", "test-token"))
                 .andReturn();
-        JsonNode reloadedAgents = objectMapper.readTree(reloaded.getResponse().getContentAsByteArray());
-        for (JsonNode agent : reloadedAgents) {
-            if (agent.path("id").asText().equals(critic.path("id").asText())) {
-                assertThat(agent.path("enabled").asBoolean()).isTrue();
+        JsonNode reloadedAdvisors = objectMapper.readTree(reloaded.getResponse().getContentAsByteArray());
+        for (JsonNode advisor : reloadedAdvisors) {
+            if (advisor.path("id").asText().equals(critic.path("id").asText())) {
+                assertThat(advisor.path("enabled").asBoolean()).isTrue();
             } else {
-                assertThat(agent.path("enabled").asBoolean()).isFalse();
+                assertThat(advisor.path("enabled").asBoolean()).isFalse();
             }
         }
     }

@@ -3,7 +3,7 @@ package net.stoerr.minichatgpt.service;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.ArrayList;
 import java.util.List;
-import net.stoerr.minichatgpt.dto.AgentMessageDto;
+import net.stoerr.minichatgpt.dto.AdvisorMessageDto;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -15,17 +15,17 @@ import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.stereotype.Service;
 
 /**
- * Service for analyzing conversations with AI agents.
+ * Service for analyzing conversations with AI advisors.
  */
 @Service
-public class AgentService {
+public class AdvisorService {
 
     private final OpenAiApi openAiApi;
     private final String model;
     private final ObservationRegistry observationRegistry;
     private final ModelLoggingService modelLoggingService;
 
-    public AgentService(OpenAiChatModel chatModel,
+    public AdvisorService(OpenAiChatModel chatModel,
             @org.springframework.beans.factory.annotation.Qualifier("openAiChatApi") OpenAiApi openAiApi,
             ObservationRegistry observationRegistry,
             ModelLoggingService modelLoggingService) {
@@ -37,9 +37,9 @@ public class AgentService {
 
     /**
      * Analyze a conversation with a specialized system prompt.
-     * Returns the agent's response, or empty string if analysis failed.
+     * Returns the advisor's response, or empty string if analysis failed.
      */
-    public String analyze(List<AgentMessageDto> messages, String systemPrompt, String projectSystemPrompt,
+    public String analyze(List<AdvisorMessageDto> messages, String systemPrompt, String projectSystemPrompt,
             String canvasMarkdown) {
         List<Message> springMessages = buildSpringMessages(messages, systemPrompt, projectSystemPrompt, canvasMarkdown);
 
@@ -47,31 +47,31 @@ public class AgentService {
         OpenAiChatOptions options = OpenAiChatOptions.builder()
                 .model(model)
                 .build();
-        OpenAiChatModel agentModel = new OpenAiChatModel(openAiApi, options,
+        OpenAiChatModel advisorModel = new OpenAiChatModel(openAiApi, options,
             org.springframework.ai.model.tool.ToolCallingManager.builder().build(),
             org.springframework.ai.retry.RetryUtils.DEFAULT_RETRY_TEMPLATE, observationRegistry);
 
         Prompt prompt = new Prompt(springMessages);
-        modelLoggingService.logJson(ModelLoggingService.Type.AGENT, JsonSupport.write(java.util.Map.of(
-                "type", "agent",
+        modelLoggingService.logJson(ModelLoggingService.Type.ADVISOR, JsonSupport.write(java.util.Map.of(
+                "type", "advisor",
                 "direction", "request",
                 "model", model,
-                "agent_prompt", String.valueOf(systemPrompt),
+                "advisor_prompt", String.valueOf(systemPrompt),
                 "messages", messages
         )));
         try {
-            String reply = agentModel.call(prompt).getResult().getOutput().getText();
+            String reply = advisorModel.call(prompt).getResult().getOutput().getText();
             String trimmed = reply == null ? "" : reply.trim();
-            modelLoggingService.logJson(ModelLoggingService.Type.AGENT, JsonSupport.write(java.util.Map.of(
-                    "type", "agent",
+            modelLoggingService.logJson(ModelLoggingService.Type.ADVISOR, JsonSupport.write(java.util.Map.of(
+                    "type", "advisor",
                     "direction", "response",
                     "model", model,
                     "reply", trimmed
             )));
             return trimmed;
         } catch (RuntimeException exception) {
-            modelLoggingService.logJson(ModelLoggingService.Type.AGENT, JsonSupport.write(java.util.Map.of(
-                    "type", "agent",
+            modelLoggingService.logJson(ModelLoggingService.Type.ADVISOR, JsonSupport.write(java.util.Map.of(
+                    "type", "advisor",
                     "direction", "error",
                     "model", model,
                     "error", exception.getClass().getName(),
@@ -82,10 +82,10 @@ public class AgentService {
     }
 
     /**
-     * Builds the agent prompt messages with a stable prefix for prompt caching: project system prompt and canvas
-     * (system messages) first, then the conversation, and finally the agent prompt as the last user message.
+     * Builds the advisor prompt messages with a stable prefix for prompt caching: project system prompt and canvas
+     * (system messages) first, then the conversation, and finally the advisor prompt as the last user message.
      */
-    List<Message> buildSpringMessages(List<AgentMessageDto> messages, String systemPrompt, String projectSystemPrompt,
+    List<Message> buildSpringMessages(List<AdvisorMessageDto> messages, String systemPrompt, String projectSystemPrompt,
             String canvasMarkdown) {
         List<Message> springMessages = new ArrayList<>();
         if (projectSystemPrompt != null && !projectSystemPrompt.isBlank()) {

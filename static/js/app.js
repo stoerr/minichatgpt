@@ -28,7 +28,7 @@ import { initializeMemoriesUi, registerMemoriesEvents } from "./memories.js";
 import { registerSearchEvents } from "./search.js";
 import { initializeSidebarLayout } from "./layout.js";
 import { initializeCanvasUi, resetCanvasForNewConversation } from "./canvas.js";
-import { initializeAgentsUi, reloadAgentsForActiveProject, resetAgents } from "./agents.js";
+import { initializeAdvisorsUi, reloadAdvisorsForActiveProject, resetAdvisors } from "./advisors.js";
 
 async function refreshWorkspace() {
   state.documentsByProject.clear();
@@ -72,12 +72,12 @@ function bootstrap() {
   setConversationClearedHandler(() => {
     renderMessages([]);
     resetCanvasForNewConversation();
-    resetAgents();
+    resetAdvisors();
   });
   setProjectSelectionHandler(() => {
     updateSearchAgentToggleUi();
     loadConversations();
-    reloadAgentsForActiveProject();
+    reloadAdvisorsForActiveProject();
   });
   setVoiceChatHandlers({
     onSendMessage: async (transcript) => {
@@ -93,7 +93,7 @@ function bootstrap() {
   initializeMemoriesUi();
   initializeSidebarLayout();
   initializeCanvasUi();
-  initializeAgentsUi();
+  initializeAdvisorsUi();
   bindGlobalErrorLogging();
   updateActivityLogUi();
   registerActivityLogEvents();

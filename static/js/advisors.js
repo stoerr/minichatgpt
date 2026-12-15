@@ -5,15 +5,15 @@ import { selectors } from "./selectors.js";
 import { getProjectById } from "./projects.js";
 import { stripDirectiveFences } from "./chat.js";
 
-let agentDefinitions = [];
-const agentState = {};
+let advisorDefinitions = [];
+const advisorState = {};
 let loadedProjectId = null;
 
-// Map of agent id -> its button element in the agents bar, used to open the
-// agent chat popover after a one-shot/manual run for that agent.
-const agentButtons = {};
+// Map of advisor id -> its button element in the advisors bar, used to open the
+// advisor chat popover after a one-shot/manual run for that advisor.
+const advisorButtons = {};
 
-// Keep only one agent message popover open at a time.
+// Keep only one advisor message popover open at a time.
 let activePopover = null;
 let activeBtn = null;
 let popoverClickHandler = null;
@@ -21,38 +21,38 @@ let popoverEscHandler = null;
 let popoverListenerTimer = null;
 let popoverResizeHandler = null;
 
-// The project whose agents should be shown/edited: the active conversation's
-// project, falling back to the selected project. Agents are per-project, so
+// The project whose advisors should be shown/edited: the active conversation's
+// project, falling back to the selected project. Advisors are per-project, so
 // without an active project there is nothing to configure.
 function activeProjectId() {
   return state.conversationProjectId || state.selectedProjectId || null;
 }
 
-export async function initializeAgentsUi() {
-  await loadAgents(activeProjectId());
-  renderAgentsBar();
+export async function initializeAdvisorsUi() {
+  await loadAdvisors(activeProjectId());
+  renderAdvisorsBar();
 }
 
 /**
- * (Re)load the agents for the currently active project. Returns the loaded
- * project id, or null when no project is active (agents cleared).
+ * (Re)load the advisors for the currently active project. Returns the loaded
+ * project id, or null when no project is active (advisors cleared).
  */
-export async function reloadAgentsForActiveProject() {
+export async function reloadAdvisorsForActiveProject() {
   const projectId = activeProjectId();
   if (projectId !== loadedProjectId) {
-    await loadAgents(projectId);
+    await loadAdvisors(projectId);
   }
-  renderAgentsBar();
+  renderAdvisorsBar();
   return projectId;
 }
 
-async function loadAgents(projectId) {
-  agentDefinitions = [];
-  // Agent state (pending/message) is per-project; discard it when the project
-  // changes so no stale results leak from the previous project's agents.
+async function loadAdvisors(projectId) {
+  advisorDefinitions = [];
+  // Advisor state (pending/message) is per-project; discard it when the project
+  // changes so no stale results leak from the previous project's advisors.
   if (loadedProjectId !== projectId) {
-    for (const key of Object.keys(agentState)) {
-      delete agentState[key];
+    for (const key of Object.keys(advisorState)) {
+      delete advisorState[key];
     }
   }
   loadedProjectId = projectId;
@@ -63,19 +63,19 @@ async function loadAgents(projectId) {
     // Append a timestamp so the browser never serves a stale GET that
     // predates the V9 enabled column (H2 with ddl-auto:none means there's
     // no fallback if the column truly doesn't exist yet).
-    agentDefinitions = await apiRequest(
-      `/projects/${encodeURIComponent(projectId)}/agents?t=${Date.now()}`,
+    advisorDefinitions = await apiRequest(
+      `/projects/${encodeURIComponent(projectId)}/advisors?t=${Date.now()}`,
     );
-    for (const def of agentDefinitions) {
-      // Preserve any in-progress pending/chat state for agents we already
-      // know about; only init state for newly added agents.
-      if (!agentState[def.id]) {
-        agentState[def.id] = { chat: [], pending: false };
+    for (const def of advisorDefinitions) {
+      // Preserve any in-progress pending/chat state for advisors we already
+      // know about; only init state for newly added advisors.
+      if (!advisorState[def.id]) {
+        advisorState[def.id] = { chat: [], pending: false };
       }
     }
   } catch (error) {
-    logError("Failed to load agents", error);
-    agentDefinitions = [];
+    logError("Failed to load advisors", error);
+    advisorDefinitions = [];
   }
 }
 
@@ -88,7 +88,7 @@ async function setConversationProvider(value) {
   const normalized = provider === "auto" ? "" : provider;
   state.conversationProvider = normalized;
   if (!state.conversationId) {
-    renderAgentsBar();
+    renderAdvisorsBar();
     return;
   }
   try {
@@ -99,32 +99,32 @@ async function setConversationProvider(value) {
   } catch (error) {
     logError("Failed to save chat provider", error);
   }
-  renderAgentsBar();
+  renderAdvisorsBar();
 }
 
-export function refreshAgentsBar() {
-  renderAgentsBar();
+export function refreshAdvisorsBar() {
+  renderAdvisorsBar();
 }
 
-function renderAgentsBar() {
-  // In the chat view the agents live inline in the conversation header, right
+function renderAdvisorsBar() {
+  // In the chat view the advisors live inline in the conversation header, right
   // after the project label; in the project view they sit under the project
   // header. Populate whichever container matches the view we are in.
   const inProjectView = !!state.activeProjectId;
   const nextBar = inProjectView
-    ? selectors.agentsBarProject
-    : selectors.agentsBar;
+    ? selectors.advisorsBarProject
+    : selectors.advisorsBar;
   if (!nextBar) return;
 
   const projectId = activeProjectId();
 
   disposeActivePopover();
 
-  // Only one agents bar is ever shown: always clear and hide the one not on
+  // Only one advisors bar is ever shown: always clear and hide the one not on
   // screen, otherwise switching between the project view and a conversation
   // leaves the other bar populated and (both bars visible) duplicates the bar
   // until a reload.
-  const bars = [selectors.agentsBar, selectors.agentsBarProject];
+  const bars = [selectors.advisorsBar, selectors.advisorsBarProject];
   for (const b of bars) {
     if (b && b !== nextBar) {
       b.innerHTML = "";
@@ -136,7 +136,7 @@ function renderAgentsBar() {
   bar.innerHTML = "";
   bar.classList.remove("d-none");
 
-  // Agents are per-project: without an active project there is nothing to
+  // Advisors are per-project: without an active project there is nothing to
   // configure, so the whole bar (including the settings button) is hidden.
   if (!projectId) {
     bar.classList.add("d-none");
@@ -148,12 +148,12 @@ function renderAgentsBar() {
   // Sits directly after the project label.
   {
     const providerLabel = document.createElement("span");
-    providerLabel.className = "agents-bar-label";
+    providerLabel.className = "advisors-bar-label";
     providerLabel.textContent = "Provider";
     bar.appendChild(providerLabel);
 
     const providerSelect = document.createElement("select");
-    providerSelect.className = "form-select form-select-sm agents-bar-provider";
+    providerSelect.className = "form-select form-select-sm advisors-bar-provider";
     providerSelect.title = state.conversationId
       ? "Chat provider for this conversation (default = global setting)"
       : "Chat provider for the new conversation (default = global setting)";
@@ -178,61 +178,61 @@ function renderAgentsBar() {
   }
 
   // The configure button must always be reachable, even without an active
-  // conversation or any agents, so users can add agents back. It sits right
-  // after the provider selector, before the agent icons.
+  // conversation or any advisors, so users can add advisors back. It sits right
+  // after the provider selector, before the advisor icons.
   const settingsBtn = document.createElement("button");
   settingsBtn.type = "button";
   settingsBtn.className = "btn btn-sm btn-outline-secondary";
-  settingsBtn.title = "Configure agents";
+  settingsBtn.title = "Configure advisors";
   settingsBtn.textContent = "⚙️";
-  settingsBtn.addEventListener("click", openAgentEditor);
+  settingsBtn.addEventListener("click", openAdvisorEditor);
   bar.appendChild(settingsBtn);
 
-  // Per-agent buttons open that agent's chat. They show whenever a project is
-  // active — in a conversation the agent analyses the conversation, and in the
-  // project view the icons stay visible so the agent chat remains reachable
+  // Per-advisor buttons open that advisor's chat. They show whenever a project is
+  // active — in a conversation the advisor analyses the conversation, and in the
+  // project view the icons stay visible so the advisor chat remains reachable
   // (the analysis/context then has no conversation history to draw on).
-  for (const def of agentDefinitions) {
-    const s = agentState[def.id];
+  for (const def of advisorDefinitions) {
+    const s = advisorState[def.id];
     const btn = document.createElement("button");
     btn.type = "button";
-    agentButtons[def.id] = btn;
+    advisorButtons[def.id] = btn;
 
     if (!def.enabled) {
-      // Switched-off agents stay visible but are clearly greyed out (no
+      // Switched-off advisors stay visible but are clearly greyed out (no
       // colour, dimmed) and do not run automatically. The heavy greying
-      // makes them read as "off", in contrast to an enabled agent that is
+      // makes them read as "off", in contrast to an enabled advisor that is
       // merely idle. Clicking still triggers a one-shot run.
-      btn.className = "btn btn-sm btn-outline-secondary agent-off";
+      btn.className = "btn btn-sm btn-outline-secondary advisor-off";
       btn.title = `${def.name}: switched off — click to run`;
       btn.textContent = def.icon;
       const offMark = document.createElement("span");
-      offMark.className = "agent-off-mark";
+      offMark.className = "advisor-off-mark";
       offMark.textContent = "✕";
       offMark.setAttribute("aria-hidden", "true");
       btn.appendChild(offMark);
-      btn.addEventListener("click", () => runAgentManual(def));
+      btn.addEventListener("click", () => runAdvisorManual(def));
     } else if (s.pending) {
       btn.className = "btn btn-sm btn-outline-secondary";
       btn.disabled = true;
       btn.title = `${def.name}: analyzing…`;
-      btn.replaceChildren(createSpinningAgentIcon(def));
-    } else if (agentHasChat(def)) {
+      btn.replaceChildren(createSpinningAdvisorIcon(def));
+    } else if (advisorHasChat(def)) {
       // A chat exists. Only a substantial tip (>5 chars) is highlighted as
       // "active"; shorter replies keep a neutral look but still open the
-      // agent chat on click.
-      const hasTip = agentHasTip(def);
+      // advisor chat on click.
+      const hasTip = advisorHasTip(def);
       btn.className = hasTip
         ? "btn btn-sm btn-warning fw-bold"
         : "btn btn-sm btn-outline-secondary";
       btn.title = `${def.name}: click to chat`;
       btn.textContent = def.icon;
-      btn.addEventListener("click", () => showAgentChat(def, btn));
+      btn.addEventListener("click", () => showAdvisorChat(def, btn));
     } else {
       btn.className = "btn btn-sm btn-outline-secondary";
       btn.title = `${def.name}: click to chat`;
       btn.textContent = def.icon;
-      btn.addEventListener("click", () => showAgentChat(def, btn));
+      btn.addEventListener("click", () => showAdvisorChat(def, btn));
     }
 
     bar.appendChild(btn);
@@ -294,12 +294,12 @@ function disposeActivePopover() {
     activePopover = null;
     activeBtn = null;
   }
-  removeAgentBackdrop();
+  removeAdvisorBackdrop();
 }
 
-// Open (or toggle) the agent-chat popover for the given agent. The popover is
-// enlarged and shows the agent's ephemeral chat thread with an editable input.
-function showAgentChat(def, btn) {
+// Open (or toggle) the advisor-chat popover for the given advisor. The popover is
+// enlarged and shows the advisor's ephemeral chat thread with an editable input.
+function showAdvisorChat(def, btn) {
   if (!btn) return;
 
   // If this popover is already open for this button, just close it.
@@ -312,7 +312,7 @@ function showAgentChat(def, btn) {
   disposeActivePopover();
   activeBtn = btn;
 
-  const chatEl = buildAgentChatContent(def);
+  const chatEl = buildAdvisorChatContent(def);
   activePopover = new window.bootstrap.Popover(btn, {
     title: `${def.icon} ${def.name}`,
     content: chatEl,
@@ -328,41 +328,41 @@ function showAgentChat(def, btn) {
       modifiers: [
         ...(defaultConfig.modifiers || []),
         {
-          name: "agentChatViewport",
+          name: "advisorChatViewport",
           enabled: true,
           phase: "afterWrite",
-          fn: ({ state }) => pinAgentChatToViewport(state.elements.popper),
+          fn: ({ state }) => pinAdvisorChatToViewport(state.elements.popper),
         },
       ],
     }),
   });
   activePopover.show();
-  // Custom header: agent label on the left, a close ("×") button on the right.
+  // Custom header: advisor label on the left, a close ("×") button on the right.
   // Built into the rendered header (not the title option) so the close button
   // is the actual DOM node and its click handler stays wired.
   const header = activePopover
     ._getTipElement?.()
     ?.querySelector?.(".popover-header");
   if (header) {
-    header.classList.add("agent-chat-title");
+    header.classList.add("advisor-chat-title");
     header.replaceChildren();
     const titleSpan = document.createElement("span");
-    titleSpan.className = "agent-chat-title-text";
+    titleSpan.className = "advisor-chat-title-text";
     titleSpan.textContent = `${def.icon} ${def.name}`;
-    // Re-run the whole agent: regenerate the answer for the current chat
+    // Re-run the whole advisor: regenerate the answer for the current chat
     // thread (dropping the previous assistant reply), keeping the thread open.
     const rerunBtn = document.createElement("button");
     rerunBtn.type = "button";
     rerunBtn.className =
-      "btn btn-sm btn-outline-secondary agent-chat-rerun-all";
+      "btn btn-sm btn-outline-secondary advisor-chat-rerun-all";
     rerunBtn.textContent = "↻ rerun";
-    rerunBtn.title = "Re-run this agent with the current conversation context";
+    rerunBtn.title = "Re-run this advisor with the current conversation context";
     rerunBtn.addEventListener("click", () => {
-      rerunAgent(def);
+      rerunAdvisor(def);
     });
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
-    closeBtn.className = "btn-close agent-chat-close";
+    closeBtn.className = "btn-close advisor-chat-close";
     closeBtn.setAttribute("aria-label", "Close");
     closeBtn.title = "Close (Esc)";
     closeBtn.addEventListener("click", () => disposeActivePopover());
@@ -372,7 +372,7 @@ function showAgentChat(def, btn) {
   }
 
   // The result window is much wider than Bootstrap's default popover (4x,
-  // clamped to the viewport by CSS). For leftmost agent buttons that can push
+  // clamped to the viewport by CSS). For leftmost advisor buttons that can push
   // it past the right edge of the screen, so shift it left to keep it visible.
   // A tall popover can likewise overflow the top/bottom of the viewport, so
   // clamp it fully inside the window (top, height, left and width).
@@ -442,7 +442,7 @@ function showAgentChat(def, btn) {
 // position:absolute, so we clamp its bounding rect against the window. Only the
 // message thread scrolls (it is a capped flex child), so we set a hard
 // max-height here but do NOT make the whole popover scroll — that would drag
-// Make the currently open agent popover behave like a near-full-screen modal:
+// Make the currently open advisor popover behave like a near-full-screen modal:
 // it fills most of the viewport and is centered, and a darkened backdrop is
 // shown behind it to signal that the rest of the page is not interactive now.
 // Only the message thread scrolls (it is a capped flex child), so the header
@@ -451,20 +451,20 @@ function clampPopoverToViewport(popover) {
   if (typeof popover._getTipElement !== "function") return;
   const tipEl = popover._getTipElement();
   if (!tipEl) return;
-  pinAgentChatToViewport(tipEl);
-  showAgentBackdrop();
+  pinAdvisorChatToViewport(tipEl);
+  showAdvisorBackdrop();
 }
 
-// Fixed geometry for the agent-chat popover. Called after every Popper write
-// (see popperConfig in showAgentChat), so Popper's absolute position and
+// Fixed geometry for the advisor-chat popover. Called after every Popper write
+// (see popperConfig in showAdvisorChat), so Popper's absolute position and
 // translate transform cannot push the dialog below the viewport.
-function pinAgentChatToViewport(tipEl) {
+function pinAdvisorChatToViewport(tipEl) {
   if (!tipEl) return;
   const MARGIN = 8;
   // Width: fill the viewport minus margin on left/right.
   const width = Math.max(window.innerWidth - 2 * MARGIN, 2 * MARGIN);
 
-  tipEl.classList.add("agent-chat-modal");
+  tipEl.classList.add("advisor-chat-modal");
   tipEl.style.position = "fixed";
   tipEl.style.inset = "auto";
   tipEl.style.transform = "none";
@@ -479,120 +479,120 @@ function pinAgentChatToViewport(tipEl) {
   tipEl.style.maxHeight = "";
 }
 
-// A single dark overlay behind the agent dialog, kept in the DOM for the
+// A single dark overlay behind the advisor dialog, kept in the DOM for the
 // lifetime of the dialog so it dims the rest of the page (modal feel).
-let agentBackdropEl = null;
+let advisorBackdropEl = null;
 
-function showAgentBackdrop() {
-  if (!agentBackdropEl) {
-    agentBackdropEl = document.createElement("div");
-    agentBackdropEl.className = "agent-chat-backdrop";
-    document.body.appendChild(agentBackdropEl);
+function showAdvisorBackdrop() {
+  if (!advisorBackdropEl) {
+    advisorBackdropEl = document.createElement("div");
+    advisorBackdropEl.className = "advisor-chat-backdrop";
+    document.body.appendChild(advisorBackdropEl);
   }
   // Re-trigger the fade by forcing a reflow between adding and removing the
   // visible class.
-  agentBackdropEl.classList.remove("show");
-  void agentBackdropEl.offsetWidth;
-  agentBackdropEl.classList.add("show");
+  advisorBackdropEl.classList.remove("show");
+  void advisorBackdropEl.offsetWidth;
+  advisorBackdropEl.classList.add("show");
 }
 
-function removeAgentBackdrop() {
-  if (agentBackdropEl) {
-    agentBackdropEl.remove();
-    agentBackdropEl = null;
+function removeAdvisorBackdrop() {
+  if (advisorBackdropEl) {
+    advisorBackdropEl.remove();
+    advisorBackdropEl = null;
   }
 }
 
-// True if the agent has a chat thread with at least one message.
-function agentHasChat(def) {
-  const chat = agentState[def.id]?.chat;
+// True if the advisor has a chat thread with at least one message.
+function advisorHasChat(def) {
+  const chat = advisorState[def.id]?.chat;
   return !!(chat && chat.length);
 }
 
-// The agent's first (analysis) message content, used to decide the "active" tip.
-function agentTip(def) {
-  const s = agentState[def.id];
+// The advisor's first (analysis) message content, used to decide the "active" tip.
+function advisorTip(def) {
+  const s = advisorState[def.id];
   const m = s?.chat?.find((x) => x.role === "assistant");
   return m ? m.content : "";
 }
 
-function agentHasTip(def) {
-  return agentTip(def).trim().length > 5;
+function advisorHasTip(def) {
+  return advisorTip(def).trim().length > 5;
 }
 
-// Build the whole content element of the agent-chat popover: the message
+// Build the whole content element of the advisor-chat popover: the message
 // thread plus the composing input at the bottom.
-function buildAgentChatContent(def) {
+function buildAdvisorChatContent(def) {
   const wrap = document.createElement("div");
-  wrap.className = "agent-chat";
+  wrap.className = "advisor-chat";
 
   const thread = document.createElement("div");
-  thread.className = "agent-chat-thread";
-  thread.dataset.role = "agent-chat-thread";
+  thread.className = "advisor-chat-thread";
+  thread.dataset.role = "advisor-chat-thread";
   wrap.appendChild(thread);
 
   const footer = document.createElement("div");
-  footer.className = "agent-chat-input";
+  footer.className = "advisor-chat-input";
   const ta = document.createElement("textarea");
-  ta.className = "form-control agent-chat-textarea";
+  ta.className = "form-control advisor-chat-textarea";
   ta.rows = 1;
   ta.placeholder = `Ask ${def.name}… (Enter to send)`;
-  ta.dataset.role = "agent-chat-input";
+  ta.dataset.role = "advisor-chat-input";
   ta.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
-    submitAgentInput(def, ta);
+    submitAdvisorInput(def, ta);
   });
   const sendBtn = document.createElement("button");
   sendBtn.type = "button";
-  sendBtn.className = "btn btn-sm btn-primary agent-chat-send";
+  sendBtn.className = "btn btn-sm btn-primary advisor-chat-send";
   sendBtn.textContent = "Send";
-  sendBtn.addEventListener("click", () => submitAgentInput(def, ta));
+  sendBtn.addEventListener("click", () => submitAdvisorInput(def, ta));
   footer.appendChild(ta);
   footer.appendChild(sendBtn);
   wrap.appendChild(footer);
 
-  renderAgentChatInto(def, thread);
+  renderAdvisorChatInto(def, thread);
   return wrap;
 }
 
-// Update just one agent button in place to reflect its current state, without
-// rebuilding the whole bar. Used while an agent runs so the open chat popover
+// Update just one advisor button in place to reflect its current state, without
+// rebuilding the whole bar. Used while an advisor runs so the open chat popover
 // (anchored to the button) survives the re-render instead of being disposed.
-// Icon span that rotates while the agent is computing.
-function createSpinningAgentIcon(def) {
+// Icon span that rotates while the advisor is computing.
+function createSpinningAdvisorIcon(def) {
   const icon = document.createElement("span");
-  icon.className = "agent-icon-spin";
+  icon.className = "advisor-icon-spin";
   icon.textContent = def.icon;
   return icon;
 }
 
-function updateAgentButton(def) {
-  const btn = agentButtons[def.id];
+function updateAdvisorButton(def) {
+  const btn = advisorButtons[def.id];
   if (!btn) return;
-  const s = agentState[def.id];
+  const s = advisorState[def.id];
   btn.disabled = false;
   btn.replaceChildren();
   btn.textContent = def.icon;
   if (!def.enabled) {
-    btn.className = "btn btn-sm btn-outline-secondary agent-off";
+    btn.className = "btn btn-sm btn-outline-secondary advisor-off";
     btn.title = `${def.name}: switched off — click to run`;
     const offMark = document.createElement("span");
-    offMark.className = "agent-off-mark";
+    offMark.className = "advisor-off-mark";
     offMark.textContent = "✕";
     offMark.setAttribute("aria-hidden", "true");
     btn.appendChild(offMark);
   } else if (s.pending) {
-    // Keep the agent's "active" highlight while it is running, so the state is
+    // Keep the advisor's "active" highlight while it is running, so the state is
     // visible even though the button is disabled.
-    btn.className = agentHasTip(def)
+    btn.className = advisorHasTip(def)
       ? "btn btn-sm btn-warning fw-bold"
       : "btn btn-sm btn-outline-secondary";
     btn.disabled = true;
     btn.title = `${def.name}: analyzing…`;
-    btn.replaceChildren(createSpinningAgentIcon(def));
-  } else if (agentHasChat(def)) {
-    btn.className = agentHasTip(def)
+    btn.replaceChildren(createSpinningAdvisorIcon(def));
+  } else if (advisorHasChat(def)) {
+    btn.className = advisorHasTip(def)
       ? "btn btn-sm btn-warning fw-bold"
       : "btn btn-sm btn-outline-secondary";
     btn.title = `${def.name}: click to chat`;
@@ -602,56 +602,56 @@ function updateAgentButton(def) {
   }
 }
 
-// Re-render the thread inside the currently open popover for agent `def`.
-function refreshAgentChat(def) {
-  if (!activePopover || !activeBtn || agentState[activeBtn.dataset.agentId]) {
-    // If the popover isn't open (or we can't identify its agent) there is
+// Re-render the thread inside the currently open popover for advisor `def`.
+function refreshAdvisorChat(def) {
+  if (!activePopover || !activeBtn || advisorState[activeBtn.dataset.advisorId]) {
+    // If the popover isn't open (or we can't identify its advisor) there is
     // nothing to refresh in place.
   }
   const thread = activePopover
     ?._getTipElement()
-    ?.querySelector?.(".agent-chat-thread");
+    ?.querySelector?.(".advisor-chat-thread");
   if (!thread) return;
-  renderAgentChatInto(def, thread);
+  renderAdvisorChatInto(def, thread);
 }
 
-// Render the agent's chat message list into the given thread element.
-function renderAgentChatInto(def, thread) {
-  const s = agentState[def.id];
+// Render the advisor's chat message list into the given thread element.
+function renderAdvisorChatInto(def, thread) {
+  const s = advisorState[def.id];
   const chat = (s && s.chat) || [];
   thread.innerHTML = "";
   if (!chat.length && !s.pending) {
     const hint = document.createElement("div");
-    hint.className = "agent-chat-empty text-muted small";
+    hint.className = "advisor-chat-empty text-muted small";
     hint.textContent =
-      "No analysis yet. Ask a question below to talk to this agent.";
+      "No analysis yet. Ask a question below to talk to this advisor.";
     thread.appendChild(hint);
     return;
   }
   let index = 0;
   for (const m of chat) {
-    thread.appendChild(renderAgentChatMessage(def, m, index));
+    thread.appendChild(renderAdvisorChatMessage(def, m, index));
     index += 1;
   }
   if (s.pending) {
     const spinner = document.createElement("div");
-    spinner.className = "agent-chat-pending text-muted small";
+    spinner.className = "advisor-chat-pending text-muted small";
     spinner.textContent = `${def.icon} ${def.name} is analyzing…`;
     thread.appendChild(spinner);
   }
   thread.scrollTop = thread.scrollHeight;
 }
 
-function renderAgentChatMessage(def, m, index) {
-  const s = agentState[def.id];
+function renderAdvisorChatMessage(def, m, index) {
+  const s = advisorState[def.id];
   if (m.role === "user") {
     // User messages stay editable so you can retrigger analysis: editing the
     // textarea updates the stored content, and "run" regenerates the answer
     // from this message, discarding everything after it.
     const box = document.createElement("div");
-    box.className = "agent-chat-user";
+    box.className = "advisor-chat-user";
     const ta = document.createElement("textarea");
-    ta.className = "form-control form-control-sm agent-chat-user-ta";
+    ta.className = "form-control form-control-sm advisor-chat-user-ta";
     ta.rows = 1;
     ta.value = m.content || "";
     ta.placeholder = "Question";
@@ -660,17 +660,17 @@ function renderAgentChatMessage(def, m, index) {
     });
     const runBtn = document.createElement("button");
     runBtn.type = "button";
-    runBtn.className = "btn btn-sm btn-outline-secondary agent-chat-rerun";
+    runBtn.className = "btn btn-sm btn-outline-secondary advisor-chat-rerun";
     runBtn.textContent = "↻ run";
     runBtn.title =
       "Regenerate the answer from this question (discards later messages)";
-    runBtn.addEventListener("click", () => rerunAgentFrom(def, index));
+    runBtn.addEventListener("click", () => rerunAdvisorFrom(def, index));
     box.appendChild(ta);
     box.appendChild(runBtn);
     return box;
   }
   const body = document.createElement("div");
-  body.className = "agent-chat-msg assistant";
+  body.className = "advisor-chat-msg assistant";
   const contentEl = renderMarkdownToElement(m.content || "");
   contentEl.style.whiteSpace = "pre-wrap";
   contentEl.style.wordBreak = "break-word";
@@ -679,23 +679,23 @@ function renderAgentChatMessage(def, m, index) {
 }
 
 // Submit a new question typed in the composing input: append it as a user
-// message and run the agent.
-async function submitAgentInput(def, ta) {
-  const s = agentState[def.id];
+// message and run the advisor.
+async function submitAdvisorInput(def, ta) {
+  const s = advisorState[def.id];
   if (s.pending) return;
   const text = ta.value.trim();
   if (!text) return;
   if (!s.chat) s.chat = [];
   s.chat.push({ role: "user", content: text });
   ta.value = "";
-  refreshAgentChat(def);
-  await runAgentChat(def);
+  refreshAdvisorChat(def);
+  await runAdvisorChat(def);
 }
 
-// Re-run the agent from an edited user message, discarding its answer and all
+// Re-run the advisor from an edited user message, discarding its answer and all
 // later messages.
-async function rerunAgentFrom(def, userIndex) {
-  const s = agentState[def.id];
+async function rerunAdvisorFrom(def, userIndex) {
+  const s = advisorState[def.id];
   if (s.pending) return;
   if (
     !s.chat ||
@@ -707,23 +707,23 @@ async function rerunAgentFrom(def, userIndex) {
   // Keep the messages up to and including this user message; drop its answer
   // and everything after it.
   s.chat = s.chat.slice(0, userIndex + 1);
-  refreshAgentChat(def);
-  await runAgentChat(def);
+  refreshAdvisorChat(def);
+  await runAdvisorChat(def);
 }
 
-// Re-run the whole agent from the chat popover's title bar. The in-dialog chat
-// (edits made to questions etc.) is discarded and the agent re-analyzes the
+// Re-run the whole advisor from the chat popover's title bar. The in-dialog chat
+// (edits made to questions etc.) is discarded and the advisor re-analyzes the
 // full conversation from scratch — the original request is sent to the model
 // again — replacing the displayed result in place while keeping the popover open.
-async function rerunAgent(def) {
-  const s = agentState[def.id];
+async function rerunAdvisor(def) {
+  const s = advisorState[def.id];
   if (s.pending || !state.conversationId) return;
   s.pending = true;
-  updateAgentButton(def);
-  refreshAgentChat(def);
+  updateAdvisorButton(def);
+  refreshAdvisorChat(def);
 
   // Fetch the current conversation so we have the full message history. Only
-  // user and assistant messages are sent, exactly like a manual agent run.
+  // user and assistant messages are sent, exactly like a manual advisor run.
   let messages = [];
   try {
     const convo = await apiRequest(`/conversations/${state.conversationId}`);
@@ -733,13 +733,13 @@ async function rerunAgent(def) {
   } catch (error) {
     logError(`Failed to load conversation for ${def.name}`, error);
     s.pending = false;
-    updateAgentButton(def);
+    updateAdvisorButton(def);
     return;
   }
 
   if (messages.length === 0) {
     s.pending = false;
-    updateAgentButton(def);
+    updateAdvisorButton(def);
     return;
   }
 
@@ -748,7 +748,7 @@ async function rerunAgent(def) {
     getProjectById(state.selectedProjectId);
 
   try {
-    const response = await apiRequest("/agent", {
+    const response = await apiRequest("/advisor", {
       method: "POST",
       body: JSON.stringify({
         messages,
@@ -761,30 +761,30 @@ async function rerunAgent(def) {
     s.chat =
       reply && reply !== "OK" ? [{ role: "assistant", content: reply }] : [];
   } catch (error) {
-    logError(`Agent ${def.name} failed`, error);
+    logError(`Advisor ${def.name} failed`, error);
     s.chat = [];
   } finally {
     s.pending = false;
-    updateAgentButton(def);
-    refreshAgentChat(def);
+    updateAdvisorButton(def);
+    refreshAdvisorChat(def);
   }
 }
 
-// Run the agent using the current chat thread as context and append its reply
+// Run the advisor using the current chat thread as context and append its reply
 // as the next assistant message.
-async function runAgentChat(def) {
-  const s = agentState[def.id];
+async function runAdvisorChat(def) {
+  const s = advisorState[def.id];
   if (s.pending) return;
   s.pending = true;
-  updateAgentButton(def);
-  refreshAgentChat(def);
+  updateAdvisorButton(def);
+  refreshAdvisorChat(def);
 
   const project =
     getProjectById(state.conversationProjectId) ||
     getProjectById(state.selectedProjectId);
 
   try {
-    const response = await apiRequest("/agent", {
+    const response = await apiRequest("/advisor", {
       method: "POST",
       body: JSON.stringify({
         messages: (s.chat || []).map((m) => ({
@@ -802,15 +802,15 @@ async function runAgentChat(def) {
       s.chat.push({ role: "assistant", content: reply });
     }
   } catch (error) {
-    logError(`Agent ${def.name} failed`, error);
+    logError(`Advisor ${def.name} failed`, error);
   } finally {
     s.pending = false;
-    updateAgentButton(def);
-    refreshAgentChat(def);
+    updateAdvisorButton(def);
+    refreshAdvisorChat(def);
   }
 }
 
-export async function notifyAgentsOfNewMessages(messages) {
+export async function notifyAdvisorsOfNewMessages(messages) {
   if (!messages || messages.length < 2) return;
 
   const messageFilter = messages.map((m) => ({
@@ -819,14 +819,14 @@ export async function notifyAgentsOfNewMessages(messages) {
   }));
 
   await Promise.all(
-    agentDefinitions
+    advisorDefinitions
       .filter((def) => def.enabled)
-      .map((def) => runAgent(def, messageFilter)),
+      .map((def) => runAdvisor(def, messageFilter)),
   );
 }
 
-async function runAgentManual(def) {
-  const s = agentState[def.id];
+async function runAdvisorManual(def) {
+  const s = advisorState[def.id];
   if (s.pending) return;
 
   // Fetch the current conversation so we have the full message history.
@@ -846,20 +846,20 @@ async function runAgentManual(def) {
 
   if (messageFilter.length === 0) return;
 
-  await runAgent(def, messageFilter, { openAfter: true });
+  await runAdvisor(def, messageFilter, { openAfter: true });
 }
 
-async function runAgent(def, messages, opts = {}) {
-  const s = agentState[def.id];
+async function runAdvisor(def, messages, opts = {}) {
+  const s = advisorState[def.id];
   s.pending = true;
-  renderAgentsBar();
+  renderAdvisorsBar();
 
   const project =
     getProjectById(state.conversationProjectId) ||
     getProjectById(state.selectedProjectId);
 
   try {
-    const response = await apiRequest("/agent", {
+    const response = await apiRequest("/advisor", {
       method: "POST",
       body: JSON.stringify({
         messages,
@@ -872,40 +872,40 @@ async function runAgent(def, messages, opts = {}) {
     const reply = (response.reply || "").trim();
     s.chat =
       reply && reply !== "OK" ? [{ role: "assistant", content: reply }] : [];
-    if (opts.openAfter && agentButtons[def.id]) {
+    if (opts.openAfter && advisorButtons[def.id]) {
       // Open the chat right away so the user can read the result and follow up.
-      showAgentChat(def, agentButtons[def.id]);
+      showAdvisorChat(def, advisorButtons[def.id]);
     }
   } catch (error) {
-    logError(`Agent ${def.name} failed`, error);
+    logError(`Advisor ${def.name} failed`, error);
     s.chat = [];
   } finally {
     s.pending = false;
-    renderAgentsBar();
+    renderAdvisorsBar();
   }
 }
 
-export function resetAgents() {
+export function resetAdvisors() {
   disposeActivePopover();
-  for (const def of agentDefinitions) {
-    agentState[def.id] = { chat: [], pending: false };
+  for (const def of advisorDefinitions) {
+    advisorState[def.id] = { chat: [], pending: false };
   }
-  renderAgentsBar();
+  renderAdvisorsBar();
 }
 
-async function openAgentEditor() {
+async function openAdvisorEditor() {
   const projectId = activeProjectId();
   if (!projectId) {
     return;
   }
-  // Load the latest agent state from the server before showing the editor, so
+  // Load the latest advisor state from the server before showing the editor, so
   // the checkboxes always reflect what is actually persisted (not a stale
   // in-memory copy). The settings button is disabled while this is in flight.
   try {
-    await loadAgents(projectId);
-    renderAgentsBar();
+    await loadAdvisors(projectId);
+    renderAdvisorsBar();
   } catch (error) {
-    logError("Failed to load agents", error);
+    logError("Failed to load advisors", error);
   }
   const modal = createEditorModal(projectId);
   document.body.appendChild(modal);
@@ -915,7 +915,7 @@ async function openAgentEditor() {
   // while it was still hidden, where scrollHeight is 0).
   requestAnimationFrame(() => {
     modal
-      .querySelectorAll(".agent-prompt")
+      .querySelectorAll(".advisor-prompt")
       .forEach((ta) => reapplyAutosize(ta));
   });
   // Open the dialog at its top: reset the scrollable body and make sure the
@@ -929,33 +929,33 @@ async function openAgentEditor() {
 
 function createEditorModal(projectId) {
   const dialog = document.createElement("dialog");
-  dialog.id = "agentEditorModal";
-  dialog.className = "agent-editor-modal";
+  dialog.id = "advisorEditorModal";
+  dialog.className = "advisor-editor-modal";
 
   dialog.innerHTML = `
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">Configure Agents</h5>
+        <h5 class="modal-title">Configure Advisors</h5>
         <button type="button" class="btn-close" data-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
         <table class="table table-sm">
           <thead>
             <tr>
-              <th class="agent-master-cell">
-                <input type="checkbox" class="form-check-input" id="masterAgentEnabled"
-                  title="Toggle all agents on/off" aria-label="Toggle all agents">
+              <th class="advisor-master-cell">
+                <input type="checkbox" class="form-check-input" id="masterAdvisorEnabled"
+                  title="Toggle all advisors on/off" aria-label="Toggle all advisors">
               </th>
               <th>Icon</th>
               <th>Name</th>
-              <th>Agent Prompt</th>
-              <th class="agent-delete-cell"></th>
+              <th>Advisor Prompt</th>
+              <th class="advisor-delete-cell"></th>
             </tr>
           </thead>
-          <tbody id="agentTableBody">
+          <tbody id="advisorTableBody">
           </tbody>
         </table>
-        <button type="button" class="btn btn-sm btn-primary" id="addAgentBtn">+ Add Agent</button>
+        <button type="button" class="btn btn-sm btn-primary" id="addAdvisorBtn">+ Add Advisor</button>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-sm btn-outline-secondary" id="cancelBtn">Cancel</button>
@@ -975,7 +975,7 @@ function createEditorModal(projectId) {
   saveBtn.addEventListener("click", async () => {
     saveBtn.disabled = true;
     try {
-      if (await saveAgents(dialog, projectId)) {
+      if (await saveAdvisors(dialog, projectId)) {
         dialog.close();
       }
     } finally {
@@ -985,88 +985,88 @@ function createEditorModal(projectId) {
 
   const resetBtn = dialog.querySelector("#resetBtn");
   resetBtn.addEventListener("click", async () => {
-    if (confirm("Reset all agents to defaults?")) {
+    if (confirm("Reset all advisors to defaults?")) {
       try {
         // Read-only: repopulate the window from the server defaults. Nothing is
         // written to the database — persistence only happens on "Save & Close".
         const defaults = await apiRequest(
-          `/projects/${encodeURIComponent(projectId)}/agents/defaults`,
+          `/projects/${encodeURIComponent(projectId)}/advisors/defaults`,
         );
-        populateAgentTable(dialog, defaults);
+        populateAdvisorTable(dialog, defaults);
       } catch (error) {
-        logError("Failed to load default agents", error);
-        alert("Error loading default agents");
+        logError("Failed to load default advisors", error);
+        alert("Error loading default advisors");
       }
     }
   });
 
-  const addBtn = dialog.querySelector("#addAgentBtn");
-  addBtn.addEventListener("click", () => addAgentRow(dialog));
+  const addBtn = dialog.querySelector("#addAdvisorBtn");
+  addBtn.addEventListener("click", () => addAdvisorRow(dialog));
 
-  const masterAgentEnabled = dialog.querySelector("#masterAgentEnabled");
-  masterAgentEnabled.addEventListener("click", () => {
-    // Toggle all row checkboxes: if every agent is on, turn all off; otherwise
+  const masterAdvisorEnabled = dialog.querySelector("#masterAdvisorEnabled");
+  masterAdvisorEnabled.addEventListener("click", () => {
+    // Toggle all row checkboxes: if every advisor is on, turn all off; otherwise
     // turn all on. Window-only — persistence waits for "Save & Close".
     const boxes = Array.from(
-      dialog.querySelectorAll("#agentTableBody .agent-enabled"),
+      dialog.querySelectorAll("#advisorTableBody .advisor-enabled"),
     );
     const allOn = boxes.length > 0 && boxes.every((cb) => cb.checked);
     toggleAllEnabledCheckboxes(dialog, !allOn);
-    updateMasterAgentEnabled(dialog);
+    updateMasterAdvisorEnabled(dialog);
   });
 
-  populateAgentTable(dialog);
+  populateAdvisorTable(dialog);
 
   return dialog;
 }
 
 function toggleAllEnabledCheckboxes(dialog, checked) {
-  dialog.querySelectorAll("#agentTableBody .agent-enabled").forEach((cb) => {
+  dialog.querySelectorAll("#advisorTableBody .advisor-enabled").forEach((cb) => {
     cb.checked = checked;
   });
 }
 
 /**
  * Keep the tri-state master checkbox in sync with the row checkboxes:
- * checked when all agents are on, unchecked+indeterminate=false when none are
+ * checked when all advisors are on, unchecked+indeterminate=false when none are
  * on, and indeterminate when some are on.
  */
-function updateMasterAgentEnabled(dialog) {
-  const master = dialog.querySelector("#masterAgentEnabled");
+function updateMasterAdvisorEnabled(dialog) {
+  const master = dialog.querySelector("#masterAdvisorEnabled");
   if (!master) return;
   const boxes = Array.from(
-    dialog.querySelectorAll("#agentTableBody .agent-enabled"),
+    dialog.querySelectorAll("#advisorTableBody .advisor-enabled"),
   );
   const checked = boxes.filter((cb) => cb.checked).length;
   master.checked = boxes.length > 0 && checked === boxes.length;
   master.indeterminate = checked > 0 && checked < boxes.length;
 }
 
-// Append a row of the given agent (allowing for brand-new rows with a fresh id)
+// Append a row of the given advisor (allowing for brand-new rows with a fresh id)
 // and keep the tri-state master checkbox in sync. New rows get a unique id not
-// in `agentDefinitions` so saveAgents treats them as creates rather than updates.
-function appendAgentRow(dialog, tbody, def, isNew) {
-  // New rows get a unique id that is not in `agentDefinitions`, so saveAgents
+// in `advisorDefinitions` so saveAdvisors treats them as creates rather than updates.
+function appendAdvisorRow(dialog, tbody, def, isNew) {
+  // New rows get a unique id that is not in `advisorDefinitions`, so saveAdvisors
   // treats them as creates (POST) rather than updates (PUT).
   const row = document.createElement("tr");
-  row.dataset.agentId = isNew
-    ? "agent-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8)
+  row.dataset.advisorId = isNew
+    ? "advisor-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8)
     : def.id;
   row.innerHTML = `
     <td>
-      <input type="checkbox" class="form-check-input agent-enabled" ${def.enabled ? "checked" : ""} title="Enable agent">
+      <input type="checkbox" class="form-check-input advisor-enabled" ${def.enabled ? "checked" : ""} title="Enable advisor">
     </td>
     <td>
       <div class="d-flex align-items-center" style="gap: 1px;">
-        <input type="text" class="form-control form-control-sm agent-icon" value="${escapeHtml(def.icon)}" style="padding: 0.15rem 0.25rem;" maxlength="2" title="Icon character">
+        <input type="text" class="form-control form-control-sm advisor-icon" value="${escapeHtml(def.icon)}" style="padding: 0.15rem 0.25rem;" maxlength="2" title="Icon character">
         <button type="button" class="btn btn-sm btn-outline-secondary generate-icon-btn" title="Generate icon with AI">✨</button>
       </div>
     </td>
-    <td class="agent-name-cell">
-      <input type="text" class="form-control form-control-sm agent-name" value="${escapeHtml(def.name)}" ${isNew ? 'placeholder="Agent name"' : ""}>
+    <td class="advisor-name-cell">
+      <input type="text" class="form-control form-control-sm advisor-name" value="${escapeHtml(def.name)}" ${isNew ? 'placeholder="Advisor name"' : ""}>
     </td>
-    <td class="agent-prompt-cell">
-      <textarea class="form-control form-control-sm agent-prompt" rows="2" ${isNew ? 'placeholder="Agent prompt..."' : ""}>${escapeHtml(def.system_prompt)}</textarea>
+    <td class="advisor-prompt-cell">
+      <textarea class="form-control form-control-sm advisor-prompt" rows="2" ${isNew ? 'placeholder="Advisor prompt..."' : ""}>${escapeHtml(def.system_prompt)}</textarea>
     </td>
     <td>
       <button type="button" class="btn btn-sm btn-danger delete-btn">✕</button>
@@ -1075,18 +1075,18 @@ function appendAgentRow(dialog, tbody, def, isNew) {
 
   row.querySelector(".delete-btn").addEventListener("click", () => {
     row.remove();
-    updateMasterAgentEnabled(dialog);
+    updateMasterAdvisorEnabled(dialog);
   });
 
   row
     .querySelector(".generate-icon-btn")
-    .addEventListener("click", (e) => generateAgentIcon(e.currentTarget, row));
+    .addEventListener("click", (e) => generateAdvisorIcon(e.currentTarget, row));
 
-  row.querySelector(".agent-enabled").addEventListener("change", () => {
-    updateMasterAgentEnabled(dialog);
+  row.querySelector(".advisor-enabled").addEventListener("change", () => {
+    updateMasterAdvisorEnabled(dialog);
   });
 
-  autosizeTextarea(row.querySelector(".agent-prompt"), 10, 2);
+  autosizeTextarea(row.querySelector(".advisor-prompt"), 10, 2);
 
   tbody.appendChild(row);
 }
@@ -1119,24 +1119,24 @@ function reapplyAutosize(ta, maxLines = Number(ta.dataset.maxLines) || 10) {
   ta.style.overflowY = ta.scrollHeight > cap ? "auto" : "hidden";
 }
 
-// Ask the default LLM (via the agent endpoint) for a set of emoji suggestions
-// that fit the agent, and let the user pick one from a 5x5 popup grid.
-async function generateAgentIcon(btn, row) {
-  const iconInput = row.querySelector(".agent-icon");
-  const nameInput = row.querySelector(".agent-name");
+// Ask the default LLM (via the advisor endpoint) for a set of emoji suggestions
+// that fit the advisor, and let the user pick one from a 5x5 popup grid.
+async function generateAdvisorIcon(btn, row) {
+  const iconInput = row.querySelector(".advisor-icon");
+  const nameInput = row.querySelector(".advisor-name");
   const oldLabel = btn.textContent;
   btn.disabled = true;
   btn.textContent = "…";
   let suggestions = [];
   try {
-    const response = await apiRequest("/agent", {
+    const response = await apiRequest("/advisor", {
       method: "POST",
       body: JSON.stringify({
         messages: [
-          { role: "user", content: nameInput.value.trim() || "Agent" },
+          { role: "user", content: nameInput.value.trim() || "Advisor" },
         ],
         system_prompt:
-          "Suggest 25 distinct emoji or symbol characters that could represent this agent's purpose " +
+          "Suggest 25 distinct emoji or symbol characters that could represent this advisor's purpose " +
           "or personality (for example 🧐, 💡, ⚠️, 🔧, 🗣️, ⁉️, 🎯, 🧠). Reply with exactly 25 characters, " +
           "one per line, and nothing else — no numbering, no punctuation, no text.",
         project_system_prompt: "",
@@ -1231,21 +1231,21 @@ function firstGrapheme(str) {
   return str.slice(0, 1);
 }
 
-// Populate the table from an optional agent list. Defaults to the current
+// Populate the table from an optional advisor list. Defaults to the current
 // database-backed definitions. No persistence happens here.
-function populateAgentTable(dialog, agents = agentDefinitions) {
-  const tbody = dialog.querySelector("#agentTableBody");
+function populateAdvisorTable(dialog, advisors = advisorDefinitions) {
+  const tbody = dialog.querySelector("#advisorTableBody");
   tbody.innerHTML = "";
 
-  for (const def of agents) {
-    appendAgentRow(dialog, tbody, def, false);
+  for (const def of advisors) {
+    appendAdvisorRow(dialog, tbody, def, false);
   }
 
-  updateMasterAgentEnabled(dialog);
+  updateMasterAdvisorEnabled(dialog);
 }
 
-function addAgentRow(dialog) {
-  const tbody = dialog.querySelector("#agentTableBody");
+function addAdvisorRow(dialog) {
+  const tbody = dialog.querySelector("#advisorTableBody");
   const def = {
     id: "",
     icon: "🔧",
@@ -1253,35 +1253,35 @@ function addAgentRow(dialog) {
     system_prompt: "",
     enabled: false,
   };
-  appendAgentRow(dialog, tbody, def, true);
-  updateMasterAgentEnabled(dialog);
+  appendAdvisorRow(dialog, tbody, def, true);
+  updateMasterAdvisorEnabled(dialog);
 }
 
-async function saveAgents(dialog, projectId) {
-  const rows = dialog.querySelectorAll("#agentTableBody tr");
-  const agents = [];
+async function saveAdvisors(dialog, projectId) {
+  const rows = dialog.querySelectorAll("#advisorTableBody tr");
+  const advisors = [];
 
   for (const row of rows) {
-    const id = row.dataset.agentId;
-    const icon = row.querySelector(".agent-icon").value.trim();
-    const name = row.querySelector(".agent-name").value.trim();
-    const systemPrompt = row.querySelector(".agent-prompt").value.trim();
-    const enabled = row.querySelector(".agent-enabled").checked;
+    const id = row.dataset.advisorId;
+    const icon = row.querySelector(".advisor-icon").value.trim();
+    const name = row.querySelector(".advisor-name").value.trim();
+    const systemPrompt = row.querySelector(".advisor-prompt").value.trim();
+    const enabled = row.querySelector(".advisor-enabled").checked;
 
     if (!icon || !name || !systemPrompt) {
       alert("All fields are required");
       return false;
     }
 
-    agents.push({ id, icon, name, system_prompt: systemPrompt, enabled });
+    advisors.push({ id, icon, name, system_prompt: systemPrompt, enabled });
   }
 
-  const base = `/projects/${encodeURIComponent(projectId)}/agents`;
+  const base = `/projects/${encodeURIComponent(projectId)}/advisors`;
 
   try {
-    // Delete agents not in the new list
-    const currentIds = new Set(agentDefinitions.map((a) => a.id));
-    const newIds = new Set(agents.map((a) => a.id));
+    // Delete advisors not in the new list
+    const currentIds = new Set(advisorDefinitions.map((a) => a.id));
+    const newIds = new Set(advisors.map((a) => a.id));
 
     for (const id of currentIds) {
       if (!newIds.has(id)) {
@@ -1291,27 +1291,27 @@ async function saveAgents(dialog, projectId) {
       }
     }
 
-    // Save/update agents
-    for (const agent of agents) {
-      if (currentIds.has(agent.id)) {
-        await apiRequest(`${base}/${encodeURIComponent(agent.id)}`, {
+    // Save/update advisors
+    for (const advisor of advisors) {
+      if (currentIds.has(advisor.id)) {
+        await apiRequest(`${base}/${encodeURIComponent(advisor.id)}`, {
           method: "PUT",
-          body: JSON.stringify(agent),
+          body: JSON.stringify(advisor),
         });
       } else {
         await apiRequest(base, {
           method: "POST",
-          body: JSON.stringify(agent),
+          body: JSON.stringify(advisor),
         });
       }
     }
 
-    await loadAgents(projectId);
-    renderAgentsBar();
+    await loadAdvisors(projectId);
+    renderAdvisorsBar();
     return true;
   } catch (error) {
-    logError("Failed to save agents", error);
-    alert("Error saving agents");
+    logError("Failed to save advisors", error);
+    alert("Error saving advisors");
     return false;
   }
 }

@@ -242,7 +242,7 @@
                 </div>
                 <div class="d-flex align-items-center flex-wrap gap-2">
                   <small class="text-muted text-nowrap" id="lastUpdated">Select or start a conversation</small>
-                  <div id="agentsBar" class="agents-bar d-none"></div>
+                  <div id="advisorsBar" class="advisors-bar d-none"></div>
                 </div>
                 </div>
                 <div class="d-flex align-items-start flex-wrap gap-2 ms-auto conversation-header-actions">
@@ -299,7 +299,7 @@
                     Back to chat
                   </button>
                 </div>
-                <div id="agentsBarProject" class="agents-bar w-100 d-none"></div>
+                <div id="advisorsBarProject" class="advisors-bar w-100 d-none"></div>
               </div>
             </div>
             <div class="card-body">
@@ -719,7 +719,7 @@
                 <div id="aiProviderConfig" class="form-control-plaintext text-muted small">Loading…</div>
                 <small class="text-muted"
                   >Server default, configured via minichatgpt.conf or environment. If you override the chat
-                  provider below, chat uses that; summarization and agent analysis still use this default.
+                  provider below, chat uses that; summarization and advisor analysis still use this default.
                   Embeddings, speech and web search always use OpenAI.</small
                 >
               </div>
@@ -733,7 +733,7 @@
                 <small class="text-muted"
                   >Choose which provider this browser uses for chat. The API key still comes from the server
                   (minichatgpt.conf / environment), never from the browser. Only affects chat — summarization and
-                  agent analysis keep the server default.</small
+                  advisor analysis keep the server default.</small
                 >
               </div>
               <div class="mb-3">

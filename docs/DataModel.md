@@ -104,7 +104,7 @@ erDiagram
         timestamp updated_at
     }
 
-    agents {
+    advisors {
         string project_id PK FK -> projects(id)
         string id PK
         string icon

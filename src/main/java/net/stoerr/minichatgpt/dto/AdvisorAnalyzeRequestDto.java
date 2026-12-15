@@ -4,10 +4,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 
 /**
- * Request DTO for agent analysis endpoint.
+ * Request DTO for advisor analysis endpoint.
  */
-public record AgentAnalyzeRequestDto(
-    List<AgentMessageDto> messages,
+public record AdvisorAnalyzeRequestDto(
+    List<AdvisorMessageDto> messages,
     @JsonProperty("system_prompt")
     String systemPrompt,
     @JsonProperty("project_system_prompt")

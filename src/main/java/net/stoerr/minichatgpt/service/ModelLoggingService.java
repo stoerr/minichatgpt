@@ -21,7 +21,7 @@ public class ModelLoggingService {
     /** The kind of model request; maps to a {@code [logging]} boolean flag. */
     public enum Type {
         CHAT(MiniChatGptProperties.Logging::isChat),
-        AGENT(MiniChatGptProperties.Logging::isAgent),
+        ADVISOR(MiniChatGptProperties.Logging::isAdvisor),
         SEARCH(MiniChatGptProperties.Logging::isSearch),
         EMBEDDING(MiniChatGptProperties.Logging::isEmbedding);
 

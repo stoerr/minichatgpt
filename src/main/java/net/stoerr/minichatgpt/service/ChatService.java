@@ -278,7 +278,7 @@ public class ChatService {
     /**
      * The browser may request a specific chat provider ("openai" / "anthropic") via
      * {@code request.provider()}; that override applies only to the main chat, never to document
-     * summarization or agent analysis, which keep the server-default {@link #chatClientFacade}.
+     * summarization or advisor analysis, which keep the server-default {@link #chatClientFacade}.
      * Falls back to the server-default whenever the provider is absent, "auto" or unknown.
      */
     private ChatClientFacade chatTypeFacade(String provider) {

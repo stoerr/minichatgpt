@@ -7,9 +7,9 @@ import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "agents")
-@IdClass(AgentEntityId.class)
-public class AgentEntity {
+@Table(name = "advisors")
+@IdClass(AdvisorEntityId.class)
+public class AdvisorEntity {
 
     @Id
     @Column(name = "project_id", nullable = false)
@@ -30,10 +30,10 @@ public class AgentEntity {
     @Column(nullable = false)
     private boolean enabled;
 
-    public AgentEntity() {
+    public AdvisorEntity() {
     }
 
-    public AgentEntity(String projectId, String id, String icon, String name, String systemPrompt) {
+    public AdvisorEntity(String projectId, String id, String icon, String name, String systemPrompt) {
         this.projectId = projectId;
         this.id = id;
         this.icon = icon;

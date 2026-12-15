@@ -846,7 +846,7 @@ main.container-fluid {
   animation: title-regenerate-spin 1s linear infinite;
 }
 
-.agent-icon-spin {
+.advisor-icon-spin {
   display: inline-block;
   animation: title-regenerate-spin 1s linear infinite;
 }
@@ -969,14 +969,14 @@ main.container-fluid {
   height: auto;
 }
 
-/* Agent result windows: make the popover four times as wide as Bootstrap's
+/* Advisor result windows: make the popover four times as wide as Bootstrap's
    default, but never wider than the viewport. */
 .popover {
   max-width: min(1104px, calc(100vw - 1rem));
   width: min(1104px, calc(100vw - 1rem));
 }
 
-/* Theme the agent-result popover (and any other popover) for night mode:
+/* Theme the advisor-result popover (and any other popover) for night mode:
    Bootstrap's default is white bg with black text. */
 .night-mode .popover {
   --bs-popover-bg: var(--panel-bg);
@@ -990,32 +990,32 @@ main.container-fluid {
   border-color: var(--border);
 }
 
-/* Agent chat popover: a scrollable message thread with an editable composing
+/* Advisor chat popover: a scrollable message thread with an editable composing
    input at the bottom. The Send / rerun buttons sit on the same line as their
    textareas (flex row: textarea grows, button stays to its right). */
-.agent-chat-title {
+.advisor-chat-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
 }
-.agent-chat-title-text {
+.advisor-chat-title-text {
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
 }
-.agent-chat-rerun-all {
+.advisor-chat-rerun-all {
   flex: 0 0 auto;
   white-space: nowrap;
   margin-left: auto;
 }
-.agent-chat-close {
+.advisor-chat-close {
   margin: 0;
   text-align: right;
 }
-.agent-chat {
+.advisor-chat {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
@@ -1023,11 +1023,11 @@ main.container-fluid {
   min-height: 0;
 }
 
-/* When the agent dialog is shown as a near-full-screen modal, lay the popover
+/* When the advisor dialog is shown as a near-full-screen modal, lay the popover
    out as a flex column so the header stays fixed and only the message thread
-   (.agent-chat fills the body) scrolls. The .agent-chat body takes all the
+   (.advisor-chat fills the body) scrolls. The .advisor-chat body takes all the
    height JS gave the popover minus the header. */
-.agent-chat-modal {
+.advisor-chat-modal {
   display: flex;
   flex-direction: column;
   z-index: 1080;
@@ -1039,10 +1039,10 @@ main.container-fluid {
 }
 /* Remove Bootstrap's default popover padding so the max-height constraint
    covers the entire dialog box without overflow. */
-.agent-chat-modal > .popover-arrow {
+.advisor-chat-modal > .popover-arrow {
   display: none;
 }
-.agent-chat-modal .popover-body {
+.advisor-chat-modal .popover-body {
   padding: 0.6rem 1rem;
   display: flex;
   flex-direction: column;
@@ -1050,14 +1050,14 @@ main.container-fluid {
   flex: 1 1 auto;
   overflow: hidden;
 }
-.agent-chat-modal .agent-chat {
+.advisor-chat-modal .advisor-chat {
   flex: 1 1 auto;
   min-height: 0;
 }
 
 /* Darkened backdrop behind the modal dialog so the rest of the page reads as
-   inactive while the agent dialog is open. */
-.agent-chat-backdrop {
+   inactive while the advisor dialog is open. */
+.advisor-chat-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.5);
@@ -1066,11 +1066,11 @@ main.container-fluid {
   transition: opacity 0.15s ease;
   pointer-events: none;
 }
-.agent-chat-backdrop.show {
+.advisor-chat-backdrop.show {
   opacity: 1;
   pointer-events: auto;
 }
-.agent-chat-thread {
+.advisor-chat-thread {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -1079,43 +1079,43 @@ main.container-fluid {
   gap: 0.6rem;
   padding-right: 0.25rem;
 }
-.agent-chat-user {
+.advisor-chat-user {
   display: flex;
   align-items: flex-start;
   gap: 0.4rem;
 }
-.agent-chat-user-ta {
+.advisor-chat-user-ta {
   flex: 1 1 auto;
   resize: none;
   overflow: hidden;
 }
-.agent-chat-rerun {
+.advisor-chat-rerun {
   flex: 0 0 auto;
   align-self: flex-start;
   white-space: nowrap;
 }
-.agent-chat-input {
+.advisor-chat-input {
   display: flex;
   align-items: center;
   gap: 0.4rem;
   border-top: 1px solid var(--border);
   padding-top: 0.6rem;
 }
-.agent-chat-textarea {
+.advisor-chat-textarea {
   flex: 1 1 auto;
   resize: none;
   overflow: hidden;
 }
-.agent-chat-send {
+.advisor-chat-send {
   flex: 0 0 auto;
   white-space: nowrap;
 }
-.agent-chat-msg.assistant {
+.advisor-chat-msg.assistant {
   background: rgba(0, 0, 0, 0.03);
   border-radius: 0.4rem;
   padding: 0.5rem 0.6rem;
 }
-.night-mode .agent-chat-msg.assistant {
+.night-mode .advisor-chat-msg.assistant {
   background: rgba(255, 255, 255, 0.04);
 }
 
@@ -1561,27 +1561,27 @@ main.container-fluid {
   margin-bottom: 0;
 }
 
-.agents-bar {
+.advisors-bar {
   display: flex;
   gap: 0.25rem;
   align-items: center;
   flex-wrap: wrap;
 }
 
-/* Reads "(Project: <name>) Provider [select] ⚙ [agents]" on the left. */
-.agents-bar-label {
+/* Reads "(Project: <name>) Provider [select] ⚙ [advisors]" on the left. */
+.advisors-bar-label {
   font-size: 0.75rem;
   color: var(--bs-secondary-color, #6c757d);
 }
 
-.agents-bar-provider {
+.advisors-bar-provider {
   width: auto;
   min-width: 7.5rem;
   max-width: 10rem;
   margin-left: 0.25rem;
 }
 
-.agent-editor-modal {
+.advisor-editor-modal {
   position: fixed;
   top: 0;
   left: 50%;
@@ -1600,11 +1600,11 @@ main.container-fluid {
   overflow: hidden;
 }
 
-.agent-editor-modal::backdrop {
+.advisor-editor-modal::backdrop {
   background-color: rgba(0, 0, 0, 0.5);
 }
 
-.agent-editor-modal .modal-content {
+.advisor-editor-modal .modal-content {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
@@ -1612,7 +1612,7 @@ main.container-fluid {
   max-height: 100vh;
 }
 
-.agent-editor-modal .modal-header {
+.advisor-editor-modal .modal-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1620,14 +1620,14 @@ main.container-fluid {
   border-bottom: 1px solid #dee2e6;
 }
 
-.agent-editor-modal .modal-body {
+.advisor-editor-modal .modal-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   padding: 1rem;
 }
 
-.agent-editor-modal .modal-footer {
+.advisor-editor-modal .modal-footer {
   display: flex;
   gap: 0.5rem;
   justify-content: flex-end;
@@ -1635,7 +1635,7 @@ main.container-fluid {
   border-top: 1px solid #dee2e6;
 }
 
-.agent-editor-modal table {
+.advisor-editor-modal table {
   margin-bottom: 1rem;
 }
 
@@ -1643,73 +1643,73 @@ main.container-fluid {
    to their content, while the System Prompt column (width:100%) absorbs all the
    extra table width. This keeps the small columns exactly as wide as their
    content instead of getting inflated by bootstraps width:100% table. */
-.agent-editor-modal thead th:nth-child(1),
-.agent-editor-modal tbody td:nth-child(1),
-.agent-editor-modal thead th:nth-child(2),
-.agent-editor-modal tbody td:nth-child(2),
-.agent-editor-modal thead th:nth-child(5),
-.agent-editor-modal tbody td:nth-child(5) {
+.advisor-editor-modal thead th:nth-child(1),
+.advisor-editor-modal tbody td:nth-child(1),
+.advisor-editor-modal thead th:nth-child(2),
+.advisor-editor-modal tbody td:nth-child(2),
+.advisor-editor-modal thead th:nth-child(5),
+.advisor-editor-modal tbody td:nth-child(5) {
   width: 1%;
   white-space: nowrap;
 }
 /* Name column ~1/4 of the prompt column. */
-.agent-editor-modal thead th:nth-child(3),
-.agent-editor-modal tbody td:nth-child(3) {
+.advisor-editor-modal thead th:nth-child(3),
+.advisor-editor-modal tbody td:nth-child(3) {
   width: 14%;
 }
 /* System Prompt takes all leftover width. */
-.agent-editor-modal thead th:nth-child(4),
-.agent-editor-modal tbody td:nth-child(4) {
+.advisor-editor-modal thead th:nth-child(4),
+.advisor-editor-modal tbody td:nth-child(4) {
   width: 100%;
 }
-.agent-editor-modal .generate-icon-btn {
+.advisor-editor-modal .generate-icon-btn {
   flex: 0 0 auto;
   white-space: nowrap;
 }
 
 /* The icon cell is width:1% (so it doesn't take table slack), but we floor it
    so the icon input + generate button never get squished below their content. */
-.agent-editor-modal tbody td:nth-child(2) {
+.advisor-editor-modal tbody td:nth-child(2) {
   min-width: 4.25rem;
 }
 
-.agent-editor-modal .agent-icon {
+.advisor-editor-modal .advisor-icon {
   font-size: 1.2rem;
   text-align: center;
   width: 2rem;
 }
 
 /* Keep the tri-state "toggle all" checkbox column narrow. */
-.agent-editor-modal .agent-master-cell {
+.advisor-editor-modal .advisor-master-cell {
   text-align: center;
 }
 
-.agent-editor-modal .agent-prompt {
+.advisor-editor-modal .advisor-prompt {
   resize: none;
   min-height: 0;
 }
 
-.night-mode .agent-editor-modal {
+.night-mode .advisor-editor-modal {
   background-color: var(--panel-bg);
   color: var(--text);
   border-color: var(--border);
 }
 
 /* The inner wrapper fills the whole dialog and otherwise defaults to white. */
-.night-mode .agent-editor-modal .modal-content {
+.night-mode .advisor-editor-modal .modal-content {
   background-color: var(--panel-bg);
   color: var(--text);
 }
 
-.night-mode .agent-editor-modal .modal-header {
+.night-mode .advisor-editor-modal .modal-header {
   border-bottom-color: var(--border);
 }
 
-.night-mode .agent-editor-modal .modal-footer {
+.night-mode .advisor-editor-modal .modal-footer {
   border-top-color: var(--border);
 }
 
-.night-mode .agent-editor-modal .table {
+.night-mode .advisor-editor-modal .table {
   --bs-table-bg: transparent;
   --bs-table-color: var(--text);
   --bs-table-border-color: var(--border);
@@ -1719,7 +1719,7 @@ main.container-fluid {
 
 /* Make the modal's close button visible on the dark header: Bootstrap's
    default .btn-close is a dark ✕ that vanishes on the night-mode header. */
-.night-mode .agent-editor-modal .btn-close {
+.night-mode .advisor-editor-modal .btn-close {
   filter: invert(1) grayscale(1) brightness(1.6);
 }
 
@@ -1753,17 +1753,17 @@ main.container-fluid {
   white-space: pre-wrap;
 }
 
-/* A switched-off agent in the agent bar: dim the coloured emoji icon to grey
-   and overlay a small ✕ mark, so "off" reads clearly against an enabled agent
+/* A switched-off advisor in the advisor bar: dim the coloured emoji icon to grey
+   and overlay a small ✕ mark, so "off" reads clearly against an enabled advisor
    that is merely idle (full-colour outline button). */
-.agent-off {
+.advisor-off {
   position: relative;
   filter: grayscale(1);
   opacity: 0.45;
   cursor: pointer;
 }
 
-.agent-off-mark {
+.advisor-off-mark {
   position: absolute;
   top: -6px;
   right: -6px;
@@ -1778,7 +1778,7 @@ main.container-fluid {
   text-align: center;
 }
 
-.night-mode .agent-off-mark {
+.night-mode .advisor-off-mark {
   background: var(--text);
   color: var(--bg, #1a2332);
 }
@@ -1880,17 +1880,17 @@ main.container-fluid {
 }
 
 
-/* Agent editor table: compact delete button, constrained name column */
-.agent-editor-modal .delete-btn {
+/* Advisor editor table: compact delete button, constrained name column */
+.advisor-editor-modal .delete-btn {
   padding: 0.1rem 0.3rem;
   font-size: 0.7rem;
   line-height: 1.1;
 }
-.agent-name-cell input,
-.agent-prompt-cell textarea {
+.advisor-name-cell input,
+.advisor-prompt-cell textarea {
   width: 100%;
 }
-.agent-prompt-cell textarea {
+.advisor-prompt-cell textarea {
   resize: none;
 }
 

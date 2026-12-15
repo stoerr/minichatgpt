@@ -15,7 +15,7 @@ import { getSpeechSystemPromptForRequest } from "./settings.js";
 import { maybeSpeakAssistantReply } from "./voice-controls.js";
 import { setupMaximizeEditor } from "./maximize-editor.js";
 import { applyCanvasFromChatResponse, loadCanvasFromConversation, resetCanvasForNewConversation } from "./canvas.js";
-import { notifyAgentsOfNewMessages, reloadAgentsForActiveProject } from "./agents.js";
+import { notifyAdvisorsOfNewMessages, reloadAdvisorsForActiveProject } from "./advisors.js";
 import { readUrlState, updateUrl } from "./router.js";
 
 let conversationListRequestId = 0;
@@ -355,7 +355,7 @@ export async function sendChatMessage(message) {
         logError("Failed to save chat provider", error);
       }
     }
-    reloadAgentsForActiveProject();
+    reloadAdvisorsForActiveProject();
     clearEditingContext();
     if (state.selectedProjectId !== payload.project_id) {
       state.selectedProjectId = payload.project_id;
@@ -367,7 +367,7 @@ export async function sendChatMessage(message) {
     updateConversationProjectLabel();
     applyCanvasFromChatResponse(payload);
     maybeSpeakAssistantReply(payload.reply, state.overlayVisible);
-    notifyAgentsOfNewMessages(payload.messages);
+    notifyAdvisorsOfNewMessages(payload.messages);
     await loadConversations();
     updateUrl({ project: payload.project_id || state.selectedProjectId, chat: payload.conversation_id });
     logEvent(`Assistant response received${payload.title ? ` for \"${payload.title}\"` : ""}`, "success");
@@ -1572,7 +1572,7 @@ export async function selectConversation(conversationId, { push = false } = {}) 
     updateSearchAgentToggleUi();
     applyConversationMemorySettings(convo);
     state.conversationProvider = convo.provider || "";
-    reloadAgentsForActiveProject();
+    reloadAdvisorsForActiveProject();
     if (state.selectedProjectId !== convo.project_id) {
       state.selectedProjectId = convo.project_id;
       updateSelectedProjectLabel();

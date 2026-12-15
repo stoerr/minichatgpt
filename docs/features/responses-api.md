@@ -58,7 +58,7 @@ Text refusals are returned as assistant text.
 
 Optional model logs contain each round's request and response when
 `MINICHATGPT_SERVER_MODEL_LOG_DIR` is configured. The frontend and public REST API
-are unchanged. Summarization, other agent calls, speech and
+are unchanged. Summarization, other advisor calls, speech and
 embeddings retain their existing clients and separate model settings.
 
 The search subagent (`ask_search_agent`) always uses the Responses API with the

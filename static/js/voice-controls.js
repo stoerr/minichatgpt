@@ -1503,7 +1503,7 @@ async function runLlmFinishPunctuation(text) {
   const snippet = getLogSnippet(text, 120);
   logEvent(`Dictation LLM input: "${snippet}"`);
   try {
-    const response = await apiRequest("/agent", {
+    const response = await apiRequest("/advisor", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

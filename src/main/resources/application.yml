@@ -41,7 +41,7 @@ minichatgpt:
     model-log-dir:
   logging:
     chat: ${LOG_JSON_CHAT:false}
-    agent: ${LOG_JSON_AGENT:false}
+    advisor: ${LOG_JSON_ADVISOR:false}
     search: ${LOG_JSON_SEARCH:false}
     embedding: ${LOG_JSON_EMBEDDING:false}
   canvas-history:

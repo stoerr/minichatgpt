@@ -1,9 +1,9 @@
 package net.stoerr.minichatgpt.dto;
 
 /**
- * Message data for agent analysis.
+ * Message data for advisor analysis.
  */
-public record AgentMessageDto(
+public record AdvisorMessageDto(
     String role,
     String content
 ) {}

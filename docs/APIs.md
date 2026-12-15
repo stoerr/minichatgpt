@@ -31,15 +31,15 @@ Unless noted, all endpoints require the `X-APP-TOKEN` header set to the configur
 ## Search
 - `GET /api/search?q={query}&project_id={optional}` — full-text search across all projects and conversations by message content. Matching is case-insensitive. Whitespace (spaces, tabs, newlines) is normalized to a single space in both the query and the message before matching. `project_id` (optional) restricts results to a single project; when omitted, all projects are searched. Returns a list of result objects with `message_id`, `role`, `content`, `created_at`, `conversation_id`, `conversation_title`, `conversation_created_at`, `conversation_updated_at`, `conversation_size` (total character size of the conversation including its canvas), `project_id`, `project_name`. Sorting of conversation groups is applied client-side via the search dialog's Sort dropdown.
 
-## Agents
-Agents are scoped per project: every endpoint is under `/api/projects/{projectId}/agents`.
-- `GET /api/projects/{projectId}/agents` — list the project's agents (id, icon, name, system_prompt, enabled). Seeds the default agents for that project on first access.
-- `GET /api/projects/{projectId}/agents/defaults` — read-only list of the default agents (id, icon, name, system_prompt, enabled); never writes to the database.
-- `POST /api/agent` — body: `{ messages: [{ role, content }], system_prompt, project_system_prompt?, canvas_markdown? }`; runs a configurable analysis agent over the given messages. `system_prompt` is the agent's own prompt, sent as the final user message after the conversation; `project_system_prompt` (optional) is the first system message so agents share the main chat's context; `canvas_markdown` (optional) is a system message after it (before the history), mirroring the main chat. Returns `{ reply }`.
-- `POST /api/projects/{projectId}/agents` — body: `{ id, icon, name, system_prompt, enabled }`; creates an agent for the project.
-- `PUT /api/projects/{projectId}/agents/{id}` — body: `{ id, icon, name, system_prompt, enabled }`; updates an agent (including its `enabled` flag).
-- `DELETE /api/projects/{projectId}/agents/{id}` — removes an agent.
-- `POST /api/projects/{projectId}/agents/reset-to-defaults` — resets the project's agents to defaults (disabled by default).
+## Advisors
+Advisors are scoped per project: every endpoint is under `/api/projects/{projectId}/advisors`.
+- `GET /api/projects/{projectId}/advisors` — list the project's advisors (id, icon, name, system_prompt, enabled). Seeds the default advisors for that project on first access.
+- `GET /api/projects/{projectId}/advisors/defaults` — read-only list of the default advisors (id, icon, name, system_prompt, enabled); never writes to the database.
+- `POST /api/advisor` — body: `{ messages: [{ role, content }], system_prompt, project_system_prompt?, canvas_markdown? }`; runs a configurable analysis advisor over the given messages. `system_prompt` is the advisor's own prompt, sent as the final user message after the conversation; `project_system_prompt` (optional) is the first system message so advisors share the main chat's context; `canvas_markdown` (optional) is a system message after it (before the history), mirroring the main chat. Returns `{ reply }`.
+- `POST /api/projects/{projectId}/advisors` — body: `{ id, icon, name, system_prompt, enabled }`; creates an advisor for the project.
+- `PUT /api/projects/{projectId}/advisors/{id}` — body: `{ id, icon, name, system_prompt, enabled }`; updates an advisor (including its `enabled` flag).
+- `DELETE /api/projects/{projectId}/advisors/{id}` — removes an advisor.
+- `POST /api/projects/{projectId}/advisors/reset-to-defaults` — resets the project's advisors to defaults (disabled by default).
 
 ## Projects
 - `GET /api/projects` — list projects.

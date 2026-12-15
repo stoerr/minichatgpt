@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
  * Builds chat clients for the provider requested by the browser settings (OpenAI or Anthropic's
  * OpenAI-compatible chat endpoint). API keys always come from the server-side minichatgpt.conf /
  * environment — never from the browser. Only the main chat uses a per-request provider selection;
- * document summarization and agent analysis keep the server-default provider.
+ * document summarization and advisor analysis keep the server-default provider.
  */
 @Service
 public class ChatCompletionClientFactory {
