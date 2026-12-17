@@ -11,6 +11,12 @@ password = change-me
 token = change-me-sync
 max_file_bytes = 10485760
 
+# Canvas history: entries older than purge_after_days are deleted when a chat is opened,
+# but only if the chat has more than purge_min_entries entries.
+[canvas_history]
+purge_after_days = 30
+purge_min_entries = 50
+
 [openai]
 api_key =
 model = chat-latest
