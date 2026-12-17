@@ -19,6 +19,8 @@ Spring Boot + Spring AI chatbot with per-project knowledge, voice features, and 
 
 ## Quickstart
 
+See [INSTALLATION.md](INSTALLATION.md) for full setup, configuration, and start options.
+
 Build the executable jar:
 
 ```bash
@@ -54,7 +56,7 @@ These scripts expect a built jar under `target/*-exec.jar`. They do not use `mvn
 
 ## Configuration
 
-The Spring app is configured through environment variables and `application.yml`.
+The Spring app is configured through `minichatgpt.conf` (primary; see `minichatgpt.conf.example`), the access tokens via environment variables, and `application.yml`.
 
 Important settings:
 
