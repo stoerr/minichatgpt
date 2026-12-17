@@ -35,8 +35,8 @@ and cross-reference analysis. Source scope: `docs//*.md`, `README.md`.
 | 3 | `.claude/rules/git-safety.md` | Active | — | Commit protocol, amend rules, branch workflow, commit message format | §02, §08 | CLAUDE.md |
 | 4 | `.claude/rules/security.md` | Active | — | Sensitive file access prohibition, exec.Command safety, path traversal prevention, credential storage, output sanitisation | §02, §08, §10 | CLAUDE.md |
 | 5 | `.claude/rules/java-conventions.md` | Active | — | Java error handling (log errors with stacktrace), unit test execution (`mvn test`) | §02, §08, §10 | docs/planned/Unittests.md |
-| 6 | `.claude/rules/go-conventions.md` | Active (streb) | — | Go naming, error wrapping, package structure, testify, Cobra/Viper/Bubble Tea | §02, §05 | .claude/rules/streb-architecture.md |
-| 7 | `.claude/rules/streb-architecture.md` | Active (streb) | — | Provider/Installer interfaces, CLI command structure, Viper config locations, performance targets (<100 ms startup), error messages | §02, §04, §05, §10 | .claude/rules/go-conventions.md |
+| 6 | `.claude/rules/go-conventions.md` | Active (Go project) | — | Go naming, error wrapping, package structure, testify, Cobra/Viper/Bubble Tea | §02, §05 | .claude/rules/go-architecture.md |
+| 7 | `.claude/rules/go-architecture.md` | Active (Go project) | — | Provider/Installer interfaces, CLI command structure, Viper config locations, performance targets (<100 ms startup), error messages | §02, §04, §05, §10 | .claude/rules/go-conventions.md |
 
 ### Architecture & Data Model (`docs/`)
 
@@ -70,15 +70,15 @@ and cross-reference analysis. Source scope: `docs//*.md`, `README.md`.
 | Arc42 Section | Source Documents | Coverage |
 |--------------|-----------------|----------|
 | §01 Introduction and Goals | README.md, docs/Allfeatures.md, docs/features/Canvas.md, docs/features/Talkmode.md, docs/planned/Memory.md | **Rich** |
-| §02 Constraints | CLAUDE.md, .claude/rules/git-safety.md, .claude/rules/security.md, .claude/rules/java-conventions.md, .claude/rules/go-conventions.md, .claude/rules/streb-architecture.md, README.md | **Rich** |
+| §02 Constraints | CLAUDE.md, .claude/rules/git-safety.md, .claude/rules/security.md, .claude/rules/java-conventions.md, .claude/rules/go-conventions.md, README.md | **Rich** |
 | §03 Context and Scope | README.md, docs/APIs.md, docs/Allfeatures.md, docs/features/Sync.md | **Adequate** |
-| §04 Solution Strategy | README.md, .claude/rules/streb-architecture.md | **Sparse** — technology choices stated but rationale undocumented |
+| §04 Solution Strategy | README.md | **Sparse** — technology choices stated but rationale undocumented |
 | §05 Building Block View | docs/DataModel.md, docs/Actions.md, docs/APIs.md, docs/features/Canvas.md, docs/features/Sync.md, docs/planned/Memory.md | **Rich** |
 | §06 Runtime View | docs/Actions.md, docs/APIs.md, docs/features/Canvas.md, docs/features/Sync.md, docs/features/Talkmode.md, docs/planned/Memory.md | **Rich** |
 | §07 Deployment View | README.md | **Sparse** — start command, data directory, env vars only; no CI/CD, Docker, or scaling info |
 | §08 Crosscutting Concepts | .claude/rules/security.md, .claude/rules/java-conventions.md, docs/Actions.md, docs/DataModel.md, docs/features/Sync.md, docs/features/Talkmode.md, docs/planned/Memory.md | **Rich** |
 | §09 Architecture Decisions | _(none)_ | **None** — no ADRs found |
-| §10 Quality Requirements | .claude/rules/security.md, .claude/rules/streb-architecture.md, .claude/rules/java-conventions.md, docs/planned/Unittests.md, docs/features/Talkmode.md | **Adequate** |
+| §10 Quality Requirements | .claude/rules/security.md, .claude/rules/java-conventions.md, docs/planned/Unittests.md, docs/features/Talkmode.md | **Adequate** |
 | §11 Risks and Technical Debt | docs/ExtensionIdeas.md, docs/planned/Unittests.md, docs/features/Talkmode.md | **Sparse** — implicit risks, no formal risk register |
 | §12 Glossary | _(none)_ | **None** — no dedicated glossary |
 
@@ -89,10 +89,10 @@ and cross-reference analysis. Source scope: `docs//*.md`, `README.md`.
 ### Developer rules target two different projects/languages
 
 - **Source A:** `.claude/rules/go-conventions.md` — mandates Go naming (`mixedCaps`), Cobra/Viper/Bubble Tea, Go build tags, testify, package layout `internal/{cli,config,installer,platform,tools}`
-- **Source B:** `.claude/rules/streb-architecture.md` — mandates Go-based `Provider`/`Installer` interfaces, Cobra CLI command structure, `.streb/config.yaml` config paths, performance targets for a CLI tool
-- **Observed fact:** `minichatgpt` is a Java Spring Boot application; these rules appear to belong to a separate project (`streb`) that shares this repository's `.claude/` rules folder
+- **Source B:** `.claude/rules/go-architecture.md` — mandates Go-based `Provider`/`Installer` interfaces, Cobra CLI command structure, project config paths, performance targets for a CLI tool
+- **Observed fact:** `minichatgpt` is a Java Spring Boot application; these rules appear to belong to a separate Go project that shares this repository's `.claude/` rules folder
 - **Severity:** Minor — these rules are not wrong; they simply do not apply to the Java codebase. Risk: an agent could mistakenly apply Go conventions to Java code.
-- **Recommended resolution:** Move streb rules to a separate `.claude/rules/streb/` subfolder and add a note in each rule file clearly scoping it to Go/streb code only.
+- **Recommended resolution:** Move Go rules to a separate `.claude/rules/go/` subfolder and add a note in each rule file clearly scoping it to Go code only.
 
 ---
 

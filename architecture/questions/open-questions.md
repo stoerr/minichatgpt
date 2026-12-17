@@ -77,7 +77,7 @@ The following 13 questions have been resolved via source code analysis, context7
 - Q-6 → resolved, see resolved-questions.md (canvas conflict: last-write-wins; ADR-001 candidate)
 - Q-7 → resolved, see resolved-questions.md (compaction: text concatenation, not AI)
 - Q-8 → resolved, see resolved-questions.md (search agent: OpenAI gpt-4o-search-preview)
-- Q-9 → resolved, see resolved-questions.md (Go rules: streb project, not minichatgpt)
+- Q-9 → resolved, see resolved-questions.md (Go rules: separate project, not minichatgpt)
 - Q-10 → resolved, see resolved-questions.md (Talk Mode fallback: interruption guard, not transcription fallback)
 - Q-11 → resolved, see resolved-questions.md (prompt_context: API docs wrong, backend uses last message)
 - Q-12 → resolved, see resolved-questions.md (conversation memory: not on roadmap)

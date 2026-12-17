@@ -158,16 +158,16 @@
 
 ---
 
-### Q-9: Go/streb developer rules create confusion in a Java project
+### Q-9: Go developer rules create confusion in a Java project
 
 - **Original severity:** Important
 - **Arc42 Section:** §02
 - **Resolution method:** resolved-by-derivation
-- **Answer:** The files `.claude/rules/go-conventions.md` and `.claude/rules/streb-architecture.md` belong to a separate Go project named `streb` that co-locates its rules in this repository's `.claude/rules/` directory. They do not apply to `minichatgpt`. The applicable rules for minichatgpt are: `CLAUDE.md`, `.claude/rules/git-safety.md`, `.claude/rules/security.md`, and `.claude/rules/java-conventions.md`. The §02 Constraints section should explicitly note that go-conventions.md and streb-architecture.md are scoped to a separate project.
-- **Evidence:** The streb rules reference Go-specific tooling (Cobra, Viper, Bubble Tea, build tags, testify) and `.streb/config.yaml` paths that are entirely absent from the minichatgpt codebase. The source inventory (00-source-inventory.md) explicitly marks these files as "Active (streb)."
+- **Answer:** The files `.claude/rules/go-conventions.md` and `.claude/rules/go-architecture.md` belong to a separate Go project that co-locates its rules in this repository's `.claude/rules/` directory. They do not apply to `minichatgpt`. The applicable rules for minichatgpt are: `CLAUDE.md`, `.claude/rules/git-safety.md`, `.claude/rules/security.md`, and `.claude/rules/java-conventions.md`. The §02 Constraints section should explicitly note that go-conventions.md and go-architecture.md are scoped to a separate project.
+- **Evidence:** The Go rules reference Go-specific tooling (Cobra, Viper, Bubble Tea, build tags, testify) and project config paths that are entirely absent from the minichatgpt codebase. The source inventory (00-source-inventory.md) explicitly marks these files as "Active (Go project)."
 - **Confidence:** high
 - **ADR candidate:** no — this is a documentation organization issue, not an architecture decision
-- **Impact on arc42:** §02 should list only the four minichatgpt-applicable rule files as developer constraints, and note that additional rules exist in the repo for the `streb` project.
+- **Impact on arc42:** §02 should list only the four minichatgpt-applicable rule files as developer constraints, and note that additional rules exist in the repo for the separate Go project.
 
 ---
 

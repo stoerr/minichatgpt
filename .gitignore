@@ -293,3 +293,7 @@ cython_debug/
 .beads/
 .ralph/
 .streb/
+
+# Local Claude tooling (not part of the repo)
+hooks/
+patterns/
