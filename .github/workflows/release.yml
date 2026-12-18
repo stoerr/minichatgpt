@@ -134,6 +134,8 @@ jobs:
           echo "TAG_PUSHED=1" >> "$GITHUB_ENV"
 
       - name: release:perform (deploy to GitHub Packages)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           set -vx
