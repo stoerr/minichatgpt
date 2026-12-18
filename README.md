@@ -1,10 +1,13 @@
 # MiniChatGPT
 
-MiniChatGPT is a single-user chat app that needs very few resources. It runs on small cloud VMs and even on a Raspberry Pi 2.
+MiniChatGPT is a small single-user chat with the AI app that needs very few resources. It runs on small cloud VMs and 
+even on a Raspberry Pi 2.
 
-MiniChatGPT uses the OpenAI API for the AI work, but nothing is stored at OpenAI. Chats, projects, documents and everything else live locally in an embedded H2 database on your machine.
+MiniChatGPT uses the OpenAI API for the AI work, but nothing is stored at OpenAI. Chats, projects, documents and 
+everything else live locally in an embedded H2 database on your machine / server.
 
-It is also my experimentation bed for AI features: sub-agents, RAG memory, and watchers that observe the conversation and give their Senf (two cents) on it.
+It is also my experimentation bed for AI features: sub-agents with web access, RAG, memory, and watchers that observe 
+the conversation and give two cents on it, and more to come.
 
 ## Features
 
