@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<assembly xmlns="http://maven.apache.org/ASSEMBLY/2.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/ASSEMBLY/2.2.0 https://maven.apache.org/xsd/assembly-2.2.0.xsd">
+  <id>dist</id>
+  <formats>
+    <format>zip</format>
+  </formats>
+  <includeBaseDirectory>false</includeBaseDirectory>
+
+  <files>
+    <!-- Executable Spring Boot jar, at the location bin/_spring_common.sh expects -->
+    <file>
+      <source>${project.build.directory}/${project.build.finalName}-exec.jar</source>
+      <outputDirectory>target</outputDirectory>
+    </file>
+    <file>
+      <source>${project.basedir}/minichatgpt.conf.example</source>
+      <outputDirectory>.</outputDirectory>
+    </file>
+    <file>
+      <source>${project.basedir}/packaging/README.txt</source>
+      <outputDirectory>.</outputDirectory>
+    </file>
+  </files>
+
+  <fileSets>
+    <!-- Only the runtime-relevant scripts; personal sync scripts, Maven-based dev launchers and migration tooling are excluded -->
+    <fileSet>
+      <directory>${project.basedir}/bin</directory>
+      <outputDirectory>bin</outputDirectory>
+      <fileMode>0755</fileMode>
+      <includes>
+        <include>_spring_common.sh</include>
+        <include>start.sh</include>
+        <include>debug.sh</include>
+        <include>backupdata.sh</include>
+      </includes>
+    </fileSet>
+    <fileSet>
+      <directory>${project.basedir}/static</directory>
+      <outputDirectory>static</outputDirectory>
+      <excludes>
+        <exclude>test/**</exclude>
+      </excludes>
+    </fileSet>
+  </fileSets>
+</assembly>
