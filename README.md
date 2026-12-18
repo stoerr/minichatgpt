@@ -1,6 +1,13 @@
 # MiniChatGPT
 
-Spring Boot + Spring AI chatbot with per-project knowledge, voice features, and a syncable document store. The frontend is still vanilla JS + Bootstrap. The main application now runs from `src/main/java` with H2, Flyway, Spring Data JPA, and OpenAI-backed Spring AI integrations.
+MiniChatGPT is a small single-user chat with the AI app that needs very few resources. It runs on small cloud VMs and 
+even on a Raspberry Pi 2.
+
+MiniChatGPT uses the OpenAI API for the AI work, but nothing is stored at OpenAI. Chats, projects, documents and 
+everything else live locally in an embedded H2 database on your machine / server.
+
+It is also my experimentation bed for AI features: sub-agents with web access, RAG, memory, and watchers that observe 
+the conversation and give two cents on it, and more to come.
 
 ## Features
 
@@ -9,7 +16,6 @@ Spring Boot + Spring AI chatbot with per-project knowledge, voice features, and 
 - Retrieval & documents: uploaded documents are chunked, embedded, searchable, and viewable by chunk
 - Syncable doc store: REST `/files` API plus `tools/synctool` for md5-based file sync
 - Voice & speech: transcription, push-to-talk, Talk Mode, and TTS
-- Embedded database: H2 file database managed by Flyway inside the application
 
 <div align="center">
   <a href="docs/img/minichatgptscreenshot.png">
@@ -54,30 +60,29 @@ These scripts expect a built jar under `target/*-exec.jar`. They do not use `mvn
 
 ## Configuration
 
-The Spring app is configured through `minichatgpt.conf` (primary; see `minichatgpt.conf.example`, including the access tokens in `[auth]` and `[sync]`), environment variables as overrides, and `application.yml`.
+The configuration file `minichatgpt.conf` is the primary way to configure the app. Create it from `minichatgpt.conf.example`. [INSTALLATION.md](INSTALLATION.md#3-configure-both-paths) lists every key with its environment override and default. Environment variables are optional overrides; you normally do not need them.
 
-Important settings:
+Minimal file:
 
-- `OPENAI_API_KEY`
-- `OPENAI_CHAT_MODEL` - main assistant model
-- `OPENAI_CHAT_API` (`auto`, `responses`, `chat-completions`) - `auto` uses Responses for `gpt-6-astra` and its snapshots, and Chat Completions for other models
-- `OPENAI_REASONING_EFFORT` (e.g. `low`, `medium`, `high`) - reasoning effort for the main assistant model
-- `APP_TOKEN`
-- `SYNC_TOKEN`
-- `APP_DATA_PATH` for the H2 database directory
-- `APP_STATIC_DIR` for the static frontend directory
-- `MINICHATGPT_SERVER_MODEL_LOG_DIR`
-- `MINICHATGPT_SERVER_REQUEST_LOG_DIR`
+```ini
+[auth]
+token = <token for the UI and /api>
 
-For Astra with application tools, set `OPENAI_CHAT_MODEL=gpt-6-astra` and
-`OPENAI_REASONING_EFFORT=high`; the default `OPENAI_CHAT_API=auto` selects Responses.
-See [Responses API configuration and behavior](docs/features/responses-api.md).
+[sync]
+token = <token for the file sync API>
 
-Default database location:
-
-```text
-data/minichatgpt.mv.db
+[openai]
+api_key = <your OpenAI API key>
 ```
+
+For Astra with application tools, set `model = gpt-6-astra` and `reasoning_effort = high` in `[openai]`; the default `chat_api = auto` selects the Responses API for it. See [Responses API configuration and behavior](docs/features/responses-api.md).
+
+## Technology
+
+- Java 17, Spring Boot 3.5, Spring AI (OpenAI; Anthropic optional as chat provider)
+- H2 embedded file database, Flyway migrations, Spring Data JPA
+- Frontend: vanilla JS modules with Bootstrap, served by the same Spring Boot process
+- Maven build; `tools/synctool` is a Node.js sync CLI
 
 ## Tests
 
@@ -101,6 +106,12 @@ cd tests/synctest
 - Documents: `POST /api/projects/{id}/documents`
 - Sync files: `GET/POST/PUT/DELETE /api/projects/{id}/files` with `X-Sync-Token`
 - Audio: `POST /api/transcribe` and `POST /api/tts`
+
+## Data
+
+- Database file: `data/minichatgpt.mv.db` (default; set `APP_DATA_PATH` to change the directory). Stop the app before copying it.
+- Flyway creates and migrates the schema on startup (`src/main/resources/db/migration`).
+- Backup: `bin/backupdata.sh` (see [INSTALLATION.md](INSTALLATION.md#5-data-and-backup)).
 
 ## Notes
 
