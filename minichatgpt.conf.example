@@ -1,42 +1,30 @@
-[server]
-host = 127.0.0.1
-port = 8000
-static_dir = static
-database_path = data/chat.db
+# MiniChatGPT configuration. Copy to minichatgpt.conf and adjust.
+# Environment variables with non-default values override this file.
 
 [auth]
-password = change-me
+# Token for the web UI and /api routes (X-APP-TOKEN)
+token =
 
 [sync]
-token = change-me-sync
-max_file_bytes = 10485760
-
-# Canvas history: entries older than purge_after_days are deleted when a chat is opened,
-# but only if the chat has more than purge_min_entries entries.
-[canvas_history]
-purge_after_days = 30
-purge_min_entries = 50
+# Token for the file sync API (X-Sync-Token)
+token =
 
 [openai]
 api_key =
-model = chat-latest
-reasoning_effort = high
+model = gpt-4o-mini
+reasoning_effort =
 # auto uses Responses for gpt-6-astra; responses opts other models in explicitly
 chat_api = auto
+summarizer_model = gpt-4o-mini
 search_model = gpt-6-luna
 embedding_model = text-embedding-3-small
 transcription_model = gpt-4o-transcribe
 tts_model = gpt-4o-mini-tts
-
 tts_voice = alloy
 tts_format = wav
 
-summarizer_model = gpt-6-luna
-summarizer_tier = flex
-
 # ---- Optional: JSON logging of model interactions (default: off) ----
-# Writes one JSON line per model interaction to the application log,
-# for the given type. Chat, advisor, search and embedding.
+# One JSON line per model interaction to the application log, per type.
 #
 # [logging]
 # chat = false

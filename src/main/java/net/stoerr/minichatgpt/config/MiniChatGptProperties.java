@@ -125,6 +125,8 @@ public class MiniChatGptProperties {
     private void applyOpenAiConfig(LegacyIniConfig config) {
         OpenAi section = getOpenai();
         applyIfBlankOrDefault(config, "openai", "api_key", section.getApiKey(), section::setApiKey, "");
+        applyIfBlankOrDefault(config, "auth", "token", getAuth().getToken(), getAuth()::setToken, "");
+        applyIfBlankOrDefault(config, "sync", "token", getSync().getToken(), getSync()::setToken, "");
         applyIfBlankOrDefault(config, "openai", "base_url", section.getBaseUrl(), section::setBaseUrl, "");
         applyIfBlankOrDefault(config, "openai", "model", section.getChatModel(), section::setChatModel, DEFAULT_CHAT_MODEL);
         applyIfBlankOrDefault(config, "openai", "chat_model", section.getChatModel(), section::setChatModel, DEFAULT_CHAT_MODEL);

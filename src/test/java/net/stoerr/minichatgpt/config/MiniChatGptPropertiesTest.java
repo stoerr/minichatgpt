@@ -77,6 +77,56 @@ class MiniChatGptPropertiesTest {
     }
 
     @Test
+    void loadsAccessTokensFromLegacyConfigFile() throws Exception {
+        Path configFile = Files.createTempFile("minichatgpt", ".conf");
+        Files.writeString(configFile, """
+                [auth]
+                token = conf-app-token
+
+                [sync]
+                token = conf-sync-token
+                """);
+
+        MiniChatGptProperties properties = new MiniChatGptProperties() {
+            @Override
+            Path resolveLegacyConfigPath() {
+                return configFile;
+            }
+        };
+
+        properties.loadLegacyConfigFile();
+
+        assertThat(properties.getAuth().getToken()).isEqualTo("conf-app-token");
+        assertThat(properties.getSync().getToken()).isEqualTo("conf-sync-token");
+    }
+
+    @Test
+    void keepsExplicitAccessTokensOverLegacyConfigFile() throws Exception {
+        Path configFile = Files.createTempFile("minichatgpt", ".conf");
+        Files.writeString(configFile, """
+                [auth]
+                token = conf-app-token
+
+                [sync]
+                token = conf-sync-token
+                """);
+
+        MiniChatGptProperties properties = new MiniChatGptProperties() {
+            @Override
+            Path resolveLegacyConfigPath() {
+                return configFile;
+            }
+        };
+        properties.getAuth().setToken("env-app-token");
+        properties.getSync().setToken("env-sync-token");
+
+        properties.loadLegacyConfigFile();
+
+        assertThat(properties.getAuth().getToken()).isEqualTo("env-app-token");
+        assertThat(properties.getSync().getToken()).isEqualTo("env-sync-token");
+    }
+
+    @Test
     void providerHelpersDefaultToOpenAi() {
         MiniChatGptProperties properties = new MiniChatGptProperties();
         properties.getOpenai().setApiKey("oa-key");
