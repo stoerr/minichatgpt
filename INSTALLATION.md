@@ -4,16 +4,14 @@ MiniChatGPT is a Spring Boot 3.5 application (Java 17) with a vanilla JS fronten
 
 ## Requirements
 
-- JDK 17+ (`java -version` shows 17.x or later)
-- Maven 3.9+ (`mvn -v`)
 - An OpenAI API key - generate one for yourself [here](https://platform.openai.com/account/api-keys).
 - Optional: an Anthropic API key, if you want to use Anthropic as a chat provider.
 - Optional: `node` (only for `tools/synctool`)
 
 Two ways to run it:
 
-- **From a release package** (`minichatgpt-server-<version>.zip`, no Maven needed at runtime): section A.
-- **From source** (Maven builds the jar): section B.
+- **From a release package** (`minichatgpt-server-<version>.zip`): needs only a Java 17+ runtime (JRE, `java -version` shows 17.x or later). Section A.
+- **From source** (Maven builds the jar): needs a JDK 17+ and Maven 3.9+ (`mvn -v`). Section B.
 
 Both end with the same smoke test (section C).
 
@@ -21,17 +19,16 @@ Both end with the same smoke test (section C).
 
 ### A1. Download
 
-Releases are published to GitHub Packages (`https://maven.pkg.github.com/stoerr/minichatgpt`). Downloading needs a GitHub token with `read:packages` scope; `<github-user>` is your GitHub login.
+Releases are published on GitHub Packages: https://github.com/stoerr/minichatgpt/packages/3477516
+
+On that page, download the `minichatgpt-server-<version>.zip` file (e.g. 0.1.0) and unpack it:
 
 ```bash
-VERSION=0.1.0
-curl -fL -u "<github-user>:<token>" -o minichatgpt-server-$VERSION.zip \
-  https://maven.pkg.github.com/stoerr/minichatgpt/net/stoerr/minichatgpt-server/$VERSION/minichatgpt-server-$VERSION.zip
-unzip minichatgpt-server-$VERSION.zip -d minichatgpt-$VERSION
-cd minichatgpt-$VERSION
+unzip minichatgpt-server-0.1.0.zip -d minichatgpt-0.1.0
+cd minichatgpt-0.1.0
 ```
 
-The zip contains `target/minichatgpt-server-<version>-exec.jar`, `bin/` (`_spring_common.sh`, `start.sh`, `debug.sh`, `backupdata.sh`), `static/`, `minichatgpt.conf.example` and `README.txt`. Requires Java 17+.
+The zip contains `target/minichatgpt-server-<version>-exec.jar`, `bin/` (`_spring_common.sh`, `start.sh`, `debug.sh`, `backupdata.sh`), `static/`, `minichatgpt.conf.example` and `README.txt`. Requires a Java 17+ runtime.
 
 ### A2. Configure and start
 
