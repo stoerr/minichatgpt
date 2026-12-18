@@ -15,11 +15,10 @@ Requirements
 
 Setup
   1. Unzip the archive; run all commands from the unzipped directory.
-  2. cp minichatgpt.conf.example minichatgpt.conf and adjust it.
-  3. Set the secrets as environment variables:
-       export OPENAI_API_KEY=...
-       export APP_TOKEN=...      (token for the web UI / API)
-       export SYNC_TOKEN=...     (token for the file sync API)
+  2. cp minichatgpt.conf.example minichatgpt.conf and adjust it:
+       [openai] api_key          OpenAI API key
+       [auth]   token            token for the web UI / API
+       [sync]   token            token for the file sync API
 
 Run
   bin/start.sh start            run in background (logs/ and PID file in this directory)

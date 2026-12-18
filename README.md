@@ -30,9 +30,7 @@ mvn package
 Run the packaged Spring app:
 
 ```bash
-export OPENAI_API_KEY=...
-export APP_TOKEN=...
-export SYNC_TOKEN=...
+cp minichatgpt.conf.example minichatgpt.conf   # set api_key, [auth] token, [sync] token
 bin/run.sh
 ```
 
@@ -56,7 +54,7 @@ These scripts expect a built jar under `target/*-exec.jar`. They do not use `mvn
 
 ## Configuration
 
-The Spring app is configured through `minichatgpt.conf` (primary; see `minichatgpt.conf.example`), the access tokens via environment variables, and `application.yml`.
+The Spring app is configured through `minichatgpt.conf` (primary; see `minichatgpt.conf.example`, including the access tokens in `[auth]` and `[sync]`), environment variables as overrides, and `application.yml`.
 
 Important settings:
 

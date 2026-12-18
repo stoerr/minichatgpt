@@ -1,6 +1,13 @@
 # MiniChatGPT configuration. Copy to minichatgpt.conf and adjust.
-# Access tokens are not set here: export APP_TOKEN and SYNC_TOKEN instead.
 # Environment variables with non-default values override this file.
+
+[auth]
+# Token for the web UI and /api routes (X-APP-TOKEN)
+token =
+
+[sync]
+# Token for the file sync API (X-Sync-Token)
+token =
 
 [openai]
 api_key =

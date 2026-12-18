@@ -38,9 +38,7 @@ The zip contains `target/minichatgpt-server-<version>-exec.jar`, `bin/` (`_sprin
 Follow section 3 (configuration), then:
 
 ```bash
-cp minichatgpt.conf.example minichatgpt.conf   # set api_key in [openai]
-export APP_TOKEN=...
-export SYNC_TOKEN=...
+cp minichatgpt.conf.example minichatgpt.conf   # set api_key in [openai], token in [auth] and [sync]
 bin/start.sh start                              # background; PID and logs in this directory
 ```
 
@@ -74,7 +72,7 @@ mvn test
 
 ## 3. Configure (both paths)
 
-The configuration file is the primary way to configure the server. Environment variables are only needed for the two access tokens and for optional overrides.
+The configuration file is the primary way to configure the server. Environment variables are optional overrides.
 
 ### 3.1 Configuration file
 
@@ -90,6 +88,8 @@ Keys the server reads, with their environment overrides and defaults (an environ
 
 | File key | Environment override | Default | Description |
 |---|---|---|---|
+| `[auth] token` | `APP_TOKEN` | (empty) | Token for the UI and `/api` routes (`X-APP-TOKEN`) |
+| `[sync] token` | `SYNC_TOKEN` | (empty) | Token for the file sync API (`X-Sync-Token`) |
 | `[openai] api_key` | `OPENAI_API_KEY` | (empty) | OpenAI API key |
 | `[openai] base_url` | `OPENAI_BASE_URL` | (empty) | OpenAI API base URL |
 | `[openai] model` (or `chat_model`) | `OPENAI_CHAT_MODEL` | `gpt-4o-mini` | Main chat model |
@@ -114,16 +114,7 @@ Keys the server reads, with their environment overrides and defaults (an environ
 
 Other keys in the file are ignored.
 
-### 3.2 Access tokens (environment only)
-
-The file does not set the tokens yet. Set them in the environment before starting:
-
-| Variable | Purpose |
-|---|---|
-| `APP_TOKEN` | Token for the UI and `/api` routes (`X-APP-TOKEN`) |
-| `SYNC_TOKEN` | Token for the file sync API (`X-Sync-Token`) |
-
-### 3.3 Other environment variables (optional)
+### 3.2 Other environment variables (optional)
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -140,11 +131,9 @@ The server listens on port **3010** (`application.yml`).
 
 Pick one.
 
-Foreground, packaged jar (needs the tokens set in the environment and `api_key` in `minichatgpt.conf`):
+Foreground, packaged jar (needs `api_key`, `[auth] token` and `[sync] token` in `minichatgpt.conf`):
 
 ```bash
-export APP_TOKEN=...
-export SYNC_TOKEN=...
 bin/run.sh                 # add --debug-model / --debug-requests for request logs
 ```
 
