@@ -10,7 +10,6 @@ codebase.
 - `src/main/resources/`: `application.yml`, Flyway migrations, static/runtime resources
 - `src/test/java/`: Spring Boot integration tests
 - `static/`: vanilla JS + Bootstrap UI, plus in-browser voice tooling
-- `migrationtool/`: standalone SQLite-to-H2 migration submodule
 - `tools/synctool`: Node CLI for syncing files with the REST API
 - `data/`: embedded database files in dev, including `data/minichatgpt.mv.db`
 
@@ -100,21 +99,18 @@ Notes:
 - Prefer Spring Boot integration tests that exercise HTTP endpoints
 - Keep tests deterministic by overriding AI-facing interfaces with test beans
 - Verify auth failures and success paths where relevant
-- For migration work, test against representative SQLite fixtures and existing H2 schema
 
 ## Docs and Feature Notes
 
 - Feature docs live in `docs/` and `docs/features/`
 - Update docs if you add or change API behavior
 - Keep `README.md` Spring-first
-- Keep `migrationtool/README.md` aligned with migration behavior
 
 ## Agentic Do/Don't
 
 - Do not commit secrets.
 - Do not change sync formats without updating `tools/synctool` and docs.
 - When modifying API responses, update the relevant Java DTOs, mappers, tests, and docs.
-- If you touch the migration flow, preserve exact IDs, timestamps, JSON payloads, and BLOB semantics.
 
 ## Quick Reference
 

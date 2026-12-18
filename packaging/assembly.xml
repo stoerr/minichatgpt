@@ -25,7 +25,7 @@
   </files>
 
   <fileSets>
-    <!-- Only the runtime-relevant scripts; personal sync scripts, Maven-based dev launchers and migration tooling are excluded -->
+    <!-- Only the runtime-relevant scripts; personal sync scripts and Maven-based dev launchers are excluded -->
     <fileSet>
       <directory>${project.basedir}/bin</directory>
       <outputDirectory>bin</outputDirectory>

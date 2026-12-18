@@ -85,18 +85,6 @@ data/minichatgpt.mv.db
 mvn test
 ```
 
-## Migration from the Old SQLite Database
-
-Older MiniChatGPT installations used SQLite. The Spring application uses H2.
-
-Use the migration submodule to copy old data into the Spring database:
-
-```bash
-bin/migrate-sqlite-to-h2.sh data/chat.db data/minichatgpt --truncate-target
-```
-
-See [migrationtool/README.md](/Users/hans-peter.stoerr/dev/my/minichatgpt/migrationtool/README.md).
-
 ## Sync Tool
 
 `tools/synctool` still syncs local files through the REST API.

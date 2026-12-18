@@ -27,7 +27,7 @@ Spring Boot 3.5 + Spring AI chatbot with per-project knowledge, voice features, 
 - Frontend: vanilla JS modules under `static/js/`, camelCase functions / kebab-case filenames, `data-` attribute DOM hooks
 - Auth: `X-APP-TOKEN` for UI/API routes, `X-Sync-Token` for `/api/projects/{id}/files` sync API
 - Config via env vars + `application.yml`; see `minichatgpt.conf`
-- `migrationtool/` = standalone SQLite→H2 migration submodule; `tools/synctool` = Node sync CLI
+- `tools/synctool` = Node sync CLI
 
 ## Conventions
 
