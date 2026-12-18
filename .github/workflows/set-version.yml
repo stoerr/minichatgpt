@@ -1,0 +1,89 @@
+name: Set version
+
+# Sets the project version in pom.xml on a new branch from develop and opens a PR into develop.
+#
+# Exit codes:
+#   40  version has invalid format
+#   41  workflow not started on develop
+#   42  versions:set / versions:commit failed
+#   43  creating branch, pushing or opening the PR failed
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'New project version, e.g. 0.2.0-SNAPSHOT'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: set-version
+  cancel-in-progress: false
+
+jobs:
+  set-version:
+    name: Set version ${{ inputs.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEW_VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Validate inputs and workflow branch
+        run: |
+          set -euo pipefail
+          set -vx
+          if [[ "$GITHUB_REF" != "refs/heads/develop" ]]; then
+            echo "::error::Must be started on develop (got $GITHUB_REF), exit 41"
+            exit 41
+          fi
+          if [[ ! "$NEW_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-SNAPSHOT)?$ ]]; then
+            echo "::error::version '$NEW_VERSION' must match X.Y.Z or X.Y.Z-SNAPSHOT, exit 40"
+            exit 40
+          fi
+          echo "BRANCH=version/$NEW_VERSION" >> "$GITHUB_ENV"
+
+      - name: Set version in pom.xml
+        run: |
+          set -euo pipefail
+          set -vx
+          mvn --batch-mode --no-transfer-progress -e versions:set -DnewVersion="$NEW_VERSION" -DgenerateBackupPoms=false \
+            || { echo "::error::versions:set failed (see Maven output above), exit 42"; exit 42; }
+          mvn --batch-mode --no-transfer-progress -e versions:commit \
+            || { echo "::error::versions:commit failed (see Maven output above), exit 42"; exit 42; }
+
+      - name: Commit, push and open PR
+        run: |
+          set -euo pipefail
+          set -vx
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- pom.xml; then
+            echo "pom.xml already at $NEW_VERSION, nothing to do"
+            exit 0
+          fi
+          git switch -c "$BRANCH" || { echo "::error::Could not create branch $BRANCH, exit 43"; exit 43; }
+          git add pom.xml
+          git commit -m "chore: set version to $NEW_VERSION" \
+            || { echo "::error::Commit failed, exit 43"; exit 43; }
+          git push origin "$BRANCH" || { echo "::error::Push of $BRANCH failed, exit 43"; exit 43; }
+          gh pr create --base develop --head "$BRANCH" \
+            --title "chore: set version to $NEW_VERSION" \
+            --body "Sets project version to $NEW_VERSION (workflow Set version)." \
+            || { echo "::error::Creating PR for $BRANCH failed, exit 43"; exit 43; }

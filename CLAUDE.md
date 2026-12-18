@@ -34,6 +34,8 @@ Spring Boot 3.5 + Spring AI chatbot with per-project knowledge, voice features, 
 - Java: constructor injection; thin controllers; records for DTOs; avoid `Map<String,Object>` when shape is known; reuse shared JSON infra, no ad hoc `ObjectMapper`; `ResponseStatusException` sparingly
 - Update docs on change: `docs/Allfeatures.md` (features), `docs/DataModel.md` (data structures), `docs/APIs.md` (endpoints/formats), `docs/features/`
 - Tests: prefer Spring Boot integration tests hitting HTTP endpoints; override AI-facing interfaces with test beans for determinism
+- Workflows/scripts: after changing `.github/workflows/*.yml` or `bin/*.sh` run `actionlint .github/workflows/*.yml` and `shellcheck bin/*.sh`; keep `packaging/README.txt` (zip README) and `packaging/assembly.xml` in sync with bin/ and config files
+- Release: `release.yml` (workflow_dispatch on develop, GitHub Packages); unique exit codes per failure site
 - Commits: conventional (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`) with beads refs like `fix(bd-a1b2): ...`; never force-push, never commit secrets
 
 @.claude/rules/git-safety.md

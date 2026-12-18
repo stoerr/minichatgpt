@@ -1,0 +1,178 @@
+name: Release
+
+# Release from develop: prepares vX.Y.Z on a release branch, deploys to GitHub Packages,
+# then merges the release branch back into develop via PR.
+#
+# Exit codes (each failure site has its own code, see ::error:: message in the log):
+#   10  releaseVersion has invalid format
+#   11  developmentVersion has invalid format
+#   12  workflow not started on develop
+#   20  tag or release branch already exists on origin
+#   30  release:prepare failed
+#   31  pushing release branch or tag failed
+#   32  release:perform (deploy) failed
+#   33  creating or merging the PR into develop failed
+
+on:
+  workflow_dispatch:
+    inputs:
+      releaseVersion:
+        description: 'Release version, e.g. 1.0.0'
+        required: true
+        type: string
+      developmentVersion:
+        description: 'Next development version, e.g. 1.0.1-SNAPSHOT (empty = patch+1)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+  packages: write
+  pull-requests: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release ${{ inputs.releaseVersion }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      RELEASE_VERSION: ${{ inputs.releaseVersion }}
+      DEVELOPMENT_VERSION: ${{ inputs.developmentVersion }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java 17 and GitHub Packages credentials
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          server-id: github
+          server-username: GITHUB_ACTOR
+          server-password: GITHUB_TOKEN
+
+      - name: Validate inputs and workflow branch
+        run: |
+          set -euo pipefail
+          set -vx
+          if [[ "$GITHUB_REF" != "refs/heads/develop" ]]; then
+            echo "::error::Release must be started on develop (got $GITHUB_REF), exit 12"
+            exit 12
+          fi
+          if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::releaseVersion '$RELEASE_VERSION' must match X.Y.Z, exit 10"
+            exit 10
+          fi
+          if [[ -z "$DEVELOPMENT_VERSION" ]]; then
+            IFS=. read -r major minor patch <<< "$RELEASE_VERSION"
+            DEVELOPMENT_VERSION="$major.$minor.$((patch + 1))-SNAPSHOT"
+          fi
+          if [[ ! "$DEVELOPMENT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-SNAPSHOT$ ]]; then
+            echo "::error::developmentVersion '$DEVELOPMENT_VERSION' must match X.Y.Z-SNAPSHOT, exit 11"
+            exit 11
+          fi
+          {
+            echo "DEVELOPMENT_VERSION=$DEVELOPMENT_VERSION"
+            echo "RELEASE_BRANCH=release/v$RELEASE_VERSION"
+            echo "RELEASE_TAG=v$RELEASE_VERSION"
+          } >> "$GITHUB_ENV"
+
+      - name: Ensure tag and release branch do not exist yet
+        run: |
+          set -euo pipefail
+          set -vx
+          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null; then
+            echo "::error::Tag $RELEASE_TAG already exists on origin, exit 20"
+            exit 20
+          fi
+          if git ls-remote --exit-code --heads origin "$RELEASE_BRANCH" >/dev/null; then
+            echo "::error::Branch $RELEASE_BRANCH already exists on origin, exit 20"
+            exit 20
+          fi
+
+      - name: Configure git identity
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Create release branch
+        run: |
+          set -euo pipefail
+          set -vx
+          git switch -c "$RELEASE_BRANCH"
+
+      - name: release:prepare
+        run: |
+          set -euo pipefail
+          set -vx
+          mvn --batch-mode --no-transfer-progress -e release:prepare \
+            -DreleaseVersion="$RELEASE_VERSION" \
+            -DdevelopmentVersion="$DEVELOPMENT_VERSION" \
+            -Dtag="$RELEASE_TAG" \
+            -DpushChanges=false \
+            || { echo "::error::release:prepare failed (see Maven output above), exit 30"; exit 30; }
+
+      - name: Push release branch and tag
+        run: |
+          set -euo pipefail
+          set -vx
+          git push origin "$RELEASE_BRANCH" \
+            || { echo "::error::Pushing $RELEASE_BRANCH failed, exit 31"; exit 31; }
+          echo "BRANCH_PUSHED=1" >> "$GITHUB_ENV"
+          git push origin "$RELEASE_TAG" \
+            || { echo "::error::Pushing tag $RELEASE_TAG failed, exit 31"; exit 31; }
+          echo "TAG_PUSHED=1" >> "$GITHUB_ENV"
+
+      - name: release:perform (deploy to GitHub Packages)
+        run: |
+          set -euo pipefail
+          set -vx
+          mvn --batch-mode --no-transfer-progress -e release:perform \
+            -Dgoals=deploy \
+            || { echo "::error::release:perform failed (see Maven output above), exit 32"; exit 32; }
+          echo "PERFORMED=1" >> "$GITHUB_ENV"
+
+      - name: Create PR into develop and merge
+        run: |
+          set -euo pipefail
+          set -vx
+          gh pr create --base develop --head "$RELEASE_BRANCH" \
+            --title "release: $RELEASE_TAG" \
+            --body "Automated release $RELEASE_TAG. Next development version: $DEVELOPMENT_VERSION." \
+            || { echo "::error::Creating PR for $RELEASE_BRANCH failed, exit 33"; exit 33; }
+          for attempt in 1 2 3 4 5; do
+            if gh pr merge "$RELEASE_BRANCH" --merge --delete-branch; then
+              echo "PR merged on attempt $attempt"
+              exit 0
+            fi
+            echo "Merge attempt $attempt failed, retrying in 15s"
+            sleep 15
+          done
+          echo "::error::Could not merge PR for $RELEASE_BRANCH into develop after 5 attempts. Artifacts are already deployed; merge manually. exit 33"
+          exit 33
+
+      - name: Clean up tag and branch after failure before deploy
+        if: failure()
+        run: |
+          set -uo pipefail
+          set -vx
+          if [[ "${PERFORMED:-0}" == "1" ]]; then
+            echo "::warning::Deploy already done; not deleting tag/branch. Merge PR manually."
+            exit 0
+          fi
+          if [[ "${TAG_PUSHED:-0}" == "1" ]]; then
+            git push origin --delete "$RELEASE_TAG" || echo "::warning::Could not delete remote tag $RELEASE_TAG"
+          fi
+          if [[ "${BRANCH_PUSHED:-0}" == "1" ]]; then
+            git push origin --delete "$RELEASE_BRANCH" || echo "::warning::Could not delete remote branch $RELEASE_BRANCH"
+          fi
