@@ -5,7 +5,7 @@
 
   <groupId>net.stoerr</groupId>
   <artifactId>minichatgpt-server</artifactId>
-  <version>0.1.1-SNAPSHOT</version>
+  <version>0.1.1</version>
   <packaging>jar</packaging>
 
   <name>MiniChatGPT Server (Spring Boot)</name>
@@ -118,7 +118,7 @@
     <url>https://github.com/stoerr/minichatgpt</url>
     <connection>scm:git:https://github.com/stoerr/minichatgpt.git</connection>
     <developerConnection>scm:git:https://github.com/stoerr/minichatgpt.git</developerConnection>
-    <tag>HEAD</tag>
+    <tag>v0.1.1</tag>
   </scm>
 
   <distributionManagement>
