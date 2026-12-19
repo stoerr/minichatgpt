@@ -13,6 +13,7 @@ Spring Boot 3.5 + Spring AI chatbot with per-project knowledge, voice features, 
 
 - Build jar: `mvn package`
 - Tests: `mvn test` (Spring Boot integration tests, `src/test/java`)
+- UI test (Playwright, real OpenAI, `OPENAI_API_KEY`): `mvn verify -Dit.test=ChatUiIT -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false` (`-Dui.baseUrl=... -Dui.appToken=...` for an existing server)
 - Run packaged app: `bin/run.sh` (needs `target/*-exec.jar` + `OPENAI_API_KEY`, `APP_TOKEN`, `SYNC_TOKEN`)
 - Manage background app: `bin/start.sh` (start/stop/status/restart)
 - Maven-based dev launcher: `bin/springtestrun.sh` (test tokens, no jar needed)
