@@ -19,14 +19,17 @@ Both end with the same smoke test (section C).
 
 ### A1. Download
 
-Releases are published on GitHub Packages: https://github.com/stoerr/minichatgpt/packages/3477516
-
-On that page, download the `minichatgpt-server-<version>.zip` file (e.g. 0.1.0) and unpack it:
+Releases are published as Maven artifacts on GitHub Packages (the GitHub release page itself has no attachments). GitHub Packages requires authentication even for public packages: use a GitHub token with the `read:packages` scope (a classic personal access token, or `gh auth token` if your `gh` login has that scope).
 
 ```bash
-unzip minichatgpt-server-0.1.0.zip -d minichatgpt-0.1.0
-cd minichatgpt-0.1.0
+VERSION=0.1.1
+mkdir minichatgpt-$VERSION && cd minichatgpt-$VERSION
+curl -fL -H "Authorization: Bearer $GITHUB_TOKEN" -o release.zip \
+  https://maven.pkg.github.com/stoerr/minichatgpt/net/stoerr/minichatgpt-server/$VERSION/minichatgpt-server-$VERSION.zip
+unzip release.zip && rm release.zip
 ```
+
+Alternatively download `minichatgpt-server-<version>.zip` manually from https://github.com/stoerr/minichatgpt/packages/3477516 (login required). The zip has no top-level directory, so unpack it into a directory of its own, as above.
 
 The zip contains `target/minichatgpt-server-<version>-exec.jar`, `bin/` (`_spring_common.sh`, `start.sh`, `debug.sh`, `backupdata.sh`), `static/`, `minichatgpt.conf.example` and `README.txt`. Requires a Java 17+ runtime.
 
@@ -169,7 +172,22 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3010/   # expect 200
 
 Then open `http://127.0.0.1:3010`, enter the `APP_TOKEN` value, and confirm the chat page loads. Stop with `bin/start.sh stop`.
 
-When testing with test tokens instead (no real key), `bin/test.sh` runs the packaged jar with `test-token` / `sync-token`.
+When testing from source with test tokens instead (no real key), `bin/test.sh` runs the packaged jar with `test-token` / `sync-token` (not included in the release zip).
+
+## D. UI test (optional)
+
+`src/test/java/net/stoerr/minichatgpt/ui/ChatUiIT.java` is a Playwright (Java) browser test: it creates a conversation, exchanges two messages with the real AI (asks for the capitals of France and Italy) and deletes the conversation. It needs the source checkout, a JDK and `OPENAI_API_KEY`. On first run Playwright downloads Chromium (~150 MB).
+
+```bash
+# temporary local server (random port, in-memory DB), key taken from the environment
+mvn verify -Dit.test=ChatUiIT -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false
+
+# against an installed server (that server uses its own OpenAI key)
+mvn verify -Dit.test=ChatUiIT -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false \
+  -Dui.baseUrl=http://127.0.0.1:3010 -Dui.appToken=<APP_TOKEN>
+```
+
+Add `-Dui.headed=true` to watch the browser. Plain `mvn test` does not run it; `mvn verify` runs it (skipped without `OPENAI_API_KEY`).
 
 ## 5. Data and backup
 

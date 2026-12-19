@@ -14,6 +14,9 @@ the conversation and give two cents on it, and more to come.
 - Projects & conversations: per-project chats with rename/move/delete/compact flows, search-agent toggle, and branching conversation history
 - Canvas workspace: per-conversation Markdown canvas with autosave, AI edit toggle, undo last AI edit, and dictation
 - Retrieval & documents: uploaded documents are chunked, embedded, searchable, and viewable by chunk
+- Search-agent: a sub-agent that can search the web and summarize results for you
+- Memory: lets the AI store and retrieve information across conversations, project-specific or global, with a simple UI to view and edit the memory
+- Watchers:  sub-agents that that observe aspects of the conversation and give its two cents
 - Syncable doc store: REST `/files` API plus `tools/synctool` for md5-based file sync
 - Voice & speech: transcription, push-to-talk, Talk Mode, and TTS
 
